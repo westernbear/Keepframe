@@ -1,0 +1,24 @@
+name: Bug report
+description: Report a reproducible problem in Keepframe
+title: "[Bug] "
+body:
+  - type: input
+    id: environment
+    attributes:
+      label: Environment
+      description: Keepframe version or commit, OS, Python version, and install method
+    validations:
+      required: true
+  - type: textarea
+    id: reproduction
+    attributes:
+      label: Reproduction steps
+      description: Include a small shareable sample or use the built-in demo if possible. Remove credentials and private footage.
+    validations:
+      required: true
+  - type: textarea
+    id: result
+    attributes:
+      label: Expected and actual results
+    validations:
+      required: true

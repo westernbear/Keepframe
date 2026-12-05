@@ -4,24 +4,34 @@
 
 # Keepframe
 
-Keepframe measures a flat 2D motion-graphics clip or UI screen recording into an editable scene and renders MP4. You name what to keep and what to change. Live-action is rejected.
+Keepframe turns flat **2D motion graphics and UI screen recordings** into editable scenes. It measures element motion and timing from a reference so motion designers and video makers can choose what to keep, preview an edit, then export an MP4 or send the scene to After Effects as an editable composition. Supported inputs are flat 2D clips and UI captures. Live-action footage and camera reconstruction are unsupported.
 
-## Requirements
+[Quickstart](#quickstart) · [Worked example](docs/example.md) · [Documentation](docs/README.md) · [After Effects](#after-effects) · [Releases](https://github.com/westernbear/Keepframe/releases)
 
-- Python 3.11+ (3.12 for `[ocr]`; RapidOCR stops at 3.12)
-- [ffmpeg and ffprobe](https://ffmpeg.org/) on `PATH` (final render verification uses both)
-- Chromium via Playwright, for compose and render
+![Keepframe review screen with detection boxes, appearance tracks, and the selected object's measurements](docs/qa/reference-analysis/desktop.png)
 
-## Install
+## Quickstart
+
+On Linux, install Git, Python 3.12, and [FFmpeg](https://ffmpeg.org/) with `ffmpeg` and `ffprobe` on your `PATH`. From a terminal:
 
 ```bash
-python3 -m venv .venv
+git clone https://github.com/westernbear/Keepframe.git
+cd Keepframe
+python3.12 -m venv .venv
 source .venv/bin/activate
-pip install '.[ocr]'
+python -m pip install '.[ocr]'
 playwright install chromium
+keepframe serve --workspace ./data/workspace --no-admin
 ```
 
-`pip install .` skips OCR. GPU refine: `pip install '.[gpu]'`.
+Open [the local demo](http://127.0.0.1:8765/demo). It opens a seeded synthetic reference in the review screen. The header language toggle switches the default Korean UI to English. Select a region or appearance track to inspect the measurements. The demo uses fixture text boxes, with no OCR confidence score, and review needs no model login.
+
+To try your own clip, open [New project](http://127.0.0.1:8765/new). For an end-to-end example with sample input, a text edit, and an MP4, see the [worked example](docs/example.md).
+
+## Other installation options
+
+The base package requires Python 3.11+ and can be installed with `python -m pip install .` from the checkout. That skips OCR. Use Python 3.12 for the `[ocr]` extra and install Playwright Chromium for browser rendering. Optional GPU refinement uses `python -m pip install '.[gpu]'`.
+
 NVIDIA OCR needs `[ocr]` plus a CUDA 12 `onnxruntime-gpu` wheel (`<1.27`; 1.27+ is CUDA 13). Uninstall **both** ORT packages or a leftover CPU wheel breaks `GraphOptimizationLevel`. Do not run `pip install '.[ocr]'` again afterwards (it pulls CPU `onnxruntime` back).
 
 ```bash
@@ -34,11 +44,7 @@ python -c "import torch; from rapidocr_onnxruntime import RapidOCR; print('ocr o
 
 ## Usage
 
-```bash
-keepframe serve --workspace ./data/workspace
-```
-
-http://127.0.0.1:8765/ landing. Maker UI at `/library` and `/new` (Korean by default; header toggle for English). `/demo` seeds a synthetic video, detects its graphic regions, and opens reference analysis. Demo text boxes are labelled fixtures with no OCR confidence. `/admin` is on by default and requires an explicitly configured account; set `KEEPFRAME_ADMIN_EMAIL` and `KEEPFRAME_ADMIN_PASSWORD` (or `KEEPFRAME_ADMIN_USERS` as comma-separated `email:password` pairs). `--no-admin` turns it off.
+The maker UI opens at `/library` and `/new`. When running `keepframe serve` without `--no-admin`, the admin routes are enabled. To sign in, configure `KEEPFRAME_ADMIN_EMAIL` and `KEEPFRAME_ADMIN_PASSWORD` or use `KEEPFRAME_ADMIN_USERS` with comma-separated `email:password` pairs.
 
 CLI-generated project directories placed under the workspace appear in the library even without `meta.json`; the first metadata change creates that file. Analysis creates `overrides.json` without overwriting existing overrides, and frame-stage reruns reuse the recorded source range.
 
@@ -207,10 +213,10 @@ that `keepframe.zxp` over `keepframe/ae/static/keepframe.zxp` inside the contain
 
 ```bash
 cp .env.example .env
-docker compose up -d
+docker compose up -d --build
 ```
 
-Image `westernbear/keepframe:0.1.0` (`KEEPFRAME_IMAGE` / `KEEPFRAME_TAG`). Port 8765. Volume `./data/workspace`. Analyze and render run in-process (`KEEPFRAME_JOB_RUNNER=thread`).
+Compose builds the image from this checkout. It tags the result `westernbear/keepframe:0.1.0` by default (`KEEPFRAME_IMAGE` / `KEEPFRAME_TAG`). Port 8765. Volume `./data/workspace`. Analyze and render run in-process (`KEEPFRAME_JOB_RUNNER=thread`).
 
 ```bash
 docker compose --profile admin up -d
@@ -235,7 +241,6 @@ docker compose -f docker-compose.yml -f docker-compose.gpu.yml up -d --build
 - Zoomed/kinetic text fragments and title/second-text prompt ambiguity remain
 - Single-crop image→3D guesses unseen geometry and texture; the fidelity guard can retain fragments or a still
 - Refine-over-plate is unit-tested but unmeasured on real clips
-- Demo thumbnail 404 is pre-existing
 
 ### Reference analysis review
 
@@ -244,3 +249,11 @@ Review displays the original frame with per-object detection masks and OCR boxes
 `GET /api/analysis-overlay?project=<id>&scene=<id>&frame=<index>&v=<version>` returns the requested frame/version, original size, snapshot ID, object IDs, contour rings (including holes and separate components), and OCR observations. A successful response with `available: false` means that version has no recoverable analysis; `objects: []` with `available: true` means the frame has no detections. Only actual OCR scores are labelled as OCR confidence.
 
 Analysis manifests and per-frame observations live under `scenes/<scene>/analysis/<content-hash>/`; immutable source arrays are deduplicated in `analysis/sources/`. Each scene version references its manifest through `analysis_file`. Ordinary edits inherit the reference; reanalysis and region corrections publish observations before adding a new version. Existing stage caches are migrated once to the latest version only. Historical versions without evidence show no analysis layer. These snapshots must be retained when archiving a project.
+
+## Support and contributing
+
+[Get support](SUPPORT.md) · [Contribute](CONTRIBUTING.md) · [Report security issues privately](SECURITY.md)
+
+## License
+
+Keepframe code is available under the [MIT License](LICENSE). Bundled third-party components have their own [license terms](THIRD_PARTY_NOTICES.md).

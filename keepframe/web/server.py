@@ -885,21 +885,21 @@ def make_server(
             if m:
                 pid, frame_s = m.group(1), m.group(2)
                 meta = load_meta(workspace, pid)
-                if meta is None or meta.get("status") == "rejected" or not (project_dir(workspace, pid) / "source.mp4").is_file():
+                if meta is None or meta.get("status") == "rejected":
                     return self._json(404, {"error": "not found"})
                 video = project_dir(workspace, pid) / "source.mp4"
                 jpeg = _read_frame_jpeg(video, int(frame_s)) if video.is_file() else None
-                if jpeg is None:
-                    sid = meta.get("scene") or "s1"
-                    state = review_state(pid, sid)
-                    if state is not None:
-                        try:
-                            jpeg = state.orig_png(int(frame_s))
-                        except Exception:
-                            jpeg = None
-                if jpeg is None:
-                    return self._json(404, {"error": "frame not found"})
-                return self._send(200, jpeg, "image/jpeg")
+                if jpeg:
+                    return self._send(200, jpeg, "image/jpeg")
+                state = review_state(pid, meta.get("scene") or "s1")
+                if state is not None:
+                    try:
+                        png = state.orig_png(int(frame_s))
+                    except Exception:
+                        png = None
+                    if png:
+                        return self._send(200, png, "image/png")
+                return self._json(404, {"error": "frame not found"})
 
             m = re.fullmatch(r"/api/jobs/([^/]+)", u.path)
             if m:

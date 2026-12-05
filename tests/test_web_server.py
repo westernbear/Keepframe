@@ -73,7 +73,7 @@ def test_demo_redirects_to_review_and_serves_state(tmp_path):
     assert loc == "/review?project=demo&scene=synth7"
     code, _, body = get(srv, "/api/state?project=demo&scene=synth7")
     code2, _, frame = get(srv, "/frame/orig/0?project=demo&scene=synth7")
-    code3, _, thumb = get(srv, "/api/projects/demo/frame/0")
+    code3, content_type, thumb = get(srv, "/api/projects/demo/frame/0")
     srv.shutdown()
     assert code == 200
     state = json.loads(body)
@@ -81,7 +81,7 @@ def test_demo_redirects_to_review_and_serves_state(tmp_path):
     assert state["scene"]["frames"] == 24
     assert code2 == 200
     assert frame.startswith(b"\x89PNG\r\n\x1a\n")
-    assert code3 == 404
+    assert (code3, content_type, thumb) == (200, "image/png", frame)
 
 
 def test_spa_entry_revalidates_and_hashed_assets_are_immutable(tmp_path):
