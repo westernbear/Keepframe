@@ -40,7 +40,7 @@ RUN set -eux; \
     apt-get install -y --no-install-recommends --fix-missing \
         ffmpeg \
         fontconfig fonts-noto-cjk \
-        libgl1 \
+        libatomic1 libgl1 \
         libglib2.0-0 \
     || { \
          rm -rf /var/lib/apt/lists/*; \
@@ -48,13 +48,13 @@ RUN set -eux; \
          apt-get install -y --no-install-recommends \
             ffmpeg \
             fontconfig fonts-noto-cjk \
-            libgl1 \
+            libatomic1 libgl1 \
             libglib2.0-0; \
        }; \
     rm -rf /var/lib/apt/lists/*
 
 WORKDIR /app
-COPY pyproject.toml ./
+COPY LICENSE pyproject.toml ./
 COPY keepframe ./keepframe
 COPY --from=zxp /out/keepframe.zxp ./keepframe/ae/static/keepframe.zxp
 
