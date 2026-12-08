@@ -1,5 +1,8 @@
 # Evaluating reference-guided SaaS launch videos
 
+The [style evaluation protocol](reference-style-evaluation.md) adds a crossed
+reference and brief experiment with independent measurements of the delivered video.
+
 The first target is an original 20–30 second, 16:9 launch video with a hook, one product demonstration, and a call to action. Inputs are a reference video and a target-brand brief. The brief can include typography, a palette, a logo, UI captures, and product claims with supporting facts. The render should carry over the reference's pacing, typography, composition, and transition vocabulary while using the target product's story and assets.
 
 ## Technical baseline
