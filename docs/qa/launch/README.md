@@ -71,3 +71,31 @@ frames at whip transitions (incoming content now moves during the transition).
 - Energetic references want ~13 shots in 20 s; with 1-2 product-UI shots the montage ends early instead of slowing.
 - Palette distance is the worst feature by design: the product's brand colours win over the reference's.
 - Music is procedural; no human listening test yet. n = 6 outputs, 3 references.
+
+## Round 2: toward studio quality (2026-12-09, commits 413beb8?)
+
+Research behind this round: `docs/research/2026-12-09-launch-video/pro-craft.md` (studio craft rules with sources)
+and `literature.md` (MotionGraphicsBench, ReelCodeBench, ManimCode, PRProducer).
+
+| Change | Why (evidence) | Result |
+| --- | --- | --- |
+| QC preview ? repair ? render loop (`qc.py`, `__qc()` in the runtime): safe area 4 %, type ? 22 px at 1080p, text collisions, dead air ? 0.35 s, reading time max(1.2 s, 0.35 s/word) | Programmatic checks agree with human judges better than VLM judges (MotionGraphicsBench: 93.3 %, +4.4?12.8 pts); render-review-revise loops finish far more videos (ManimCode 19/117 ? 107/117); reading-time rule from pro-craft.md | Raycast/Linear showcases: 0 final issues; Notion/Figma: unsafe device title found and fixed (maxH 0.58 ? 0.50 H), short reads lengthened by whole beats |
+| Copy through the workspace LLM, else the HF router (`llm.py`), JSON parsed with `raw_decode`, word budget per shot (dur / 0.35 s) | the free workspace model returned 429/504 on every call | copy now reads as launch copy ("One shared brain for teams and AI", "Find my last invoice") |
+| Product-UI shots from DOM-built mockups (ingest) | homepages show their product as HTML, not images | UI shots: Linear 1 ? 2, Notion 1 ? 3, Raycast 2 ? 6, Vercel 0 ? 0 |
+| Hero templates: laptop (`device3d`), `layers`, `spotlight`, `orbit` | studio reveals put the product at 70?85 % of the frame with depth and light | used per the read's `ui_treatment` |
+| Sound: only real recordings found on the web (Freesound CC0/CC BY, Kenney CC0, Incompetech CC BY), credits.txt + licenses.json per video; synthesis removed from the pipeline | user decision 2026-12-09 | all event kinds covered; ?14.9 LUFS / ?0.76 dBTP on the Raycast showcase |
+| User music (`--music`) with beat tracking (`beats.py`) | tempo error ? 0.26 %, beat recall 100 % within 50 ms on synthetic tracks | the edit follows the track; the logo lands on a drop/downbeat |
+
+### Disagreements to keep in view
+
+| Claim | Source | Measurement here | Verdict |
+| --- | --- | --- | --- |
+| "Every cut on a beat" (pro-craft rule 13) | practice articles | 26/120 hard cuts in the 8 professional references fall within 60 ms of a beat (21.7 %), about chance (~26 %) | not supported for hard cuts in these films; Keepframe keeps cuts on the grid as a style choice, not as a rule |
+| VLM read of a reference | `read.py` (Qwen3-VL via HF) | scalar fields match the hand read 9/12 on Linear and Raycast; list fields (motifs, transitions) Jaccard 0.14?0.5, over-reporting glow/kinetic type; Figma and Notion scalars were lost to a parsing bug, fixed but not re-measured | the hand-written read stays preferred; the VLM read is a fallback |
+
+### Still short of a studio
+
+- Music choice by tag is crude: the first pick for a dark, calm reference was a horror cue ("Eerie, Unnerving"); horror/comedy tags are now excluded, but nobody has listened yet.
+- Calm references produce few shots (Raycast: 4 shots in 20 s) because duration fitting drops lower-priority shots.
+- 9:16: the UI-plane caption sat on busy UI text; it now has a scrim (not yet re-rendered).
+- No human or audience test of any output.

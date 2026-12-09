@@ -104,7 +104,7 @@
     const aspect = aspectOf(shot);
     const bezel = 30 * U;
     const maxW = W * (PORTRAIT ? 0.9 : 0.78);   // hero product fills the frame (pro reveals run 70-85% width)
-    const maxH = H * (p.title ? 0.58 : 0.68);
+    const maxH = H * (p.title ? 0.5 : 0.66);   // title + lid + base stay inside the safe area (QC: unsafe)
     let lidW = maxW, lidH = lidW / aspect + bezel;
     if (lidH > maxH) { lidH = maxH; lidW = Math.max(280 * U, (lidH - bezel) * aspect); }
     const scene = el("div", "h-lap-scene", cam);

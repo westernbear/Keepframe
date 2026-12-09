@@ -65,7 +65,14 @@ def run(out_dir: Path, *, ref: Path | None = None, url: str | None = None, promp
         try:
             from .sounds import find_music
             bpm_hint = ((style or {}).get("tempo") or {}).get("bpm")
-            found = find_music(bpm=bpm_hint, mood="upbeat tech corporate", min_duration=max(30, (duration or 20) + 5), n=1)
+            energy = (rd or {}).get("energy") or ("calm" if (style or {}).get("motion_mean", 0.01) < 0.006 else "medium")
+            # the read's energy and theme choose the music's feel; the reference tempo is the bpm hint
+            mood = {"calm": "calm ambient electronic minimal", "energetic": "upbeat bright driving electronic",
+                    "medium": "uplifting corporate electronic"}.get(energy, "uplifting corporate electronic")
+            found = find_music(bpm=bpm_hint, mood=mood, min_duration=max(30, (duration or 20) + 5), n=6)
+            # a product launch never sounds like horror or comedy
+            bad = {"eerie", "unnerving", "scary", "suspenseful", "somber", "humorous", "creepy", "sad", "dark"}
+            found = [f for f in found if not bad & {t.lower() for t in (f.tags or ())}][:1] or found[:1]
             if found:
                 music = Path(found[0].path); used_sounds.append(found[0])
             else:
