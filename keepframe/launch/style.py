@@ -111,6 +111,12 @@ def measure(video: Path, max_side: int = 320) -> dict:
     lum = np.array([g.mean() for g in gray])
     sat = np.array([cv2.cvtColor(f, cv2.COLOR_BGR2HSV)[..., 1].mean() / 255 for f in frames[:: max(1, int(fps // 4))]])
     pal = palette(frames)
+    try:   # how much of the motion is the camera (global affine) rather than elements: drives the camera glide
+        from .prometrics import _global_motion
+        step = max(1, int(round(fps / 10)))
+        gms = round(float(_global_motion([(g * 255).astype(np.uint8) for g in gray[::step]])), 4)
+    except Exception:  # noqa: BLE001
+        gms = None
     t = tempo(video)
     out = {
         "video": video.name, "size": list(size), "aspect": round(size[0] / size[1], 3), "fps": round(fps, 3),
@@ -123,7 +129,7 @@ def measure(video: Path, max_side: int = 320) -> dict:
         "motion_p90": round(float(np.percentile(mdiff, 90)), 5), "energy_half_s": energy,
         "lum_mean": round(float(lum.mean()), 3), "lum_std": round(float(lum.std()), 3), "sat_mean": round(float(sat.mean()), 3),
         "dark": bool(lum.mean() < 0.4), "palette": pal,
-        "tempo": t,
+        "tempo": t, "global_motion_share": gms,
     }
     if t and c:
         beat = 60 / t["bpm"]

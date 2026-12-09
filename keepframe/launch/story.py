@@ -135,7 +135,10 @@ def theme(product: dict, style: dict | None, read: dict | None = None) -> dict:
             "case": "upper" if read.get("type_case") == "upper" else "none",
             "background": bgk.get(read.get("background")) or ("mesh" if sat > 0.12 or dark else "grid"),
             "grain": (0.05 if "grain" in motifs else 0.0) if read else (0.06 if dark else 0.035),
-            "drift": 0.8 if calm else 1.0, "shot_bgs": shot_bgs,
+            # camera glide strength from the reference's measured camera-motion share (studio median 0.23; k=1 at 0.16)
+            "drift": round(min(2.0, max(0.5, (style or {}).get("global_motion_share") / 0.16)), 2)
+                     if (style or {}).get("global_motion_share") is not None else (0.8 if calm else 1.0),
+            "shot_bgs": shot_bgs,
             "blob_opacity": round(min(0.28, max(0.06, (style or {}).get("sat_mean", 0.15) * 1.1)), 3),
             # a near-monochrome reference (Raycast/Linear: frame saturation ~0) gets neutral light, not a brand-tinted
             # glow; tinted darks measured HSV saturation 0.35 against the reference's 0.0
