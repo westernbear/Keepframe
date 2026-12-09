@@ -222,7 +222,7 @@
     const geo = [];
     let inner = `<svg width="100%" height="100%" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none">`;
     nodes.forEach((lab, i) => {
-      const u = 0.75 + i / n;
+      const u = 0.75 + 0.5 / n + i / n;   // half a step off the axes: no pill lands beside the centre pill
       let [x, y] = pointAt(u);
       const ang = Math.atan2(y - cy, x - cx);           // nudge alternate pills radially so neighbours never touch
       const off = (i % 2 ? 1 : -1) * 16 * U;

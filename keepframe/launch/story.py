@@ -255,6 +255,8 @@ def board(product: dict, style: dict | None = None, *, size=(1920, 1080), fps: i
         lines = [_words(x, 6) for x in parts] + [_words(head, 6)]
         style_k = "color" if "photo" == read.get("background") or read.get("theme") == "colorful" else "serif"
         size_k = "huge" if "macro_ui" in motifs else "big"   # close-up language (Codex) carries into the type
+        if size_k == "huge":
+            lines = [_words(x, 3) for x in lines]
         plan.append(("kinetic_sentence", {"lines": lines[:3], "emphasis": [""] * len(lines[:3]), "style": style_k, "size": size_k},
                      max(shot_len, len(lines[:3]) * 4 * beat)))
     narrative = bool(motifs & {"narrative_text", "mixed_type"})
