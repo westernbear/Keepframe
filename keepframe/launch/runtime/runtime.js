@@ -130,7 +130,9 @@
     const glow = el("div", "glow", cam);
     let head = null;
     if (p.headline) { head = words(cam, p.headline, "h2 above", p.highlight); revealWords(sub, head, 0.05, {dur: 0.6}); }
-    const w = W * (PORTRAIT ? 0.9 : 0.66);
+    const ratio = Math.min((p.shot.h || 9) / (p.shot.w || 16), 0.62);
+    // headline + window must stay inside the 4% safe area (QC "unsafe" on tall screenshots)
+    const w = Math.min(W * (PORTRAIT ? 0.9 : 0.66), (H * (p.headline ? 0.66 : 0.8)) / ratio);
     const b = browser(cam, p.shot, w);
     sub.fromTo(b.win, {rotationX: 38, y: H * 0.45, scale: 0.86, opacity: 0},
       {rotationX: 10, y: 0, scale: 1, opacity: 1, duration: 1.25, ease: "kfOut"}, 0.12);
@@ -489,7 +491,7 @@
         if (px * (1080 / Math.min(W, H)) < minPx && !n.closest(".winview,.screen,.plane,.float,.urlpill")) out.push({code: "small", shot, txt, px: +px.toFixed(1)});
         boxes.push({r, shot, txt, n});
         if (!n.dataset.qc) n.dataset.qc = String(++window.__qcN);
-        if (shown(n) >= 0.9 && !n.closest(".winview,.screen,.plane,.float"))
+        if (shown(n) >= 0.9 && !n.closest(".urlpill,.screen,.plane,.float"))   // callout chips inside a zoomed window are copy too
           seen.push({id: n.dataset.qc, shot, words: n.textContent.trim().split(/\s+/).length});
       });
       for (let i = 0; i < boxes.length; i++) for (let j = i + 1; j < boxes.length; j++) {
