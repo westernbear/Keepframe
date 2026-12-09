@@ -1,0 +1,276 @@
+"""Product + measured reference style → storyboard (`storyboard.json`) for the launch runtime.
+
+Deterministic: shot lengths, tempo and transition mix follow the reference measurement; copy comes from the product
+page or the prompt. An LLM may later rewrite copy or reorder shots, but never sets timing (CLAUDE.md §4).
+"""
+from __future__ import annotations
+
+import colorsys
+import re
+from pathlib import Path
+
+import cv2
+import numpy as np
+
+from .copy import phrase
+
+FONTS = {"Inter", "Geist", "Manrope", "DMSans", "Figtree", "PlusJakartaSans", "SpaceGrotesk", "Sora", "Outfit",
+         "Poppins", "Montserrat", "BricolageGrotesque", "Pretendard"}
+VERBS = {"plan", "build", "ship", "track", "write", "design", "create", "launch", "share", "automate", "search", "find",
+         "edit", "review", "deploy", "test", "sync", "connect", "collaborate", "chat", "ask", "organize", "analyze",
+         "measure", "learn", "manage", "sell", "grow", "code", "debug", "draw", "publish", "schedule", "record", "focus"}
+ICON_WORDS = {"fast": "bolt", "speed": "bolt", "quick": "bolt", "ai": "spark", "smart": "spark", "auto": "spark",
+              "secure": "lock", "security": "lock", "privacy": "lock", "team": "users", "collab": "users",
+              "analytic": "chart", "insight": "chart", "report": "chart", "metric": "chart", "time": "clock",
+              "schedul": "clock", "integrat": "link", "connect": "link", "global": "globe"}
+
+
+def _hex(rgb) -> str:
+    return "#%02x%02x%02x" % tuple(int(max(0, min(255, round(v)))) for v in rgb)
+
+
+def _rgb(h: str):
+    h = h.lstrip("#")
+    return [int(h[i:i + 2], 16) for i in (0, 2, 4)]
+
+
+def _lum(h: str) -> float:
+    r, g, b = (v / 255 for v in _rgb(h))
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b
+
+
+def _hls(h: str):
+    return colorsys.rgb_to_hls(*(v / 255 for v in _rgb(h)))
+
+
+def _from_hls(h, l, s) -> str:
+    return _hex([v * 255 for v in colorsys.hls_to_rgb(h, l, s)])
+
+
+def focus_region(img_path: Path, aspect: float = 1.8) -> list[float]:
+    """Densest-detail window (edges), normalised [x, y, w, h]: where the camera zooms and the cursor clicks."""
+    im = cv2.imread(str(img_path), cv2.IMREAD_GRAYSCALE)
+    if im is None:
+        return [0.3, 0.25, 0.4, 0.3]
+    H, W = im.shape
+    e = cv2.Canny(im, 60, 160).astype(np.float32)
+    ii = cv2.integral(e)
+    best, out = -1.0, [0.3, 0.25, 0.4, 0.3]
+    for fw in (0.3, 0.38, 0.46):
+        w = int(W * fw); h = int(min(H * 0.6, w / aspect))
+        for y in range(int(H * 0.08), max(int(H * 0.08) + 1, H - h - int(H * 0.05)), max(4, H // 40)):
+            for x in range(int(W * 0.05), max(int(W * 0.05) + 1, W - w - int(W * 0.05)), max(4, W // 40)):
+                s = ii[y + h, x + w] - ii[y, x + w] - ii[y + h, x] + ii[y, x]
+                s = s / (w * h) * (1 - 0.15 * fw)   # a little preference for tighter boxes
+                if s > best:
+                    best, out = s, [x / W, y / H, w / W, h / H]
+    return [round(v, 4) for v in out]
+
+
+def crops(img_path: Path, n: int = 3) -> list[list[float]]:
+    """Card-like sub-rectangles of a UI screenshot (contours of panels) used as floating layers."""
+    im = cv2.imread(str(img_path))
+    if im is None:
+        return []
+    H, W = im.shape[:2]
+    g = cv2.cvtColor(im, cv2.COLOR_BGR2GRAY)
+    e = cv2.dilate(cv2.Canny(g, 40, 120), np.ones((5, 5), np.uint8))
+    cnts, _ = cv2.findContours(e, cv2.RETR_LIST, cv2.CHAIN_APPROX_SIMPLE)
+    boxes = []
+    for c in cnts:
+        x, y, w, h = cv2.boundingRect(c)
+        if 0.12 * W < w < 0.5 * W and 0.06 * H < h < 0.4 * H and 1.2 < w / h < 6:
+            boxes.append((w * h, [x / W, y / H, w / W, h / H]))
+    boxes.sort(key=lambda b: -b[0])
+    out: list[list[float]] = []
+    for _, b in boxes:
+        if all(abs(b[0] - o[0]) + abs(b[1] - o[1]) > 0.15 for o in out):
+            out.append([round(v, 4) for v in b])
+        if len(out) == n:
+            break
+    return out
+
+
+FAMILY = {"geometric_sans": "Outfit", "grotesk": "Inter", "mono": "SpaceGrotesk", "serif": "Fraunces", "display": "BricolageGrotesque"}
+WEIGHT = {"light": 300, "regular": 500, "medium": 600, "bold": 700, "black": 800}
+TRANS_OF = {"cut": "cut", "whip": "whip", "zoom": "zoom", "fade": "fade", "slide": "slide", "iris": "iris", "panel": "panel",
+            "morph": "zoom"}
+
+
+def theme(product: dict, style: dict | None, read: dict | None = None) -> dict:
+    colors = product.get("colors") or {}
+    cands = [colors.get("primary"), colors.get("accent"), *(product.get("palette") or [])]
+    cands = [c for c in cands if isinstance(c, str) and re.fullmatch(r"#[0-9a-fA-F]{6}", c)]
+    # a monochrome brand (Linear, Notion) has a grey "primary": take the first saturated brand colour instead
+    sat = [c for c in cands if _hls(c)[2] >= 0.35 and 0.2 <= _hls(c)[1] <= 0.8]
+    primary = sat[0] if sat else "#5b6cff"
+    ph, pl, ps = _hls(primary)
+    read = read or {}
+    dark = style["dark"] if style and "dark" in style else _lum(colors.get("background") or "#000000") < 0.5
+    if read.get("theme") in ("dark", "light"):   # the read names the theme; measurement only when it does not
+        dark = read["theme"] == "dark"
+    bg = colors.get("background")
+    if not bg or (_lum(bg) < 0.5) != dark:
+        bg = _from_hls(ph, 0.045, 0.25) if dark else _from_hls(ph, 0.975, 0.3)
+    fg = "#f5f6f7" if dark else "#0d0e12"
+    accent = next((c for c in sat[1:] if abs(_hls(c)[0] - ph) > 0.05), None) or _from_hls((ph + 0.08) % 1, 0.62 if dark else 0.5, min(1, ps + 0.1))
+    head = ((product.get("fonts") or {}).get("heading") or "").replace(" ", "")
+    motion = style.get("motion_mean", 0.02) if style else 0.02
+    sat = style.get("sat_mean", 0.2) if style else 0.2
+    bgk = {"abstract_3d": "mesh", "photo": "mesh", "gradient": "mesh", "mesh": "mesh", "grid": "grid", "solid": "solid"}
+    return {"bg": bg, "fg": fg, "primary": primary, "accent": accent,
+            "font_heading": head if head in FONTS else FAMILY.get(read.get("type_family"), "Inter"), "font_body": "Inter",
+            "heading_weight": WEIGHT.get(read.get("type_weight"), 650),
+            "case": "upper" if read.get("type_case") == "upper" else "none",
+            "background": bgk.get(read.get("background")) or ("mesh" if sat > 0.12 or dark else "grid"),
+            "grain": 0.06 if dark else 0.035, "radius": 16, "energy": round(float(motion), 4)}
+
+
+def _words(text: str, n: int) -> str:
+    return phrase(text, n)
+
+
+def _short(s: str, n: int = 7) -> str:
+    return phrase(s, n)
+
+
+def _icon(text: str) -> str:
+    t = text.lower()
+    return next((v for k, v in ICON_WORDS.items() if k in t), "spark")
+
+
+def _stat(product: dict):
+    for s in [product.get("headline"), product.get("subheadline"), product.get("description"),
+              *[f.get("body") for f in product.get("features") or []]]:
+        m = re.search(r"(\d+(?:\.\d+)?)\s*(x|%|×|k\+|m\+|\+)?\s+([A-Za-z][^.,;]{6,40})", s or "")
+        if m:
+            return {"value": float(m.group(1)) if "." in m.group(1) else int(m.group(1)),
+                    "suffix": (m.group(2) or "").replace("×", "x"), "label": m.group(3).strip()}
+    return None
+
+
+def prompt_text(product: dict) -> str:
+    return " ".join(str(product.get(k) or "") for k in ("prompt", "headline", "subheadline", "description"))
+
+
+def board(product: dict, style: dict | None = None, *, size=(1920, 1080), fps: int = 30,
+          duration: float | None = None, root: Path | None = None, read: dict | None = None) -> dict:
+    root = Path(root or ".")
+    read = read or {}
+    motifs = set(read.get("motifs") or [])
+
+    def has(m: str, default: bool) -> bool:   # a read decides which motifs appear; without one, the heuristics do
+        return (m in motifs) if motifs else default
+    bpm = (style or {}).get("tempo", {}) or {}
+    bpm = bpm.get("bpm") if bpm.get("conf", 0) > 0.2 else None
+    bpm = float(bpm) if bpm and 80 <= bpm <= 160 else 120.0
+    beat = 60 / bpm
+    med = (style or {}).get("median_shot", 2.2)
+    shot_len = max(4 * beat, min(8 * beat, round(med / beat) * beat))   # 4-8 beats; on the beat grid
+    cut_rate = (style or {}).get("cuts_per_s", 0.4)
+    tr_cycle = ["cut", "whip", "cut", "zoom", "panel"] if cut_rate > 0.45 else ["whip", "zoom", "slide", "panel", "fade"]
+
+    name = product.get("name") or "Product"
+    shots = product.get("screenshots") or []
+    # product UI first (ingest's ui_score); the landing-page hero only when nothing else exists
+    shots_img = sorted([s for s in shots if s.get("kind") in ("ui", "section")], key=lambda s: -float(s.get("ui_score") or 0))
+    shots_img = shots_img or [s for s in shots if s.get("kind") == "hero"]
+    mobile = next((s for s in product.get("screenshots") or [] if s.get("kind") == "mobile"), None)
+    feats = [f for f in product.get("features") or [] if f.get("title")][:4]
+
+    def shot_ref(s):
+        p = (root / s["path"]).resolve()
+        return {"path": p.as_uri(), "w": s["w"], "h": s["h"], "_file": str(p)}
+
+    # pace from measurement: calm references (Linear, Vercel: motion_mean ≈ 0.001-0.002) get long glides, a typed
+    # prompt and fades; energetic ones (Figma Config ≈ 0.017) get kinetic type, whips and panels
+    calm = (style or {}).get("motion_mean", 0.01) < 0.006
+    if read.get("energy") in ("calm", "energetic"):
+        calm = read["energy"] == "calm"
+    if calm:
+        shot_len = max(shot_len, 6 * beat)
+        tr_cycle = ["fade", "zoom", "fade", "slide"]
+    if read.get("transitions"):
+        tr_cycle = [TRANS_OF[t] for t in read["transitions"] if t in TRANS_OF] or tr_cycle
+    plan: list[tuple[str, dict, float]] = []
+    PRIO = {"title": 0, "ui_plane": 0, "logo": 0, "ui_hero": 1, "prompt": 1, "ui_zoom": 2, "features": 2, "stat": 3,
+            "split": 3, "words": 4, "mobile": 4, "typewriter_hero": 0, "blur_title": 1, "cards_dof": 2, "flash": 3}
+    head = product.get("headline") or name
+    hl = max(re.findall(r"[A-Za-z]+", head) or [name], key=len)
+    if shots_img and (("tilted_plane" in (read.get("ui_treatment") or [])) if read.get("ui_treatment") else calm):
+        plan.append(("ui_plane", {"shot": shot_ref(shots_img[0]), "focus": focus_region(Path(shot_ref(shots_img[0])["_file"])),
+                                  "caption": _words(head, 7), "highlight": hl}, shot_len + 2 * beat))
+    elif calm:   # no product UI: a typed statement carries the calm opening
+        plan.append(("typewriter_hero", {"text": _words(head, 6), "highlight": hl}, shot_len + 2 * beat))
+    else:
+        plan.append(("title", {"kicker": "Introducing " + name if len(name) < 18 else "Introducing", "text": _words(head, 8),
+                               "highlight": hl}, shot_len))
+    verbs = [_words(f["title"], 1).strip(".:") + "." for f in feats[:3]]
+    if has("kinetic_type", not calm) and len(verbs) == 3 and all(v.lower().strip(".") in VERBS for v in verbs):
+        plan.append(("words", {"words": verbs}, max(shot_len, 6 * beat)))
+    if feats and has("typing", calm or bool(re.search(r"\b(ai|agent|search|ask|assistant|chat|command)\b", " ".join(
+            [prompt_text(product)] + [f["title"] + " " + (f.get("body") or "") for f in feats]), re.I))):
+        plan.append(("prompt", {"placeholder": f"Ask {name}…", "text": _words(product.get("demo_prompt") or f"What can {name} do for my team?", 9),
+                                "answer": _short(feats[0].get("body") or "", 10),
+                                "results": [_words(f["title"], 6) for f in feats[1:]] or [_words(feats[0]["title"], 6)]},
+                     shot_len + 2 * beat))
+    if shots_img:
+        plan.append(("ui_hero", {"headline": _short(product.get("subheadline") or product.get("description") or "", 6),
+                                 "shot": shot_ref(shots_img[0])}, shot_len + 2 * beat))
+        for i, s in enumerate(shots_img[:2]):
+            ref = shot_ref(s)
+            label = feats[i]["title"] if i < len(feats) else None
+            plan.append(("ui_zoom", {"shot": ref, "focus": focus_region(Path(ref["_file"])), "label": _words(label or "", 4)},
+                         max(shot_len + 2 * beat, 2.8)))
+        if feats and len(shots_img) > 1:
+            ref = shot_ref(shots_img[-1])
+            plan.append(("split", {"title": _words(feats[0]["title"], 6), "body": _short(feats[0].get("body", ""), 12),
+                                   "shot": ref, "crops": crops(Path(ref["_file"]))}, shot_len + 2 * beat))
+    if feats and has("depth_of_field", calm) and len(feats) >= 3:   # calm references: one focus moving along a row (Raycast-like)
+        plan.append(("cards_dof", {"items": [{"title": _words(f["title"], 3), "icon": _icon(f["title"] + " " + (f.get("body") or ""))}
+                                             for f in (product.get("features") or [])[:7]]}, shot_len + 2 * beat))
+    elif feats:
+        plan.append(("features", {"title": _short(product.get("cta_heading") or "Everything you need", 5),
+                                  "items": [{"title": _words(f["title"], 3), "body": _short(f.get("body", ""), 6),
+                                             "icon": _icon(f["title"] + " " + (f.get("body") or ""))} for f in feats]},
+                     shot_len + 2 * beat))
+    st = _stat(product)
+    if st:
+        plan.append(("stat", st, shot_len))
+    if mobile:
+        plan.append(("mobile", {"title": _short(product.get("description") or "", 5), "shot": shot_ref(mobile)}, shot_len + 2 * beat))
+    allf = [f for f in product.get("features") or [] if f.get("title")]
+    if has("rapid_text", not calm) and len(allf) >= 4:   # energetic references: a rapid "what's new" list before the sign-off
+        plan.append(("flash", {"label": "NEW", "items": [_words(f["title"], 4) for f in allf[:6]]}, max(shot_len, 6 * beat)))
+    logo = product.get("logo")
+    if has("blur_in", calm):   # Linear-like sign-off: the name sharpens out of blur, the promise types on
+        plan.append(("blur_title", {"text": name + ".", "sub": _short(product.get("subheadline") or product.get("description") or "", 6)},
+                     shot_len + 2 * beat))
+    plan.append(("logo", {"name": name, "logo": (root / logo).resolve().as_uri() if logo else None,
+                          "tagline": _short(product.get("subheadline") or product.get("description") or "", 7),
+                          "cta": (product.get("url") or "").replace("https://", "").replace("www.", "").rstrip("/") or None},
+                 max(shot_len + 2 * beat, 3.0)))
+
+    if duration:
+        # fit by dropping the least important shots (a second ui_zoom ranks below the first), never by squeezing
+        # every shot below the reference's pace; then stretch/shrink on the beat grid to land on the length
+        rank = sorted(range(len(plan)), key=lambda i: (PRIO.get(plan[i][0], 5) + (0.5 if plan[i][0] in [p[0] for p in plan[:i]] else 0), i))
+        keep, total = [], 0.0
+        for i in rank:
+            if total + plan[i][2] <= duration * 1.15 or len(keep) < 3:
+                keep.append(i); total += plan[i][2]
+        plan = [plan[i] for i in sorted(keep)]
+        k = duration / sum(d for _, _, d in plan)
+        plan = [(t, p, max(4 * beat, round(d * k / beat) * beat)) for t, p, d in plan]
+    shots, t = [], 0.0
+    for i, (tpl, params, d) in enumerate(plan):
+        params = {k: v for k, v in params.items() if v not in (None, "", [])}
+        if "shot" in params:
+            params["shot"] = {k: v for k, v in params["shot"].items() if not k.startswith("_")}
+        tr = "cut" if i == 0 else ("whip" if tpl == "ui_hero" else ("slide" if tpl == "logo" else tr_cycle[i % len(tr_cycle)]))
+        shots.append({"id": f"s{i + 1}", "template": tpl, "start": round(t, 4), "dur": round(d, 4), "in": tr,
+                      "td": round(min(0.35, beat * 0.5), 4), "params": params})
+        t += d
+    return {"size": list(size), "fps": fps, "duration": round(t, 4), "bpm": bpm, "beat": round(beat, 4),
+            "theme": theme(product, style, read), "read": read, "product": {"name": name, "url": product.get("url"), "logo": product.get("logo")},
+            "shots": shots, "style_source": (style or {}).get("video")}

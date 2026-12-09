@@ -1,0 +1,95 @@
+"""keepframe launch: reference + prompt + URL → launch video (MP4 with sound). Fail soft: every step reports messages."""
+from __future__ import annotations
+
+import json
+import os
+import time
+from pathlib import Path
+
+
+def _msg(out: list, code: str, text: str) -> None:
+    out.append({"code": code, "text": text})
+
+
+def _music_bed(audio, board: dict, events: list[dict]):
+    """Music whose final hit lands on the logo impact: generate whole bars past it, then trim whole beats off the head
+    so beats stay on the shot grid (cuts are on beats from t=0)."""
+    import math
+    import numpy as np
+    beat = 60 / board["bpm"]
+    bar = 4 * beat
+    hits = [e["t"] for e in events if e["kind"] == "impact"]
+    T = hits[-1] if hits else board["duration"]
+    bars = max(3, math.ceil(T / bar) + 1)
+    bed = audio.music(board["bpm"], bars * bar + 0.9 * bar, seed=0)
+    trim = round(((bars - 1) * bar - T) / beat) * beat
+    bed = bed[int(round(trim * audio.SR)):]
+    need = int(round((board["duration"] + 1.0) * audio.SR))
+    return np.pad(bed, ((0, max(0, need - len(bed))), (0, 0)))[:need]
+
+
+def run(out_dir: Path, *, ref: Path | None = None, url: str | None = None, prompt: str = "",
+        size=(1920, 1080), fps: int = 30, duration: float | None = None, samples: int = 16,
+        sound: bool = True, gpu: bool = True, product: dict | None = None, board: dict | None = None,
+        workspace: Path | None = None, reuse: bool = False, render_video: bool = True,
+        use_read: bool = True) -> dict:
+    out_dir = Path(out_dir)
+    out_dir.mkdir(parents=True, exist_ok=True)
+    msgs: list[dict] = []
+    timing: dict[str, float] = {}
+    t = time.time()
+
+    cached = out_dir / "product" / "product.json"
+    if product is None and reuse and cached.exists():
+        product = json.loads(cached.read_text(encoding="utf-8"))
+    if product is None:
+        from .ingest import ingest
+        product = ingest(url, prompt, out_dir / "product")
+        msgs += product.get("messages", [])
+    timing["ingest"] = round(time.time() - t, 1); t = time.time()
+
+    style, rd = None, None
+    if ref:
+        from .read import read
+        from .style import measure
+        style = measure(Path(ref))
+        (out_dir / "style.json").write_text(json.dumps(style, indent=1), encoding="utf-8")
+        ws0 = workspace or (Path(os.environ["KEEPFRAME_WORKSPACE"]) if os.environ.get("KEEPFRAME_WORKSPACE") else None)
+        rd = read(Path(ref), out_dir, ws0) if use_read else {"_source": "off"}
+        (out_dir / "read.json").write_text(json.dumps(rd, indent=1), encoding="utf-8")
+    timing["style"] = round(time.time() - t, 1); t = time.time()
+
+    if board is None:
+        from .story import board as make_board
+        board = make_board(product, style, size=size, fps=fps, duration=duration, root=out_dir / "product", read=rd)
+        from .copy import rewrite
+        ws = workspace or (Path(os.environ["KEEPFRAME_WORKSPACE"]) if os.environ.get("KEEPFRAME_WORKSPACE") else None)
+        msgs += rewrite(board, product, prompt, ws)
+    (out_dir / "storyboard.json").write_text(json.dumps(board, indent=1, ensure_ascii=False), encoding="utf-8")
+    if not render_video:
+        return {"storyboard": str(out_dir / "storyboard.json"), "messages": msgs}
+
+    from .compose import compose
+    from .render import encode, render
+    html = compose(board, out_dir / "page.html")
+    r = render(html, board["size"], board["fps"], board["duration"], out_dir / "render", samples=samples, gpu=gpu)
+    msgs += r["messages"]
+    silent = encode(Path(r["frames_dir"]), board["fps"], out_dir / "video_silent.mp4")
+    timing["render"] = round(time.time() - t, 1); t = time.time()
+
+    final = silent
+    events = r["events"]
+    (out_dir / "events.json").write_text(json.dumps(events, indent=1), encoding="utf-8")
+    if sound:
+        try:
+            from . import audio
+            bed = _music_bed(audio, board, events)
+            wav = audio.mix(events, board["duration"] + 1.0, out_dir / "mix.wav", music=bed)
+            final = audio.mux(silent, wav, out_dir / "launch.mp4")
+        except Exception as e:  # noqa: BLE001 - a silent video is still a result
+            _msg(msgs, "sound_failed", repr(e))
+    timing["sound"] = round(time.time() - t, 1)
+    result = {"video": str(final), "storyboard": str(out_dir / "storyboard.json"), "messages": msgs,
+              "timing_s": timing, "render_stats": r["stats"]}
+    (out_dir / "result.json").write_text(json.dumps(result, indent=1), encoding="utf-8")
+    return result

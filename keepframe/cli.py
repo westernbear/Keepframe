@@ -64,8 +64,22 @@ def main(argv: list[str] | None = None) -> int:
     fo = sub.add_parser("fonts", help="font registry"); fsub = fo.add_subparsers(dest="fonts_cmd", required=True)
     fl = fsub.add_parser("list", help="list uploaded and bundled font families"); fl.add_argument("--root", default=None)
     fl.add_argument("--script", choices=["latin", "hangul"], default=None)
+    la = sub.add_parser("launch", help="reference + prompt + product URL → launch video with sound")
+    la.add_argument("--out", required=True); la.add_argument("--ref", default=None); la.add_argument("--url", default=None)
+    la.add_argument("--prompt", default=""); la.add_argument("--size", default="1920x1080"); la.add_argument("--fps", type=int, default=30)
+    la.add_argument("--duration", type=float, default=None); la.add_argument("--samples", type=int, default=16, help="max motion-blur sub-frames (adaptive); 1 = off")
+    la.add_argument("--no-sound", action="store_true"); la.add_argument("--cpu", action="store_true", help="software raster instead of the GPU")
+    la.add_argument("--workspace", default=None, help="workspace whose LLM settings write the copy"); la.add_argument("--reuse", action="store_true", help="reuse product/product.json in --out")
+    la.add_argument("--board-only", action="store_true", help="stop after storyboard.json")
     a = ap.parse_args(argv)
 
+    if a.cmd == "launch":
+        from .launch.pipeline import run
+        w, h = (int(v) for v in a.size.lower().split("x"))
+        print(json.dumps(run(Path(a.out), ref=Path(a.ref) if a.ref else None, url=a.url, prompt=a.prompt, size=(w, h), fps=a.fps,
+                             duration=a.duration, samples=a.samples, sound=not a.no_sound, gpu=not a.cpu,
+                             workspace=Path(a.workspace) if a.workspace else None, reuse=a.reuse, render_video=not a.board_only), indent=1))
+        return 0
     if a.cmd == "fonts":
         from .fonts import FontRegistry
         reg = FontRegistry.for_project(a.root)

@@ -1,0 +1,464 @@
+// Keepframe launch runtime: builds one paused GSAP timeline from window.BOARD and exposes the renderer contract
+// (__ready, __seek(f) with fractional f for motion-blur sub-frames, __events for sound spotting).
+(function () {
+  const B = window.BOARD, T = B.theme, W = B.size[0], H = B.size[1], FPS = B.fps;
+  const U = Math.min(W, H) / 1080, PORTRAIT = H > W;
+  const stage = document.getElementById("stage");
+  const tl = gsap.timeline({paused: true});
+  const events = [], after = [];
+  gsap.registerPlugin(CustomEase);
+  CustomEase.create("kfOut", "M0,0 C0.16,1 0.3,1 1,1");          // expo-like settle used by most entrances
+  CustomEase.create("kfInOut", "M0,0 C0.7,0 0.2,1 1,1");          // camera moves: slow start, hard brake
+  CustomEase.create("kfIn", "M0,0 C0.6,0 0.9,0.4 1,1");
+
+  const el = (tag, cls, parent, html) => {
+    const n = document.createElement(tag);
+    if (cls) n.className = cls;
+    if (html != null) n.innerHTML = html;
+    if (parent) parent.appendChild(n);
+    return n;
+  };
+  const esc = s => String(s == null ? "" : s).replace(/[&<>"]/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;"}[c]));
+  const ev = (t, kind, gain_db = 0, pan = 0, extra = {}) => events.push(Object.assign({t: +t.toFixed(4), kind, gain_db, pan}, extra));
+  const px = v => (v * U).toFixed(1) + "px";
+  const cased = s => T.case === "upper" ? String(s).toUpperCase() : String(s);
+
+  // ---- type: words in masks -------------------------------------------------------------------------------
+  function words(parent, text, cls, highlight) {
+    const box = el("div", "words " + (cls || ""), parent);
+    const hl = (highlight || "").toLowerCase().split(/\s+/).filter(Boolean);
+    const inner = [];
+    String(text).split(/\n/).forEach((line, li) => {
+      if (li) el("br", "", box);
+      line.split(/\s+/).filter(Boolean).forEach(w => {
+        const m = el("span", "wm", box);
+        const i = el("span", "wi", m, esc(cased(w)));
+        if (hl.includes(w.toLowerCase().replace(/[^\p{L}\p{N}]/gu, ""))) i.classList.add("hl");
+        inner.push(i);
+        box.appendChild(document.createTextNode(" "));
+      });
+    });
+    return {box, inner};
+  }
+  function revealWords(sub, ws, t, opt = {}) {
+    sub.fromTo(ws.inner, {yPercent: 115, rotate: opt.rot ?? 4}, {yPercent: 0, rotate: 0, duration: opt.dur ?? 0.75,
+      ease: "kfOut", stagger: opt.stagger ?? 0.055}, t);
+  }
+  function hideWords(sub, ws, t) {
+    sub.to(ws.inner, {yPercent: -115, duration: 0.32, ease: "kfIn", stagger: 0.025, immediateRender: false}, t);
+  }
+
+  // ---- reusable visuals -----------------------------------------------------------------------------------
+  function browser(parent, shot, w) {
+    const win = el("div", "win", parent);
+    win.style.width = w + "px";
+    const bar = el("div", "winbar", win);
+    for (let i = 0; i < 3; i++) el("i", "dot", bar);
+    if (B.product.url) el("div", "urlpill", bar, esc(B.product.url.replace(/^https?:\/\//, "").replace(/\/$/, "")));
+    const view = el("div", "winview", win);
+    const ratio = shot.h && shot.w ? Math.min(shot.h / shot.w, 0.62) : 0.5625;
+    view.style.height = (w * ratio) + "px";
+    const img = el("img", "", view);
+    img.src = shot.path;
+    return {win, view, img, h: w * ratio + 38 * U};
+  }
+  const CURSOR = '<svg viewBox="0 0 24 24" width="100%" height="100%"><path d="M4 2l15 9.5-6.6 1.4 4 7.6-3 1.5-4-7.7L4 19z" fill="#fff" stroke="#111" stroke-width="1.3" stroke-linejoin="round"/></svg>';
+  const ICONS = {
+    bolt: "M13 2L4 14h7l-1 8 9-12h-7z", chart: "M4 20V10m6 10V4m6 16v-7m4 7H2", lock: "M6 10V7a6 6 0 0112 0v3M5 10h14v11H5z",
+    spark: "M12 2l2.4 7.6L22 12l-7.6 2.4L12 22l-2.4-7.6L2 12l7.6-2.4z", users: "M9 11a4 4 0 100-8 4 4 0 000 8zm-7 10a7 7 0 0114 0m1-10a3 3 0 100-6m2 16a6 6 0 00-3-5",
+    clock: "M12 22a10 10 0 100-20 10 10 0 000 20zm0-15v5l3 3", link: "M10 14a5 5 0 007 0l3-3a5 5 0 00-7-7l-1 1m-1 9a5 5 0 01-7 0 5 5 0 010-7l3-3a5 5 0 017 0",
+    check: "M4 12l5 5L20 6", globe: "M12 22a10 10 0 100-20 10 10 0 000 20zM2 12h20M12 2a15 15 0 010 20 15 15 0 010-20",
+  };
+  const icon = name => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="${ICONS[name] || ICONS.spark}"/></svg>`;
+
+  // camera: every shot drifts so nothing is ever fully static (a constant in professional edits)
+  function drift(sub, cam, dur, amt = 0.035) {
+    sub.fromTo(cam, {scale: 1}, {scale: 1 + amt, duration: dur, ease: "none"}, 0);
+  }
+
+  // ---- shot templates: (root, p, ctx) -> sub-timeline; events via ev(ctx.t0 + local) -------------------------
+  const SHOTS = {};
+
+  SHOTS.title = (root, p, c) => {
+    const sub = gsap.timeline();
+    const cam = el("div", "cam center", root);
+    if (p.kicker) {
+      const k = el("div", "kicker", cam, esc(cased(p.kicker)));
+      sub.fromTo(k, {opacity: 0, y: 20 * U}, {opacity: 1, y: 0, duration: 0.5, ease: "kfOut"}, 0.05);
+    }
+    const ws = words(cam, p.text, "h1", p.highlight);
+    revealWords(sub, ws, 0.1);
+    c.ev(0.08, "swoosh", -6);
+    const hl = ws.box.querySelectorAll(".hl");
+    if (hl.length) {
+      const t = 0.1 + 0.055 * ws.inner.indexOf(hl[0]) + 0.35;
+      hl.forEach(h => { const u = el("i", "uline", h.parentNode); sub.fromTo(u, {scaleX: 0}, {scaleX: 1, duration: 0.55, ease: "kfOut"}, t); });
+      c.ev(t, "pop", -8);
+    }
+    if (p.sub) {
+      const s = el("div", "sub", cam, esc(p.sub));
+      sub.fromTo(s, {opacity: 0, y: 24 * U}, {opacity: 1, y: 0, duration: 0.6, ease: "kfOut"}, 0.45);
+    }
+    drift(sub, cam, c.dur);
+    if (c.exit) hideWords(sub, ws, c.dur - 0.36);
+    return sub;
+  };
+
+  SHOTS.words = (root, p, c) => {   // cycling word: "Plan. → Build. → Ship."
+    const sub = gsap.timeline();
+    const cam = el("div", "cam center", root);
+    const row = el("div", "h1 cycle", cam);
+    if (p.prefix) el("span", "prefix", row, esc(cased(p.prefix)) + "&nbsp;");
+    const slot = el("span", "slot", row);
+    const n = p.words.length, step = c.dur / n;
+    p.words.forEach((w, i) => {
+      const m = el("span", "wm abs", slot), x = el("span", "wi" + (i === n - 1 ? " hl" : ""), m, esc(cased(w)));
+      const t = i * step;
+      sub.fromTo(x, {yPercent: 115}, {yPercent: 0, duration: 0.45, ease: "kfOut"}, i ? t - 0.04 : 0.02);
+      if (i < n - 1) sub.to(x, {yPercent: -115, duration: 0.3, ease: "kfIn", immediateRender: false}, t + step - 0.12);
+      c.ev(t + 0.02, i === n - 1 ? "pop" : "tick", -6);
+    });
+    slot.style.minWidth = Math.max(...p.words.map(w => w.length)) * 0.58 + "em";
+    drift(sub, cam, c.dur, 0.05);
+    return sub;
+  };
+
+  SHOTS.ui_hero = (root, p, c) => {
+    const sub = gsap.timeline();
+    const cam = el("div", "cam center persp", root);
+    const glow = el("div", "glow", cam);
+    let head = null;
+    if (p.headline) { head = words(cam, p.headline, "h2 above", p.highlight); revealWords(sub, head, 0.05, {dur: 0.6}); }
+    const w = W * (PORTRAIT ? 0.9 : 0.66);
+    const b = browser(cam, p.shot, w);
+    sub.fromTo(b.win, {rotationX: 38, y: H * 0.45, scale: 0.86, opacity: 0},
+      {rotationX: 10, y: 0, scale: 1, opacity: 1, duration: 1.25, ease: "kfOut"}, 0.12);
+    sub.to(b.win, {rotationX: 0, duration: c.dur - 1.2, ease: "power1.inOut", immediateRender: false}, 1.2);
+    sub.fromTo(glow, {opacity: 0, scale: 0.6}, {opacity: 0.75, scale: 1, duration: 1.4, ease: "kfOut"}, 0.2);
+    sub.fromTo(b.img, {y: 0}, {y: -Math.max(0, (p.shot.h / p.shot.w) * w - b.h + 38 * U) * 0.25, duration: c.dur, ease: "power1.inOut"}, 0);
+    c.ev(0.12, "whoosh", -4); c.ev(1.0, "shimmer", -14);
+    drift(sub, cam, c.dur, 0.05);
+    return sub;
+  };
+
+  SHOTS.ui_zoom = (root, p, c) => {   // camera into a region of the UI, cursor clicks it, label pops
+    const sub = gsap.timeline();
+    const cam = el("div", "cam center", root);
+    const w = W * (PORTRAIT ? 0.94 : 0.8);
+    const b = browser(cam, p.shot, w);
+    const ih = (p.shot.h / p.shot.w) * w;
+    const [fx, fy, fw, fh] = p.focus || [0.3, 0.2, 0.4, 0.3];
+    const ring = el("div", "focusring", b.view);
+    Object.assign(ring.style, {left: fx * w + "px", top: fy * ih + "px", width: fw * w + "px", height: fh * ih + "px"});
+    const cur = el("div", "cursor", b.view, CURSOR);
+    const ripple = el("div", "ripple", b.view);
+    const cx = (fx + fw / 2) * w, cy = (fy + fh / 2) * ih;
+    Object.assign(ripple.style, {left: cx + "px", top: cy + "px"});
+    // zoom so the focus box fills ~55% of the frame width, centred
+    const zoom = Math.min(2.6, Math.max(1.4, (W * 0.55) / (fw * w)));
+    const rect = {x: (w / 2 - cx), y: (b.h / 2 - (cy + 38 * U))};
+    sub.fromTo(b.win, {y: H * 0.15, opacity: 0, scale: 0.94}, {y: 0, opacity: 1, scale: 1, duration: 0.7, ease: "kfOut"}, 0);
+    const tz = 0.45;
+    sub.fromTo(cam, {scale: 1, x: 0, y: 0}, {scale: zoom, x: rect.x * zoom, y: rect.y * zoom, duration: 1.0, ease: "kfInOut"}, tz);
+    c.ev(tz + 0.1, "whoosh", -6, 0.2);
+    const tc = Math.min(c.dur - 1.0, tz + 1.15);
+    sub.fromTo(cur, {x: cx + w * 0.25, y: cy + ih * 0.3, opacity: 0}, {x: cx, y: cy, opacity: 1, duration: 0.6, ease: "power3.out"}, tc - 0.6);
+    sub.to(cur, {scale: 0.82, duration: 0.07, yoyo: true, repeat: 1, ease: "power1.inOut", immediateRender: false}, tc);
+    sub.fromTo(ripple, {scale: 0, opacity: 0.7}, {scale: 3, opacity: 0, duration: 0.6, ease: "power2.out"}, tc);
+    sub.fromTo(ring, {opacity: 0, scale: 1.08}, {opacity: 1, scale: 1, duration: 0.4, ease: "kfOut"}, tc + 0.02);
+    c.ev(tc, "click", -2, 0.3);
+    if (p.label) {
+      const chip = el("div", "chip", b.view, `<span class="chipdot"></span>${esc(p.label)}`);
+      Object.assign(chip.style, {left: (fx + fw) * w + 14 * U + "px", top: fy * ih + "px"});
+      if ((fx + fw) > 0.62) Object.assign(chip.style, {left: "auto", right: (1 - fx) * w + 14 * U + "px"});
+      sub.fromTo(chip, {scale: 0.6, opacity: 0, transformOrigin: "0% 50%"}, {scale: 1 / zoom * 1.6, opacity: 1, duration: 0.45, ease: "back.out(2)"}, tc + 0.15);
+      c.ev(tc + 0.15, "pop", -7, 0.3);
+    }
+    return sub;
+  };
+
+  SHOTS.features = (root, p, c) => {
+    const sub = gsap.timeline();
+    const cam = el("div", "cam center persp", root);
+    let head = null;
+    if (p.title) { head = words(cam, p.title, "h2 above"); revealWords(sub, head, 0, {dur: 0.6}); }
+    const grid = el("div", "grid", cam);
+    const items = p.items.slice(0, PORTRAIT ? 3 : 4);
+    items.forEach((it, i) => {
+      const card = el("div", "card", grid);
+      el("div", "icon", card, icon(it.icon));
+      el("div", "ctitle", card, esc(it.title));
+      if (it.body) el("div", "cbody", card, esc(it.body));
+      const t = 0.3 + i * 0.14;
+      sub.fromTo(card, {y: 90 * U, opacity: 0, rotationX: -25, scale: 0.92},
+        {y: 0, opacity: 1, rotationX: 0, scale: 1, duration: 0.8, ease: "back.out(1.3)"}, t);
+      sub.to(card, {y: -10 * U * (i % 2 ? 1 : -1), duration: c.dur - t - 0.8, ease: "sine.inOut", immediateRender: false}, t + 0.8);
+      c.ev(t + 0.05, "pop", -9, (i / Math.max(1, items.length - 1) - 0.5) * 0.6);
+    });
+    drift(sub, cam, c.dur, 0.03);
+    return sub;
+  };
+
+  SHOTS.stat = (root, p, c) => {
+    const sub = gsap.timeline();
+    const cam = el("div", "cam center", root);
+    const num = el("div", "stat", cam);
+    const lab = el("div", "sub", cam, esc(p.label || ""));
+    const st = {v: 0}, dec = String(p.value).includes(".") ? 1 : 0;
+    sub.fromTo(st, {v: 0}, {v: +p.value, duration: 1.3, ease: "expo.out"}, 0.1);
+    after.push(() => { num.textContent = (p.prefix || "") + st.v.toFixed(dec) + (p.suffix || ""); });
+    sub.fromTo(num, {scale: 0.7, opacity: 0}, {scale: 1, opacity: 1, duration: 0.7, ease: "back.out(1.6)"}, 0.05);
+    sub.fromTo(lab, {opacity: 0, y: 20 * U}, {opacity: 1, y: 0, duration: 0.6, ease: "kfOut"}, 0.5);
+    for (let k = 0; k < 6; k++) c.ev(0.1 + k * k * 0.03, "tick", -12 - k);
+    c.ev(1.2, "pop", -6);
+    drift(sub, cam, c.dur, 0.04);
+    return sub;
+  };
+
+  SHOTS.split = (root, p, c) => {   // copy on one side, UI with floating crops on the other
+    const sub = gsap.timeline();
+    const cam = el("div", "cam split" + (PORTRAIT ? " stacked" : ""), root);
+    const left = el("div", "col text", cam);
+    const ws = words(left, p.title, "h2", p.highlight);
+    revealWords(sub, ws, 0.05, {dur: 0.65});
+    if (p.body) { const b = el("div", "sub left", left, esc(p.body)); sub.fromTo(b, {opacity: 0, y: 20 * U}, {opacity: 1, y: 0, duration: 0.6, ease: "kfOut"}, 0.4); }
+    const right = el("div", "col visual persp", cam);
+    const w = W * (PORTRAIT ? 0.86 : 0.5);
+    const bw = browser(right, p.shot, w);
+    sub.fromTo(bw.win, {x: 120 * U, rotationY: -18, opacity: 0}, {x: 0, rotationY: -8, opacity: 1, duration: 1.0, ease: "kfOut"}, 0.1);
+    sub.to(bw.win, {rotationY: -3, duration: c.dur - 1.1, ease: "sine.inOut", immediateRender: false}, 1.1);
+    c.ev(0.1, "swoosh", -6, 0.3);
+    const ih = (p.shot.h / p.shot.w) * w;
+    (p.crops || []).slice(0, 3).forEach((r, i) => {
+      const [x, y, cw, ch] = r;
+      const f = el("div", "float", right);
+      const s = 1.25;
+      Object.assign(f.style, {width: cw * w * s + "px", height: ch * ih * s + "px", backgroundImage: `url("${p.shot.path}")`,
+        backgroundSize: `${w * s}px ${ih * s}px`, backgroundPosition: `${-x * w * s}px ${-y * ih * s}px`,
+        left: (i % 2 ? 58 : -6) + "%", top: (18 + i * 26) + "%"});
+      const t = 0.7 + i * 0.22;
+      sub.fromTo(f, {opacity: 0, scale: 0.7, z: -200}, {opacity: 1, scale: 1, z: 80, duration: 0.7, ease: "back.out(1.5)"}, t);
+      sub.to(f, {y: (i % 2 ? 12 : -12) * U, duration: c.dur - t - 0.7, ease: "sine.inOut", immediateRender: false}, t + 0.7);
+      c.ev(t, "pop", -8, 0.4);
+    });
+    if (c.exit) hideWords(sub, ws, c.dur - 0.36);
+    return sub;
+  };
+
+  SHOTS.mobile = (root, p, c) => {
+    const sub = gsap.timeline();
+    const cam = el("div", "cam center persp" + (p.title && !PORTRAIT ? " split" : ""), root);
+    let ws = null;
+    if (p.title) { const t = el("div", "col text", cam); ws = words(t, p.title, "h2", p.highlight); revealWords(sub, ws, 0.05, {dur: 0.65}); }
+    const ph = el("div", "phone", cam), scr = el("div", "screen", ph), img = el("img", "", scr);
+    img.src = p.shot.path;
+    el("i", "notch", ph);
+    const phH = H * 0.78, phW = phH * 0.47;
+    Object.assign(ph.style, {width: phW + "px", height: phH + "px"});
+    sub.fromTo(ph, {y: H * 0.6, rotation: 8, rotationY: -25}, {y: 0, rotation: 0, rotationY: -10, duration: 1.1, ease: "kfOut"}, 0.05);
+    sub.to(ph, {rotationY: 6, duration: c.dur - 1.1, ease: "sine.inOut", immediateRender: false}, 1.1);
+    const scroll = Math.max(0, (p.shot.h / p.shot.w) * phW - phH) * 0.6;
+    sub.fromTo(img, {y: 0}, {y: -scroll, duration: c.dur - 1.0, ease: "power2.inOut"}, 0.9);
+    c.ev(0.05, "whoosh", -5, -0.2);
+    return sub;
+  };
+
+  SHOTS.prompt = (root, p, c) => {   // a recreated input: the prompt types on, Enter, results stream in
+    const sub = gsap.timeline();
+    const cam = el("div", "cam center persp", root);
+    const panel = el("div", "pbox", cam);
+    const row = el("div", "prow", panel);
+    el("div", "picon", row, icon(p.icon || "spark"));
+    const field = el("div", "pfield", row);
+    const txt = el("span", "ptext", field), caret = el("i", "caret", field), ph = el("span", "pph", field, esc(p.placeholder || "Ask anything…"));
+    const go = el("div", "pgo", row, icon("check"));
+    const text = String(p.text || "");
+    const st = {n: 0};
+    const tType = 0.45, cps = 22, tEnd = tType + text.length / cps;
+    sub.fromTo(panel, {y: 60 * U, opacity: 0, rotationX: 18}, {y: 0, opacity: 1, rotationX: 6, duration: 0.8, ease: "kfOut"}, 0);
+    sub.to(panel, {rotationX: 0, duration: c.dur - 0.8, ease: "sine.inOut", immediateRender: false}, 0.8);
+    sub.fromTo(st, {n: 0}, {n: text.length, duration: text.length / cps, ease: "none"}, tType);
+    after.push(() => { const k = Math.round(st.n); txt.textContent = text.slice(0, k); ph.style.display = k ? "none" : ""; });
+    for (let i = 0; i < 9; i++) sub.fromTo(caret, {opacity: 1}, {opacity: i % 2 ? 1 : 0, duration: 0.01, immediateRender: false}, tEnd + 0.25 + i * 0.27);
+    for (let k = 0; k < text.length; k += 3) c.ev(tType + k / cps, "type", -12, 0.1);
+    sub.fromTo(go, {scale: 1}, {scale: 0.85, duration: 0.08, yoyo: true, repeat: 1, immediateRender: false}, tEnd + 0.15);
+    c.ev(tEnd + 0.15, "click", -4);
+    const res = (p.results || []).slice(0, PORTRAIT ? 4 : 5);
+    if (res.length) {
+      const list = el("div", "plist", panel);
+      // the panel grows as the answer arrives instead of reserving empty space while the prompt types
+      sub.fromTo(list, {height: 0, paddingTop: 0, paddingBottom: 0}, {height: "auto", paddingTop: 18 * U, paddingBottom: 26 * U,
+        duration: 0.5, ease: "kfOut", immediateRender: false}, tEnd + 0.25);
+      gsap.set(list, {height: 0, paddingTop: 0, paddingBottom: 0});
+      if (p.answer) {
+        const a = el("div", "pans", list, esc(p.answer));
+        sub.fromTo(a, {opacity: 0, y: 12 * U}, {opacity: 1, y: 0, duration: 0.4, ease: "kfOut"}, tEnd + 0.35);
+      }
+      res.forEach((r, i) => {
+        const it = el("div", "pitem", list, `<span class="pdot" style="background:${["var(--primary)", "var(--accent)", "#f5a524", "#22c55e", "var(--muted)"][i % 5]}"></span><span>${esc(r)}</span>`);
+        const t = tEnd + 0.5 + i * 0.12;
+        sub.fromTo(it, {opacity: 0, x: -24 * U}, {opacity: 1, x: 0, duration: 0.45, ease: "kfOut"}, t);
+        if (i < 3) c.ev(t, "tick", -14);
+      });
+    }
+    drift(sub, cam, c.dur, 0.04);
+    return sub;
+  };
+
+  SHOTS.ui_plane = (root, p, c) => {   // the UI lies on a tilted plane; the camera glides across it (calm, continuous)
+    const sub = gsap.timeline();
+    const cam = el("div", "cam plane3d", root);
+    const plane = el("div", "plane", cam);
+    const w = W * 1.15, ih = (p.shot.h / p.shot.w) * w;
+    Object.assign(plane.style, {width: w + "px", height: ih + "px", left: (W - w) / 2 + "px", top: (H - ih) / 2 + "px"});
+    const img = el("img", "", plane); img.src = p.shot.path;
+    el("div", "fog", root);
+    const [fx, fy, fw, fh] = p.focus || [0.3, 0.25, 0.4, 0.3];
+    const px0 = (0.5 - (fx + fw / 2)) * w, py0 = (0.5 - (fy + fh / 2)) * ih;
+    sub.fromTo(plane, {rotationX: 52, rotationZ: -28, scale: 0.9, x: px0 * 0.3 + 160 * U, y: py0 * 0.3 + 120 * U},
+      {rotationX: 46, rotationZ: -24, scale: 1.25, x: px0, y: py0, duration: c.dur, ease: "power2.inOut"}, 0);
+    sub.fromTo(plane, {opacity: 0}, {opacity: 1, duration: 0.8, ease: "power1.out"}, 0);
+    c.ev(0.05, "whoosh", -12, -0.2);
+    if (p.caption) {
+      const ws = words(cam.parentNode, p.caption, "h2 planecap", p.highlight);
+      revealWords(sub, ws, 0.6, {dur: 0.7});
+    }
+    return sub;
+  };
+
+  SHOTS.logo = (root, p, c) => {
+    const sub = gsap.timeline();
+    const cam = el("div", "cam center", root);
+    const burst = el("div", "burst", cam);
+    const lockup = el("div", "lockup", cam);
+    let mark = null;
+    if (p.logo) { mark = el("img", "logo", lockup); mark.src = p.logo; }
+    const name = el("div", "brand", lockup);
+    const chars = [...cased(p.name || "")].map(ch => el("span", "ch", name, ch === " " ? "&nbsp;" : esc(ch)));
+    const hit = Math.max(0.3, c.beat0 + c.beat);   // one beat after the cut: on the grid, so the music's final hit can land on it
+    sub.fromTo(burst, {scale: 0, opacity: 0.9}, {scale: 4, opacity: 0, duration: 1.1, ease: "expo.out"}, hit);
+    if (mark) sub.fromTo(mark, {scale: 0, rotation: -25}, {scale: 1, rotation: 0, duration: 0.8, ease: "back.out(1.8)"}, hit - 0.05);
+    sub.fromTo(chars, {yPercent: 100, opacity: 0}, {yPercent: 0, opacity: 1, duration: 0.6, ease: "kfOut", stagger: 0.03}, hit + 0.15);
+    c.ev(hit, "riser", -8); c.ev(hit, "impact", -2); c.ev(hit + 0.2, "shimmer", -12);
+    if (p.tagline) { const t = el("div", "sub", cam, esc(p.tagline)); sub.fromTo(t, {opacity: 0, y: 20 * U}, {opacity: 1, y: 0, duration: 0.6, ease: "kfOut"}, hit + 0.55); }
+    if (p.cta || B.product.url) {
+      const pill = el("div", "cta", cam, esc(p.cta || B.product.url.replace(/^https?:\/\//, "").replace(/\/$/, "")));
+      sub.fromTo(pill, {scale: 0.6, opacity: 0}, {scale: 1, opacity: 1, duration: 0.5, ease: "back.out(2)"}, hit + 0.85);
+      c.ev(hit + 0.85, "blip", -10);
+    }
+    drift(sub, cam, c.dur, 0.03);
+    return sub;
+  };
+
+  // ---- transitions between shots: (prev, next, t, d) ---------------------------------------------------------
+  const overlay = document.getElementById("overlay");
+  // each returns [time the incoming shot appears, time the outgoing shot disappears]
+  const TRANS = {
+    cut: (a, b, t) => { ev(t, "tick", -16); return [t, t]; },
+    fade: (a, b, t, d) => { tl.fromTo(b, {opacity: 0}, {opacity: 1, duration: d, ease: "none", immediateRender: false}, t); return [t, t + d]; },
+    whip: (a, b, t, d) => {   // continuous pan: the next shot is already travelling in while the last one leaves
+      if (a) tl.fromTo(a, {x: 0}, {x: -W, duration: d, ease: "power2.in", immediateRender: false}, t);
+      tl.fromTo(b, {x: W}, {x: 0, duration: d * 1.6, ease: "power3.out", immediateRender: false}, t + d * 0.55);
+      ev(t + d * 0.6, "whoosh", -3, 0);
+      return [t + d * 0.55, t + d];
+    },
+    zoom: (a, b, t, d) => {
+      if (a) tl.fromTo(a, {scale: 1, opacity: 1}, {scale: 1.8, opacity: 0, duration: d, ease: "power3.in", immediateRender: false}, t);
+      tl.fromTo(b, {scale: 0.6, opacity: 0}, {scale: 1, opacity: 1, duration: d * 1.4, ease: "power3.out", immediateRender: false}, t + d * 0.6);
+      ev(t + d * 0.6, "swoosh", -4);
+      return [t + d * 0.6, t + d];
+    },
+    slide: (a, b, t, d) => {
+      if (a) tl.fromTo(a, {y: 0, opacity: 1}, {y: -H * 0.25, opacity: 0, duration: d, ease: "power3.in", immediateRender: false}, t);
+      tl.fromTo(b, {y: H}, {y: 0, duration: d * 1.5, ease: "power4.out", immediateRender: false}, t + d * 0.3);
+      ev(t + d * 0.3, "swoosh", -5);
+      return [t + d * 0.3, t + d];
+    },
+    iris: (a, b, t, d) => {
+      tl.fromTo(b, {clipPath: "circle(0% at 50% 50%)"}, {clipPath: "circle(75% at 50% 50%)", duration: d * 2, ease: "kfInOut", immediateRender: false}, t);
+      ev(t + 0.1, "swoosh", -6);
+      return [t, t + d * 2];
+    },
+    panel: (a, b, t, d) => {   // a brand-coloured panel sweeps across and uncovers the next shot
+      const pnl = el("div", "panel", overlay);
+      tl.set(pnl, {display: "block"}, t);
+      tl.fromTo(pnl, {scaleX: 0, transformOrigin: "0% 50%"}, {scaleX: 1, duration: d, ease: "power3.in", immediateRender: false}, t);
+      tl.set(pnl, {transformOrigin: "100% 50%"}, t + d);
+      tl.to(pnl, {scaleX: 0, duration: d * 1.2, ease: "power3.out", immediateRender: false}, t + d);
+      tl.set(pnl, {display: "none"}, t + d * 2.2);
+      ev(t + d, "whoosh", -4);
+      return [t + d, t + d];
+    },
+  };
+
+  // ---- background, grain, vignette --------------------------------------------------------------------------
+  const bg = document.getElementById("bg");
+  if (T.background === "mesh" || T.background === "grid") {
+    [T.primary, T.accent || T.primary, T.primary].forEach((col, i) => {
+      const blob = el("div", "blob", bg);
+      blob.style.background = `radial-gradient(circle, ${col} 0%, transparent 65%)`;
+      tl.fromTo(blob, {xPercent: [-30, 40, 10][i], yPercent: [-20, 10, 50][i]},
+        {xPercent: [20, -10, -30][i], yPercent: [10, -30, 0][i], duration: B.duration, ease: "sine.inOut"}, 0);
+    });
+  }
+  if (T.background === "grid") el("div", "gridlines", bg);
+
+  const grain = document.getElementById("grain"), g2 = grain.getContext("2d");
+  const tiles = [];
+  if (T.grain > 0) {
+    let seed = 1234567;
+    const rnd = () => (seed = (seed * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff;
+    for (let k = 0; k < 6; k++) {
+      const c = document.createElement("canvas"); c.width = c.height = 256;
+      const x = c.getContext("2d"), d = x.createImageData(256, 256);
+      for (let i = 0; i < d.data.length; i += 4) { const v = rnd() * 255; d.data[i] = d.data[i + 1] = d.data[i + 2] = v; d.data[i + 3] = 255; }
+      x.putImageData(d, 0, 0); tiles.push(x.createPattern(c, "repeat"));
+    }
+    grain.style.opacity = T.grain;
+  }
+  function drawGrain(f) {
+    if (!tiles.length) return;
+    g2.fillStyle = tiles[Math.round(f) % tiles.length];   // sub-frames share their frame's grain
+    g2.fillRect(0, 0, grain.width, grain.height);
+  }
+
+  // templates in other files register here before KF.build() (see runtime/shots_more.js)
+  window.KF = {B, T, W, H, FPS, U, PORTRAIT, tl, SHOTS, TRANS, el, esc, ev, px, cased, words, revealWords, hideWords,
+               browser, icon, CURSOR, drift, after, ICONS};
+  window.KF.build = function () {
+  // ---- build ------------------------------------------------------------------------------------------------
+    const sections = B.shots.map(s => { const sec = el("section", "shot", stage.querySelector("#shots")); sec.id = s.id; return sec; });
+    // transitions first: they decide when each shot appears; a shot's own entrance starts then, so the incoming
+    // content is already moving while the transition carries it in (one continuous move, never an empty frame)
+    const spans = sections.map(() => [0, B.duration + 1]);
+    B.shots.forEach((s, i) => {
+      gsap.set(sections[i], {autoAlpha: 0});
+      if (!i) return;
+      const td = s.in === "cut" ? 0 : (s.td ?? 0.3);
+      const [show, hide] = (TRANS[s.in] || TRANS.cut)(sections[i - 1], sections[i], s.start - td, td);
+      spans[i][0] = show; spans[i - 1][1] = hide;
+    });
+    sections.forEach((sec, i) => { tl.set(sec, {autoAlpha: 1}, spans[i][0]); tl.set(sec, {autoAlpha: 0}, spans[i][1]); });
+    B.shots.forEach((s, i) => {
+      const next = B.shots[i + 1], t0 = spans[i][0];
+      const c = {t0, beat0: s.start - t0, beat: B.beat || 0.5, dur: s.start + s.dur - t0, exit: !!next && (next.in || "cut") === "cut",
+                 ev: (t, k, g, p) => ev(t0 + t, k, g, p, {shot: s.id})};
+      let sub;
+      try { sub = (SHOTS[s.template] || SHOTS.title)(sections[i], s.params || {}, c); }
+      catch (e) { console.error(e); sub = gsap.timeline(); window.__messages.push({code: "shot_failed", text: s.id + ": " + e.message}); }
+      tl.add(sub, t0);
+    });
+    tl.set({}, {}, B.duration);
+
+  window.__events = events;
+    window.__duration = tl.duration();
+    window.__seek = f => {
+      tl.seek(Math.max(0, f) / FPS, false);
+      after.forEach(fn => fn());
+      drawGrain(f);
+      return true;
+    };
+    const imgs = [...document.images].map(im => im.decode().catch(() => window.__messages.push({code: "image_failed", text: im.src})));
+    Promise.all([document.fonts.ready, ...imgs]).then(() => { window.__seek(0); window.__ready = true; });
+  };
+})();
