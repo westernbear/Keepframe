@@ -123,6 +123,7 @@ def theme(product: dict, style: dict | None, read: dict | None = None) -> dict:
     if read.get("theme") == "colorful":   # Figma-like: each shot on its own saturated or tinted solid colour
         base = [primary, accent, _from_hls(ph, 0.9, 0.55), _from_hls((ph + 0.5) % 1, 0.55, 0.6), "#111111"]
         shot_bgs = [{"bg": c, "fg": "#0d0e12" if _lum(c) > 0.55 else "#f5f6f7",
+                     "hl": next((h for h in (primary, accent, "#0d0e12", "#f5f6f7") if abs(_lum(h) - _lum(c)) > 0.35), None),
                      "muted": "rgba(13,14,18,.6)" if _lum(c) > 0.55 else "rgba(245,246,247,.7)"} for c in base]
     bgk = {"abstract_3d": "mesh", "photo": "mesh", "gradient": "mesh", "mesh": "mesh", "grid": "grid", "solid": "solid"}
     return {"bg": bg, "fg": fg, "primary": primary, "accent": accent,
