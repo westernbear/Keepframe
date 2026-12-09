@@ -113,6 +113,16 @@ def run(out_dir: Path, *, ref: Path | None = None, url: str | None = None, promp
         from .copy import rewrite
         ws = workspace or (Path(os.environ["KEEPFRAME_WORKSPACE"]) if os.environ.get("KEEPFRAME_WORKSPACE") else None)
         msgs += rewrite(board, product, prompt, ws)
+    if (rd or {}).get("background") == "photo" and not board["theme"].get("photo"):
+        # the reference grounds shots on photography (Codex end card): a commercial-use photo from Openverse
+        from .images import find_photo
+        q = "calm landscape sky" if (rd or {}).get("energy") != "energetic" else "abstract light city night"
+        ph = find_photo(q, wide=board["size"][0] >= board["size"][1], messages=msgs)
+        if ph:
+            board["theme"]["photo"] = Path(ph[0].path).resolve().as_uri(); used_sounds.append(ph[0])
+            for s in board["shots"]:
+                if s["template"] in ("logo", "blur_title", "orbs") or s is board["shots"][-1]:
+                    s["params"]["photo"] = True
     (out_dir / "storyboard.json").write_text(json.dumps(board, indent=1, ensure_ascii=False), encoding="utf-8")
     if not render_video:
         return {"storyboard": str(out_dir / "storyboard.json"), "messages": msgs}

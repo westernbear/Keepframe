@@ -449,6 +449,12 @@
     const sections = B.shots.map((s, i) => {
       const sec = el("section", "shot", stage.querySelector("#shots")); sec.id = s.id;
       const pal = T.shot_bgs && T.shot_bgs[i % T.shot_bgs.length];   // colourful references: a solid colour per shot
+      if (T.photo && (s.params || {}).photo) {   // licensed photo ground (images.py) with a slow push and a scrim
+        const ph = el("img", "bgphoto", sec); ph.src = T.photo;
+        el("div", "bgscrim", sec);
+        sec.style.setProperty("--fg", "#ffffff"); sec.style.setProperty("--muted", "rgba(255,255,255,.78)"); sec.style.color = "#fff";
+        tl.fromTo(ph, {scale: 1.12}, {scale: 1.0, duration: s.dur + 1, ease: "sine.out"}, Math.max(0, s.start - 0.5));
+      }
       if (pal) {
         sec.style.background = pal.bg; sec.style.color = pal.fg;
         sec.style.setProperty("--fg", pal.fg); sec.style.setProperty("--muted", pal.muted);
