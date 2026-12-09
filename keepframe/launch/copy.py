@@ -99,7 +99,7 @@ def request(board: dict, product: dict, prompt: str = "") -> list[dict]:
         want[s["id"]] = {"template": s["template"], "purpose": PURPOSE.get(s["template"], ""), "limits_chars": slots,
                          "max_words_on_screen": max(2, int(s["dur"] / 0.35)), "slots": sorted(cur)}
         if s["template"] == "kinetic_sentence":   # huge type is read 1-3 words at a time (Codex: "just" / "Your idea")
-            want[s["id"]]["max_words_per_line"] = 3 if s["params"].get("size") == "huge" else 6
+            want[s["id"]]["max_words_per_line"] = 2 if s["params"].get("size") == "huge" else 6
     sys = ("You are the copywriter of a motion-design studio making a SaaS product launch video. Rewrite each shot's "
            "text slots so they read as punchy launch-video copy: short, concrete, parallel phrasing, no clichés, no "
            "emojis. Use ONLY facts in <product>; never invent numbers, customers, prices or features. Keep every "
@@ -161,7 +161,7 @@ def apply(board: dict, answer: dict, product: dict | None = None) -> list[dict]:
             if len(s["params"].get("lines") or []) < 2 and len(orig_lines) >= 2:
                 s["params"]["lines"] = orig_lines   # a one-line "story" is no story: keep the page-derived lines
             if s["params"].get("size") == "huge":
-                s["params"]["lines"] = [phrase(x, 3) for x in s["params"]["lines"]]
+                s["params"]["lines"] = [phrase(x, 2) for x in s["params"]["lines"]]
             lines = s["params"].get("lines") or []
             emph = a.get("emphasis") if isinstance(a.get("emphasis"), list) else []
             s["params"]["emphasis"] = [e if isinstance(e, str) and e.lower() in ln.lower() else "" for ln, e in
