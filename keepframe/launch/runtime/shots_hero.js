@@ -103,7 +103,7 @@
     if (p.title) { ws = KF.words(cam, p.title, "h-device-title", p.highlight); KF.revealWords(sub, ws, 0.12, {dur: 0.7}); }
     const aspect = aspectOf(shot);
     const bezel = 30 * U;
-    const maxW = W * (PORTRAIT ? 0.84 : 0.66);
+    const maxW = W * (PORTRAIT ? 0.9 : 0.78);   // hero product fills the frame (pro reveals run 70-85% width)
     const maxH = H * (p.title ? 0.58 : 0.68);
     let lidW = maxW, lidH = lidW / aspect + bezel;
     if (lidH > maxH) { lidH = maxH; lidW = Math.max(280 * U, (lidH - bezel) * aspect); }
@@ -147,7 +147,7 @@
       .filter(r => Array.isArray(r) && r.length === 4 && r.every(Number.isFinite))
       .map(r => [clamp(r[0], 0, 0.95), clamp(r[1], 0, 0.95), clamp(r[2], 0.03, 1), clamp(r[3], 0.03, 1)]);
     const stage = el("div", "cam h-stage h-persp h-layers-persp", root);
-    let pw = W * (PORTRAIT ? 0.74 : 0.55);
+    let pw = W * (PORTRAIT ? 0.82 : 0.66);
     let ph = pw / aspect;
     const maxPh = H * 0.62;
     if (ph > maxPh) { ph = maxPh; pw = ph * aspect; }
@@ -201,7 +201,7 @@
     const fx = clamp(fr[0], 0, 0.92), fy = clamp(fr[1], 0, 0.92);
     const fw = clamp(fr[2], 0.06, 1 - fx), fh = clamp(fr[3], 0.06, 1 - fy);
     const stage = el("div", "cam h-stage", root);
-    const cardW = PORTRAIT ? W * 0.88 : Math.min(400 * U, W * 0.24);
+    const cardW = PORTRAIT ? W * 0.88 : Math.min(460 * U, W * 0.26);
     const gap = 56 * U;
     let pw, ph, panelX, panelY, cardX, cardY, side;
     if (PORTRAIT) {
@@ -214,8 +214,8 @@
       panelY = Math.max(72 * U, (H - ph - estCardH - 64 * U) / 2);
       cardX = (W - cardW) / 2; cardY = panelY + ph + 64 * U;
     } else {
-      pw = W * 0.56; ph = pw / aspect;
-      const maxPh = H * 0.72;
+      pw = W * 0.64; ph = pw / aspect;
+      const maxPh = H * 0.8;
       if (ph > maxPh) { ph = maxPh; pw = ph * aspect; }
       const totalW = pw + gap + cardW;
       const groupX = Math.max(48 * U, (W - totalW) / 2);

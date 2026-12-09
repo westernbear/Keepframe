@@ -275,7 +275,8 @@
     const go = el("div", "pgo", row, icon("check"));
     const text = String(p.text || "");
     const st = {n: 0};
-    const tType = 0.45, cps = 22, tEnd = tType + text.length / cps;
+    // typing takes at most ~45% of the shot so the answer is on screen long enough to read
+    const tType = Math.min(0.45, c.dur * 0.12), cps = Math.max(22, text.length / Math.max(0.6, c.dur * 0.45)), tEnd = tType + text.length / cps;
     sub.fromTo(panel, {y: 60 * U, opacity: 0, rotationX: 18}, {y: 0, opacity: 1, rotationX: 6, duration: 0.8, ease: "kfOut"}, 0);
     sub.to(panel, {rotationX: 0, duration: c.dur - 0.8, ease: "sine.inOut", immediateRender: false}, 0.8);
     sub.fromTo(st, {n: 0}, {n: text.length, duration: text.length / cps, ease: "none"}, tType);

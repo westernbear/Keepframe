@@ -9,7 +9,7 @@ import json
 import re
 from pathlib import Path
 
-STOP = {"and", "for", "the", "your", "to", "of", "with", "a", "an", "in", "on", "or", "into", "by", "at", "from", "that", "any", "every", "all", "our", "its", "their", "is", "are"}
+STOP = {"and", "for", "the", "your", "to", "of", "with", "a", "an", "in", "on", "or", "into", "by", "at", "from", "that", "any", "every", "all", "our", "its", "their", "is", "are", "get", "can", "will", "be", "as", "so", "than"}
 
 # template → slot → max characters (lists: per item)
 SLOTS = {

@@ -67,7 +67,7 @@ def run(out_dir: Path, *, ref: Path | None = None, url: str | None = None, promp
             bpm_hint = ((style or {}).get("tempo") or {}).get("bpm")
             found = find_music(bpm=bpm_hint, mood="upbeat tech corporate", min_duration=max(30, (duration or 20) + 5), n=1)
             if found:
-                music = Path(found[0]["path"]); used_sounds.append(found[0])
+                music = Path(found[0].path); used_sounds.append(found[0])
             else:
                 _msg(msgs, "music_not_found", "no licensed music found; the video has SFX only")
         except Exception as e:  # noqa: BLE001
