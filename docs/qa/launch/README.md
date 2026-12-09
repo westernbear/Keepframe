@@ -131,3 +131,24 @@ capture 0.023?0.069 on Raycast, 0.037 Linear, 0.088?0.108 Notion where neighbour
 Still open: saturation and contrast remain outside the studios' typical range; the Raycast-style edit lingers on text
 and barely moves the camera; the rebuilt Notion UI leaves a large empty white panel; nobody has watched or listened in
 a blind test yet, which is the only test that can say "studio level".
+
+## Round 4: closing measured gaps (2026-12-09, commits dc3658d?60b2d92)
+
+| Change (feature it targets) | Evidence |
+| --- | --- |
+| Text-only shots last 0.35 s/word + 1 s, not a fixed shot length (text dwell) | Raycast text_dwell z +5.3 ? +1.3 (pro9) |
+| Camera glide on all text templates; glide strength from the reference's measured camera-motion share, k = share/0.20 (global motion) | Raycast camera share z ?4.9 ? ?2.3 (pro11); /0.16 overshot Figma (0.35 vs 0.22) |
+| Exact grey grounds for near-monochrome references (saturation) | a 2-level hue tint on near-black measured HSV S ? 0.3 per pixel (our ground 7,5,5 vs Raycast's 46,46,46) |
+| Rebuilt UI cropped to its content; screenshot-only UI rebuilt from pixels (`uirecreate.py`, Raycast mean L1 0.029, OCR text coverage 1.00) | Notion's empty white panel; media shots now also play natively |
+
+pro_distance (studio band median 1.102):
+
+| Output | round 3 (pro8) | pro9 | pro11 |
+| --- | --- | --- | --- |
+| Linear, 9:16 | 0.965 | 0.999 | 1.031 |
+| Notion, Figma style | 0.966 | 0.873 | 1.002 |
+| Raycast | 1.123 | 0.919 | **0.881** |
+
+Run-to-run differences of ?0.05 come from the LLM copy and music choice changing between runs, so changes below that
+are not claimed. Remaining consistent gaps: contrast (dark styles z ?2.3, Figma style +4.0), saturation z +1.6?+2.3
+(not from the grounds any more), Linear 9:16 fills only 6 % of the frame vs the studios' 26 %.
