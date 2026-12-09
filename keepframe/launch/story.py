@@ -265,7 +265,17 @@ def board(product: dict, style: dict | None = None, *, size=(1920, 1080), fps: i
         for i, (s, u) in enumerate(natives[:2]):
             label = feats[i]["title"] if i < len(feats) else None
             has_input = any(n.get("type") == "input" for n in u["nodes"])
-            plan.append(("ui_native", {"ui": u, "label": _words(label or "", 4),
+            # crop to where the content is: a sparse spec (Notion card: a large empty white panel) reads as empty frame
+            boxes = [n["box"] for n in u["nodes"] if n.get("type") in ("text", "input", "button", "icon", "image") and n.get("box")]
+            crop = None
+            if boxes:
+                x0 = min(b[0] for b in boxes); y0 = min(b[1] for b in boxes)
+                x1 = max(b[0] + b[2] for b in boxes); y1 = max(b[1] + b[3] for b in boxes)
+                sw, sh = u["src"]["w"], u["src"]["h"]
+                if (x1 - x0) * (y1 - y0) < 0.6 * sw * sh:
+                    pad = 0.04 * max(sw, sh)
+                    crop = [max(0, x0 - pad), max(0, y0 - pad), min(sw, x1 + pad) - max(0, x0 - pad), min(sh, y1 + pad) - max(0, y0 - pad)]
+            plan.append(("ui_native", {"ui": u, "crop": crop, "label": _words(label or "", 4),
                                        "type": _words(product.get("demo_prompt") or (feats[i]["title"] if i < len(feats) else ""), 6)
                                        if has_input else None},
                          max(shot_len + 4 * beat, 3.5)))
@@ -315,6 +325,14 @@ def board(product: dict, style: dict | None = None, *, size=(1920, 1080), fps: i
                           "cta": (product.get("url") or "").replace("https://", "").replace("www.", "").rstrip("/") or None},
                  max(shot_len + 2 * beat, 3.0)))
 
+    # text-only shots last as long as their copy needs (0.35 s/word + 1 s for the entrance), not a fixed shot length:
+    # studio text dwell median 0.8 s per text region; ours was z +5.3 on the Raycast-style edit
+    TEXT_ONLY = {"typewriter_hero", "title", "blur_title"}
+
+    def _need(tpl, params):
+        words = len(" ".join(str(params.get(k, "")) for k in ("text", "kicker", "sub")).split())
+        return max(4 * beat, -(-(0.35 * words + 1.0 + (0.04 * len(str(params.get("text", ""))) if tpl == "typewriter_hero" else 0)) // beat) * beat)
+    plan = [(t, p, min(d, _need(t, p)) if t in TEXT_ONLY else d) for t, p, d in plan]
     if duration:
         # fit by dropping the least important shots (a second ui_zoom ranks below the first), never by squeezing
         # every shot below the reference's pace; then stretch/shrink on the beat grid to land on the length

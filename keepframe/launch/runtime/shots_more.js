@@ -108,6 +108,7 @@
       sub.set(fills[i], {scaleX: 1}, t);
       c.ev(t, "tick", i ? -9 : -12, 0);
     });
+    KF.drift(sub, cam, c.dur, 0.05);   // camera glide: studio films move the whole frame (prometrics)
     return sub;
   };
 
@@ -244,6 +245,7 @@
     });
     blink(sub, caret, 0, c.dur);
     for (let i = 2; i < text.length; i += 3) c.ev(start + i * charDur, "type", -10, 0);
+    KF.drift(sub, cam, c.dur, 0.05);   // camera glide: studio films move the whole frame (prometrics)
     return sub;
   };
 
@@ -287,6 +289,7 @@
     order.sort((a, b) => a.t - b.t).slice(0, 6).forEach(o => {
       c.ev(o.t + 0.05, "pop", -13, clamp((o.col - centreCol) / Math.max(1, cols - 1), -0.5, 0.5));
     });
+    KF.drift(sub, cam, c.dur, 0.05);   // camera glide: studio films move the whole frame (prometrics)
     return sub;
   };
 })();
