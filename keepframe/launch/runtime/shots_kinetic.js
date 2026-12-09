@@ -99,7 +99,7 @@
     const accentKind = p.accent === "none" ? "none" : p.accent === "cursor" ? "cursor" : "icon";
     const cam = el("div", "cam k-stage", root);
     const step = dur / list.length;
-    const availW = W * (huge ? 1.5 : PORTRAIT ? 0.80 : 0.86);   // the huge line is cropped by the frame on purpose (.bleed)
+    const availW = W * (huge ? 1.12 : PORTRAIT ? 0.80 : 0.86);   // huge: only the edges crop (Codex "Your idea"), the words stay readable
     const blur12 = `blur(${(12 * U).toFixed(1)}px)`, blur0 = "blur(0px)";
 
     list.forEach((line, li) => {
@@ -111,7 +111,7 @@
       let fs;
       if (huge) {
         const base = PORTRAIT ? W * 0.40 : H * 0.34;
-        fs = clamp(availW / Math.max(1, units * 0.54), base * 0.85, base * 1.9);
+        fs = clamp(availW / Math.max(1, units * 0.54), base * 0.45, base * 1.9);
       } else {
         const base = (PORTRAIT ? 80 : 94) * U;
         // long lines wrap to two lines inside the safe area instead of shrinking below readability
@@ -154,7 +154,7 @@
         c.ev(at, "pop", -10, 0.3);
       }
       if (huge) {   // camera pans/zooms slowly across the cropped giant words
-        const pan = W * 0.13;
+        const pan = W * 0.06;
         sub.fromTo(track, {x: pan, scale: 1.02}, {x: -pan, scale: 1.10, duration: step, ease: "sine.inOut"}, t0 - (li ? 0.05 : 0.06));
       }
       if (li < list.length - 1) {   // quick blur-out, completed before the next line builds
