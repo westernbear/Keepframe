@@ -2,7 +2,8 @@
 // (__ready, __seek(f) with fractional f for motion-blur sub-frames, __events for sound spotting).
 (function () {
   const B = window.BOARD, T = B.theme, W = B.size[0], H = B.size[1], FPS = B.fps;
-  const U = Math.min(W, H) / 1080, PORTRAIT = H > W;
+  // 9:16 is watched on a phone: type and spacing 1.3x (studio verticals fill ~26% of the frame; ours filled 6%)
+  const PORTRAIT = H > W, U = Math.min(W, H) / 1080 * (PORTRAIT ? 1.3 : 1);
   const stage = document.getElementById("stage");
   const tl = gsap.timeline({paused: true});
   const events = [], after = [];

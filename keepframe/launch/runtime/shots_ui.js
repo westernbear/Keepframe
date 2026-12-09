@@ -7,7 +7,9 @@
 (function () {
   const KF = window.KF;
   if (!KF) return;
-  const {el, esc, U, W, H, PORTRAIT, after} = KF;
+  const {el, esc, W, H, PORTRAIT, after} = KF;
+  // the rebuilt UI keeps the capture's own proportions: it scales from the frame, not from the 9:16 type boost
+  const U = KF.U / (PORTRAIT ? 1.3 : 1);
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
   const num = (v, d) => (Number.isFinite(+v) ? +v : d);
   const COLORS = /^#[0-9a-f]{3,8}$|^rgba?\([\d\s.,%]+\)$|^var\(--[\w-]+\)$/i;

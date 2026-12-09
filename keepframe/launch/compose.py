@@ -42,7 +42,7 @@ def compose(board: dict, out_html: Path) -> Path:
     stack = lambda f: f"'{f}', 'Inter', 'Pretendard', system-ui, sans-serif"  # noqa: E731
     vals = {
         "TITLE": board.get("product", {}).get("name") or "keepframe launch",
-        "ORIENT": "portrait" if H > W else "landscape", "W": W, "H": H, "U": round(min(W, H) / 1080, 4),
+        "ORIENT": "portrait" if H > W else "landscape", "W": W, "H": H, "U": round(min(W, H) / 1080 * (1.3 if H > W else 1), 4),
         "BG": t["bg"], "FG": t["fg"], "MUTED": t.get("muted") or _rgba(t["fg"], 0.62),
         "PRIMARY": t["primary"], "ACCENT": t.get("accent") or t["primary"],
         "SURFACE": t.get("surface") or (_rgba("#ffffff", 0.06) if dark else "#ffffff"),
