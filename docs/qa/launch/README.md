@@ -180,6 +180,6 @@ pro_distance against 10 studio films (8 earlier + Codex + Researchly; band 0.587
 | Raycast in AutoInvoice style | 1.250 | text dwell +9.6, camera share ?6.1 (style measured on the framed post, so the edit came out calm) |
 
 My read of the outputs: the Researchly-style hook ("Lost *context*. Missed *knowledge*. Not *anymore*.") reads like
-the reference; the Codex-style huge type carried 6-word lines and became unreadable pans (fixed: at most 3 words per
-huge line, untested in a full render); the photo end card works; network and orbs were dropped by duration fitting in
+the reference; the Codex-style huge type carried 6-word lines and became unreadable pans; fixed in two steps (at most 2 words per
+huge line, words sized to ~1.1x the frame with a 6 % pan) and re-rendered: lines now read, edges crop; the photo end card works; network and orbs were dropped by duration fitting in
 20 s edits.
