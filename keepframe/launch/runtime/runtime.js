@@ -72,9 +72,16 @@
   const icon = name => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="${ICONS[name] || ICONS.spark}"/></svg>`;
 
   // camera: every shot drifts so nothing is ever fully static (a constant in professional edits)
+  // camera glide: studio films move the whole frame (global motion share median 0.23 over 8 references, ours was
+  // 0.03-0.21 with a 3% scale drift only); a slow pan + push per shot, direction alternating shot to shot
+  let glideDir = 1;
   function drift(sub, cam, dur, amt = 0.035) {
-    amt *= T.drift ?? 1;   // calm references hold still (Linear: 92% of frames static); the read/measure set T.drift
-    if (amt > 0) sub.fromTo(cam, {scale: 1}, {scale: 1 + amt, duration: dur, ease: "none"}, 0);
+    const k = T.drift ?? 1;
+    if (k <= 0) return;
+    glideDir = -glideDir;
+    const pan = W * 0.025 * k * (PORTRAIT ? 0.6 : 1);
+    sub.fromTo(cam, {scale: 1, x: glideDir * pan, y: H * 0.008 * k},
+      {scale: 1 + amt * Math.max(1, k), x: -glideDir * pan, y: -H * 0.008 * k, duration: dur, ease: "sine.inOut"}, 0);
   }
 
   // ---- shot templates: (root, p, ctx) -> sub-timeline; events via ev(ctx.t0 + local) -------------------------

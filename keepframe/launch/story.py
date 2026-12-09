@@ -121,7 +121,8 @@ def theme(product: dict, style: dict | None, read: dict | None = None) -> dict:
     calm = read.get("energy") == "calm" if read.get("energy") in ("calm", "energetic") else motion < 0.006
     shot_bgs = None
     if read.get("theme") == "colorful":   # Figma-like: each shot on its own saturated or tinted solid colour
-        base = [primary, accent, _from_hls(ph, 0.9, 0.55), _from_hls((ph + 0.5) % 1, 0.55, 0.6), "#111111"]
+        # one saturated brand shot, the rest tinted neutrals: colourful references still average sat ~0.23
+        base = [primary, _from_hls(ph, 0.93, 0.25), "#111111", _from_hls(ph, 0.16, 0.3), accent]
         shot_bgs = [{"bg": c, "fg": "#0d0e12" if _lum(c) > 0.55 else "#f5f6f7",
                      "hl": next((h for h in (primary, accent, "#0d0e12", "#f5f6f7") if abs(_lum(h) - _lum(c)) > 0.35), None),
                      "muted": "rgba(13,14,18,.6)" if _lum(c) > 0.55 else "rgba(245,246,247,.7)"} for c in base]
@@ -132,7 +133,8 @@ def theme(product: dict, style: dict | None, read: dict | None = None) -> dict:
             "case": "upper" if read.get("type_case") == "upper" else "none",
             "background": bgk.get(read.get("background")) or ("mesh" if sat > 0.12 or dark else "grid"),
             "grain": (0.05 if "grain" in motifs else 0.0) if read else (0.06 if dark else 0.035),
-            "drift": 0.25 if calm else 1.0, "shot_bgs": shot_bgs, "radius": 16, "energy": round(float(motion), 4)}
+            "drift": 0.6 if calm else 1.0, "shot_bgs": shot_bgs,
+            "blob_opacity": round(min(0.28, max(0.06, (style or {}).get("sat_mean", 0.15) * 1.1)), 3), "radius": 16, "energy": round(float(motion), 4)}
 
 
 def _words(text: str, n: int) -> str:

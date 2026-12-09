@@ -64,7 +64,7 @@ def words_needed(html: Path) -> dict[str, int]:
     return out
 
 
-def dead_air(frames_dir: Path, fps: float, min_s: float = 0.35, edge_frac: float = 0.0015) -> list[dict]:
+def dead_air(frames_dir: Path, fps: float, min_s: float = 0.15, edge_frac: float = 0.0015) -> list[dict]:   # studio dead_frac median 0.0006
     files = sorted(Path(frames_dir).glob("f_*.png"))
     empty = []
     for f in files:

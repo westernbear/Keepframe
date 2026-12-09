@@ -49,6 +49,9 @@ def compose(board: dict, out_html: Path) -> Path:
         "LINE": t.get("line") or _rgba(t["fg"], 0.12),
         "RADIUS": t.get("radius", 18), "FONT_HEADING": stack(t["font_heading"]), "FONT_BODY": stack(t["font_body"]),
         "HEADING_WEIGHT": t.get("heading_weight", 700), "VIGNETTE": t.get("vignette", 0.35 if dark else 0.08),
+        # studio films are near-monochrome (sat_mean median 0.08, max 0.23 over 8 refs; ours 0.32-0.45): the brand
+        # glow follows the reference's measured saturation instead of a fixed 0.28
+        "BLOB_OPACITY": t.get("blob_opacity", 0.28),
         "GRAIN_W": W // 2, "GRAIN_H": H // 2,
         "FONTS": _font_faces(fams + ["Inter", "Pretendard"]),
         "GSAP_JS": (VENDOR / "gsap.min.js").read_text(encoding="utf-8"),

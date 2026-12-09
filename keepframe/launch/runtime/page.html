@@ -10,7 +10,7 @@ html,body{margin:0;padding:0;background:#000;overflow:hidden}
 #bg,#shots,#overlay,#fx{position:absolute;inset:0;pointer-events:none}
 #bg{overflow:hidden;z-index:0}
 #shots{z-index:1}#overlay{z-index:5}#fx{z-index:9}
-.blob{position:absolute;left:25%;top:20%;width:70%;height:90%;opacity:.28;filter:blur(calc(60px * var(--U)))}
+.blob{position:absolute;left:25%;top:20%;width:70%;height:90%;opacity:{{BLOB_OPACITY}};filter:blur(calc(60px * var(--U)))}
 .gridlines{position:absolute;inset:-2px;background-image:linear-gradient(var(--line) 1px,transparent 1px),linear-gradient(90deg,var(--line) 1px,transparent 1px);
   background-size:calc(96px * var(--U)) calc(96px * var(--U));mask-image:radial-gradient(ellipse at center,#000 20%,transparent 75%)}
 .shot{position:absolute;inset:0;overflow:hidden;will-change:transform,opacity}
