@@ -193,6 +193,10 @@ def native_spec(shot: dict, root: Path, max_l1: float = 0.06) -> dict | None:
         return None   # overlapping carousel cards (Notion ui_3, L1 0.108) rebuild as an empty panel with cut-off text
     if len([n for n in u.get("nodes", []) if n.get("type") == "text"]) < 3:
         return None
+    sw, sh = u.get("src", {}).get("w") or 1, u.get("src", {}).get("h") or 1
+    img_area = sum(n["box"][2] * n["box"][3] for n in u.get("nodes", []) if n.get("type") == "image" and n.get("box"))
+    if img_area > 0.5 * sw * sh:
+        return None   # mostly a pasted bitmap (Notion's hero image: L1 0.003 because it IS the image), not a rebuilt UI
     for n in u.get("nodes", []):
         if n.get("crop") and not str(n["crop"]).startswith("file:"):
             n["crop"] = (Path(root) / n["crop"]).resolve().as_uri()
