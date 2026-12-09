@@ -99,3 +99,35 @@ and `literature.md` (MotionGraphicsBench, ReelCodeBench, ManimCode, PRProducer).
 - Calm references produce few shots (Raycast: 4 shots in 20 s) because duration fitting drops lower-priority shots.
 - 9:16: the UI-plane caption sat on busy UI text; it now has a scrim (not yet re-rendered).
 - No human or audience test of any output.
+
+## Round 3: measured against the studio distribution (2026-12-09, commits 2e562f1?55145b8)
+
+New measuring sticks:
+
+- `prometrics.py`: 18 frame-level features (camera vs element motion, dead frames, fill, saturation, contrast, cut and
+  scene rates, text dwell, blur, ?) robust-scaled by the 8 studio films; `pro_distance` = mean clipped |z|. The pro
+  band (each studio film against the other 7) is 0.766?1.735, median 1.102.
+- `judge.py`: blind VLM comparison of contact sheets, both orders. It called our sheets "studio-made" 5 of 6 times and
+  scored ours above Figma Config, while misreading typing-in-progress as "inconsistent text". Consistent with
+  MotionGraphicsBench (VLM judges trail programmatic checks), it is not used as evidence of quality.
+- A human blind A/B page: `D:\openresearch\files\keepframe\blind-test\index.html` (three ours-vs-studio pairs and
+  one studio-vs-studio anchor; answer key separate). No answers yet.
+
+| Output (20 s target) | pro_distance before round 3 (pro, b635d2d) | after (pro8, 55145b8) | Worst remaining features |
+| --- | --- | --- | --- |
+| Linear product, Linear-agent style, 9:16 | 1.055 | **0.965** | dead_frac +5.2, contrast ?2.3, saturation +2.2 |
+| Notion product, Figma Config style | 1.215 | **0.966** | contrast +4.1, cuts/s +2.4, saturation +2.2 |
+| Raycast product, Raycast style | 1.228 | **1.123** | text dwell +5.3, camera motion share ?4.9, contrast ?2.9 |
+
+What moved the numbers (each traced to a feature): dead frames (QC min 0.35 ? 0.15 s, logo mark visible from the cut:
+linear dead_frac z +21 ? +5.2, notion +7.8 ? 0); camera glide per shot instead of a 3 % scale drift (Raycast camera
+motion share z ?8.0 ? ?4.9); saturation from the reference and neutral grounds (z +2.9?+3.6 ? +2.2?+2.3).
+
+Other changes this round: product UI rebuilt natively from the live DOM (`ingest.py` ? `ui_<k>.json`; render L1 vs the
+capture 0.023?0.069 on Raycast, 0.037 Linear, 0.088?0.108 Notion where neighbouring carousel cards overlap) and played by
+`ui_native` (push to focus, typing, filtering, highlight); mix closed-loop on the AAC file (?14.17/?14.24/?14.20 LUFS,
+?1.65/?1.30/?1.58 dBTP); invented demo copy dropped by a grounding check (`copy_ungrounded`).
+
+Still open: saturation and contrast remain outside the studios' typical range; the Raycast-style edit lingers on text
+and barely moves the camera; the rebuilt Notion UI leaves a large empty white panel; nobody has watched or listened in
+a blind test yet, which is the only test that can say "studio level".
