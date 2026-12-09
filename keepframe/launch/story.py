@@ -136,7 +136,11 @@ def theme(product: dict, style: dict | None, read: dict | None = None) -> dict:
             "background": bgk.get(read.get("background")) or ("mesh" if sat > 0.12 or dark else "grid"),
             "grain": (0.05 if "grain" in motifs else 0.0) if read else (0.06 if dark else 0.035),
             "drift": 0.8 if calm else 1.0, "shot_bgs": shot_bgs,
-            "blob_opacity": round(min(0.28, max(0.06, (style or {}).get("sat_mean", 0.15) * 1.1)), 3), "radius": 16, "energy": round(float(motion), 4)}
+            "blob_opacity": round(min(0.28, max(0.06, (style or {}).get("sat_mean", 0.15) * 1.1)), 3),
+            # a near-monochrome reference (Raycast/Linear: frame saturation ~0) gets neutral light, not a brand-tinted
+            # glow; tinted darks measured HSV saturation 0.35 against the reference's 0.0
+            "blobs": (["#ffffff", "#8a8f98", "#ffffff"] if dark else ["#000000", "#6b7280", "#000000"])
+                     if (style or {}).get("sat_mean", 0.2) < 0.12 else None, "radius": 16, "energy": round(float(motion), 4)}
 
 
 def _words(text: str, n: int) -> str:

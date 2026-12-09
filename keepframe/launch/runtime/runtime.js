@@ -412,7 +412,7 @@
   // ---- background, grain, vignette --------------------------------------------------------------------------
   const bg = document.getElementById("bg");
   if (T.background === "mesh" || T.background === "grid") {
-    [T.primary, T.accent || T.primary, T.primary].forEach((col, i) => {
+    (T.blobs || [T.primary, T.accent || T.primary, T.primary]).forEach((col, i) => {
       const blob = el("div", "blob", bg);
       blob.style.background = `radial-gradient(circle, ${col} 0%, transparent 65%)`;
       tl.fromTo(blob, {xPercent: [-30, 40, 10][i], yPercent: [-20, 10, 50][i]},
