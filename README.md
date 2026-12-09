@@ -137,6 +137,22 @@ python scripts/eval_prompts.py --project eval/out/final/ig2 --scene s1 --workspa
 
 Results: [core-flow evaluation](docs/qa/core-flow/README.md), [round-2 evaluation](docs/qa/round2/README.md).
 
+## Launch videos
+
+`keepframe launch` makes a SaaS launch video from a reference clip and a product page: it measures and reads the
+reference's pace and look, ingests the page (copy, brand colours, logo, product-UI screenshots), lays out a storyboard
+on the music's beat grid, renders it in Chromium on the GPU with motion blur, and adds synthesised SFX and music
+mixed to −14 LUFS. All shipped sounds are generated in code.
+
+```bash
+keepframe launch --ref ref.mp4 --url https://example.com --prompt "AI issue triage" --out ./launch --duration 20
+keepframe launch --ref ref.mp4 --url https://example.com --out ./launch-9x16 --size 1080x1920
+```
+
+`--workspace` uses that workspace's LLM settings to write the copy; without one, copy is cut from the page text.
+A hand-written `ref.read.json` next to the reference overrides the vision model's read. Evaluation:
+[launch QA](docs/qa/launch/README.md).
+
 ## Web UI
 
 The web UI is a React single-page app in `frontend/` (Vite, React 19, TypeScript, Tailwind CSS 4). The server serves its

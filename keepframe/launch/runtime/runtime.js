@@ -310,7 +310,7 @@
     const sub = gsap.timeline();
     const cam = el("div", "cam plane3d", root);
     const plane = el("div", "plane", cam);
-    const w = W * 1.15, ih = (p.shot.h / p.shot.w) * w;
+    const w = PORTRAIT ? H * 0.95 : W * 1.15, ih = (p.shot.h / p.shot.w) * w;   // portrait: the plane spans the tall frame
     Object.assign(plane.style, {width: w + "px", height: ih + "px", left: (W - w) / 2 + "px", top: (H - ih) / 2 + "px"});
     const img = el("img", "", plane); img.src = p.shot.path;
     el("div", "fog", root);

@@ -1,0 +1,296 @@
+{
+ "xp_noread": {
+  "rows": {
+   "linearapp__figma": {
+    "linear": 0.5539,
+    "figma": 0.4316,
+    "notionref": 0.4272
+   },
+   "linearapp__linear": {
+    "linear": 0.5088,
+    "figma": 0.5548,
+    "notionref": 0.5771
+   },
+   "linearapp__notionref": {
+    "linear": 0.431,
+    "figma": 0.4089,
+    "notionref": 0.2027
+   },
+   "notion__figma": {
+    "linear": 0.467,
+    "figma": 0.4293,
+    "notionref": 0.2647
+   },
+   "notion__linear": {
+    "linear": 0.4359,
+    "figma": 0.4667,
+    "notionref": 0.375
+   },
+   "notion__notionref": {
+    "linear": 0.4381,
+    "figma": 0.4686,
+    "notionref": 0.1865
+   }
+  },
+  "own_closest": "3/6",
+  "own_mean": 0.3658,
+  "own_features": {
+   "linearapp__figma": {
+    "asl": 0.9147,
+    "cuts_per_s": 1.0,
+    "motion_mean": 0.3593,
+    "motion_frac": 0.043,
+    "lum_mean": 0.152,
+    "sat_mean": 0.135,
+    "palette_de": 0.4173,
+    "mean": 0.4316
+   },
+   "linearapp__linear": {
+    "asl": 0.4515,
+    "cuts_per_s": 1.0,
+    "motion_mean": 0.8211,
+    "motion_frac": 0.92,
+    "lum_mean": 0.06,
+    "sat_mean": 0.173,
+    "palette_de": 0.1359,
+    "mean": 0.5088
+   },
+   "linearapp__notionref": {
+    "asl": 0.1333,
+    "cuts_per_s": 0.1557,
+    "motion_mean": 0.3632,
+    "motion_frac": 0.129,
+    "lum_mean": 0.239,
+    "sat_mean": 0.03,
+    "palette_de": 0.3685,
+    "mean": 0.2027
+   },
+   "notion__figma": {
+    "asl": 0.8411,
+    "cuts_per_s": 0.9189,
+    "motion_mean": 0.3689,
+    "motion_frac": 0.059,
+    "lum_mean": 0.323,
+    "sat_mean": 0.182,
+    "palette_de": 0.312,
+    "mean": 0.4293
+   },
+   "notion__linear": {
+    "asl": 0.3923,
+    "cuts_per_s": 0.27,
+    "motion_mean": 0.8584,
+    "motion_frac": 0.92,
+    "lum_mean": 0.211,
+    "sat_mean": 0.202,
+    "palette_de": 0.1978,
+    "mean": 0.4359
+   },
+   "notion__notionref": {
+    "asl": 0.2308,
+    "cuts_per_s": 0.582,
+    "motion_mean": 0.1354,
+    "motion_frac": 0.095,
+    "lum_mean": 0.059,
+    "sat_mean": 0.003,
+    "palette_de": 0.2002,
+    "mean": 0.1865
+   }
+  }
+ },
+ "xp_read": {
+  "rows": {
+   "linearapp__figma": {
+    "linear": 0.4311,
+    "figma": 0.4073,
+    "notionref": 0.2676
+   },
+   "linearapp__linear": {
+    "linear": 0.326,
+    "figma": 0.5192,
+    "notionref": 0.4344
+   },
+   "linearapp__notionref": {
+    "linear": 0.3995,
+    "figma": 0.4859,
+    "notionref": 0.189
+   },
+   "notion__figma": {
+    "linear": 0.5289,
+    "figma": 0.4284,
+    "notionref": 0.1561
+   },
+   "notion__linear": {
+    "linear": 0.4239,
+    "figma": 0.4573,
+    "notionref": 0.3584
+   },
+   "notion__notionref": {
+    "linear": 0.588,
+    "figma": 0.5271,
+    "notionref": 0.262
+   }
+  },
+  "own_closest": "3/6",
+  "own_mean": 0.3394,
+  "own_features": {
+   "linearapp__figma": {
+    "asl": 0.8295,
+    "cuts_per_s": 0.9123,
+    "motion_mean": 0.4211,
+    "motion_frac": 0.03,
+    "lum_mean": 0.188,
+    "sat_mean": 0.186,
+    "palette_de": 0.2842,
+    "mean": 0.4073
+   },
+   "linearapp__linear": {
+    "asl": 0.0884,
+    "cuts_per_s": 0.3151,
+    "motion_mean": 0.8246,
+    "motion_frac": 0.92,
+    "lum_mean": 0.04,
+    "sat_mean": 0.037,
+    "palette_de": 0.0566,
+    "mean": 0.326
+   },
+   "linearapp__notionref": {
+    "asl": 0.2308,
+    "cuts_per_s": 0.582,
+    "motion_mean": 0.0896,
+    "motion_frac": 0.079,
+    "lum_mean": 0.117,
+    "sat_mean": 0.014,
+    "palette_de": 0.2109,
+    "mean": 0.189
+   },
+   "notion__figma": {
+    "asl": 0.7617,
+    "cuts_per_s": 0.8377,
+    "motion_mean": 0.4793,
+    "motion_frac": 0.06,
+    "lum_mean": 0.359,
+    "sat_mean": 0.213,
+    "palette_de": 0.2878,
+    "mean": 0.4284
+   },
+   "notion__linear": {
+    "asl": 0.3923,
+    "cuts_per_s": 0.27,
+    "motion_mean": 0.8477,
+    "motion_frac": 0.92,
+    "lum_mean": 0.201,
+    "sat_mean": 0.146,
+    "palette_de": 0.19,
+    "mean": 0.4239
+   },
+   "notion__notionref": {
+    "asl": 0.6154,
+    "cuts_per_s": 1.0,
+    "motion_mean": 0.006,
+    "motion_frac": 0.059,
+    "lum_mean": 0.02,
+    "sat_mean": 0.027,
+    "palette_de": 0.1066,
+    "mean": 0.262
+   }
+  }
+ },
+ "xp_read2": {
+  "rows": {
+   "linearapp__figma": {
+    "linear": 0.5829,
+    "figma": 0.4604,
+    "notionref": 0.4902
+   },
+   "linearapp__linear": {
+    "linear": 0.2096,
+    "figma": 0.4889,
+    "notionref": 0.3685
+   },
+   "linearapp__notionref": {
+    "linear": 0.3729,
+    "figma": 0.5179,
+    "notionref": 0.2331
+   },
+   "notion__figma": {
+    "linear": 0.6109,
+    "figma": 0.3321,
+    "notionref": 0.4423
+   },
+   "notion__linear": {
+    "linear": 0.3069,
+    "figma": 0.456,
+    "notionref": 0.2514
+   },
+   "notion__notionref": {
+    "linear": 0.5544,
+    "figma": 0.5647,
+    "notionref": 0.3371
+   }
+  },
+  "own_closest": "5/6",
+  "own_mean": 0.3132,
+  "own_features": {
+   "linearapp__figma": {
+    "asl": 0.5123,
+    "cuts_per_s": 0.5861,
+    "motion_mean": 0.4865,
+    "motion_frac": 0.118,
+    "lum_mean": 0.255,
+    "sat_mean": 0.265,
+    "palette_de": 1.0,
+    "mean": 0.4604
+   },
+   "linearapp__linear": {
+    "asl": 0.0884,
+    "cuts_per_s": 0.3151,
+    "motion_mean": 0.5836,
+    "motion_frac": 0.167,
+    "lum_mean": 0.015,
+    "sat_mean": 0.19,
+    "palette_de": 0.1082,
+    "mean": 0.2096
+   },
+   "linearapp__notionref": {
+    "asl": 0.2308,
+    "cuts_per_s": 0.582,
+    "motion_mean": 0.4257,
+    "motion_frac": 0.126,
+    "lum_mean": 0.1,
+    "sat_mean": 0.01,
+    "palette_de": 0.1573,
+    "mean": 0.2331
+   },
+   "notion__figma": {
+    "asl": 0.5235,
+    "cuts_per_s": 0.5944,
+    "motion_mean": 0.3983,
+    "motion_frac": 0.06,
+    "lum_mean": 0.003,
+    "sat_mean": 0.181,
+    "palette_de": 0.5643,
+    "mean": 0.3321
+   },
+   "notion__linear": {
+    "asl": 0.3923,
+    "cuts_per_s": 0.27,
+    "motion_mean": 0.6872,
+    "motion_frac": 0.086,
+    "lum_mean": 0.186,
+    "sat_mean": 0.263,
+    "palette_de": 0.2635,
+    "mean": 0.3069
+   },
+   "notion__notionref": {
+    "asl": 0.6154,
+    "cuts_per_s": 1.0,
+    "motion_mean": 0.5161,
+    "motion_frac": 0.114,
+    "lum_mean": 0.002,
+    "sat_mean": 0.027,
+    "palette_de": 0.0851,
+    "mean": 0.3371
+   }
+  }
+ }
+}
