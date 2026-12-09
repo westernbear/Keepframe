@@ -44,7 +44,7 @@ PURPOSE = {
     "logo": "sign-off line under the logo", "blur_title": "end card: name line + short promise",
     "typewriter_hero": "a single bold statement typed on", "flash": "rapid list of what is new",
     "device3d": "product reveal on a laptop: what it is",
-    "kinetic_sentence": "the story hook: 2-3 short lines (<= 6 words each) that set up the problem the product solves and turn to "
+    "kinetic_sentence": "the story hook: exactly 3 short lines (<= 6 words each) that set up the problem the product solves and turn to "
                         "its promise; 'emphasis' lists one word per line, copied exactly from that line",
     "macro_ui": "extreme close-up of the product's input: 'text' is what the user types",
     "orbs": "a calm one-line statement of the product's promise", "network": "who it connects: 'nodes' are 3-6 roles or "
@@ -131,6 +131,7 @@ def apply(board: dict, answer: dict, product: dict | None = None) -> list[dict]:
     got = answer.get("shots", answer) if isinstance(answer, dict) else {}
     for s in board["shots"]:
         a, slots = got.get(s["id"]), SLOTS.get(s["template"])
+        orig_lines = list(s["params"].get("lines") or [])
         if not isinstance(a, dict) or not slots:
             continue
         for k, n in slots.items():
@@ -155,6 +156,8 @@ def apply(board: dict, answer: dict, product: dict | None = None) -> list[dict]:
         elif str(s["params"].get("highlight", "")).lower() not in txt.lower():
             s["params"].pop("highlight", None)
         if s["template"] == "kinetic_sentence":   # one emphasis word per line, and it must be in that line
+            if len(s["params"].get("lines") or []) < 2 and len(orig_lines) >= 2:
+                s["params"]["lines"] = orig_lines   # a one-line "story" is no story: keep the page-derived lines
             lines = s["params"].get("lines") or []
             emph = a.get("emphasis") if isinstance(a.get("emphasis"), list) else []
             s["params"]["emphasis"] = [e if isinstance(e, str) and e.lower() in ln.lower() else "" for ln, e in

@@ -254,9 +254,13 @@ def board(product: dict, style: dict | None = None, *, size=(1920, 1080), fps: i
         parts = [x.strip() for x in re.split(r"(?<=[.!?])\s+|,\s+|\s+(?:but|and|so)\s+", src) if len(x.strip().split()) >= 2][:2]
         lines = [_words(x, 6) for x in parts] + [_words(head, 6)]
         style_k = "color" if "photo" == read.get("background") or read.get("theme") == "colorful" else "serif"
-        plan.append(("kinetic_sentence", {"lines": lines[:3], "emphasis": [""] * len(lines[:3]), "style": style_k},
+        size_k = "huge" if "macro_ui" in motifs else "big"   # close-up language (Codex) carries into the type
+        plan.append(("kinetic_sentence", {"lines": lines[:3], "emphasis": [""] * len(lines[:3]), "style": style_k, "size": size_k},
                      max(shot_len, len(lines[:3]) * 4 * beat)))
-    if shots_img and (("tilted_plane" in (read.get("ui_treatment") or [])) if read.get("ui_treatment") else calm):
+    narrative = bool(motifs & {"narrative_text", "mixed_type"})
+    if narrative:
+        pass   # the kinetic hook ends on the headline; a separate title card would repeat it
+    elif shots_img and (("tilted_plane" in (read.get("ui_treatment") or [])) if read.get("ui_treatment") else calm):
         plan.append(("ui_plane", {"shot": shot_ref(shots_img[0]), "focus": focus_region(Path(shot_ref(shots_img[0])["_file"])),
                                   "caption": _words(head, 7), "highlight": hl}, shot_len + 2 * beat))
     elif calm:   # no product UI: a typed statement carries the calm opening
