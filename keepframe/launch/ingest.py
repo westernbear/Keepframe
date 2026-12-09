@@ -554,6 +554,9 @@ def _dismiss_cookies(page, note) -> None:
         if n:
             note("cookie_dismissed", f"clicked {n} consent button(s)")
             page.wait_for_timeout(250)
+        # banners that ignore the click (or come back after scrolling) must not end up in product shots
+        page.add_style_tag(content="[id*=cookie i],[class*=cookie i],[id*=consent i],[class*=consent i],"
+                                   "[id*=onetrust i],[class*=onetrust i],[aria-label*=cookie i]{display:none!important}")
     except Exception as exc:
         note("cookie_dismiss_failed", str(exc)[:200])
 
