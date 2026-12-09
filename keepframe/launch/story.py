@@ -117,13 +117,21 @@ def theme(product: dict, style: dict | None, read: dict | None = None) -> dict:
     head = ((product.get("fonts") or {}).get("heading") or "").replace(" ", "")
     motion = style.get("motion_mean", 0.02) if style else 0.02
     sat = style.get("sat_mean", 0.2) if style else 0.2
+    motifs = set(read.get("motifs") or [])
+    calm = read.get("energy") == "calm" if read.get("energy") in ("calm", "energetic") else motion < 0.006
+    shot_bgs = None
+    if read.get("theme") == "colorful":   # Figma-like: each shot on its own saturated or tinted solid colour
+        base = [primary, accent, _from_hls(ph, 0.9, 0.55), _from_hls((ph + 0.5) % 1, 0.55, 0.6), "#111111"]
+        shot_bgs = [{"bg": c, "fg": "#0d0e12" if _lum(c) > 0.55 else "#f5f6f7",
+                     "muted": "rgba(13,14,18,.6)" if _lum(c) > 0.55 else "rgba(245,246,247,.7)"} for c in base]
     bgk = {"abstract_3d": "mesh", "photo": "mesh", "gradient": "mesh", "mesh": "mesh", "grid": "grid", "solid": "solid"}
     return {"bg": bg, "fg": fg, "primary": primary, "accent": accent,
             "font_heading": head if head in FONTS else FAMILY.get(read.get("type_family"), "Inter"), "font_body": "Inter",
             "heading_weight": WEIGHT.get(read.get("type_weight"), 650),
             "case": "upper" if read.get("type_case") == "upper" else "none",
             "background": bgk.get(read.get("background")) or ("mesh" if sat > 0.12 or dark else "grid"),
-            "grain": 0.06 if dark else 0.035, "radius": 16, "energy": round(float(motion), 4)}
+            "grain": (0.05 if "grain" in motifs else 0.0) if read else (0.06 if dark else 0.035),
+            "drift": 0.25 if calm else 1.0, "shot_bgs": shot_bgs, "radius": 16, "energy": round(float(motion), 4)}
 
 
 def _words(text: str, n: int) -> str:
@@ -166,7 +174,7 @@ def board(product: dict, style: dict | None = None, *, size=(1920, 1080), fps: i
     bpm = float(bpm) if bpm and 80 <= bpm <= 160 else 120.0
     beat = 60 / bpm
     med = (style or {}).get("median_shot", 2.2)
-    shot_len = max(4 * beat, min(8 * beat, round(med / beat) * beat))   # 4-8 beats; on the beat grid
+    shot_len = max(3 * beat, min(8 * beat, round(med / beat) * beat))   # 3-8 beats; on the beat grid
     cut_rate = (style or {}).get("cuts_per_s", 0.4)
     tr_cycle = ["cut", "whip", "cut", "zoom", "panel"] if cut_rate > 0.45 else ["whip", "zoom", "slide", "panel", "fade"]
 
@@ -246,7 +254,11 @@ def board(product: dict, style: dict | None = None, *, size=(1920, 1080), fps: i
     if has("blur_in", calm):   # Linear-like sign-off: the name sharpens out of blur, the promise types on
         plan.append(("blur_title", {"text": name + ".", "sub": _short(product.get("subheadline") or product.get("description") or "", 6)},
                      shot_len + 2 * beat))
-    plan.append(("logo", {"name": name, "logo": (root / logo).resolve().as_uri() if logo else None,
+    wordmark = False
+    if logo:
+        im = cv2.imread(str(root / logo), cv2.IMREAD_UNCHANGED)
+        wordmark = im is not None and im.shape[1] / max(1, im.shape[0]) > 2.2
+    plan.append(("logo", {"name": name, "logo": (root / logo).resolve().as_uri() if logo else None, "wordmark": wordmark,
                           "tagline": _short(product.get("subheadline") or product.get("description") or "", 7),
                           "cta": (product.get("url") or "").replace("https://", "").replace("www.", "").rstrip("/") or None},
                  max(shot_len + 2 * beat, 3.0)))
@@ -260,8 +272,9 @@ def board(product: dict, style: dict | None = None, *, size=(1920, 1080), fps: i
             if total + plan[i][2] <= duration * 1.15 or len(keep) < 3:
                 keep.append(i); total += plan[i][2]
         plan = [plan[i] for i in sorted(keep)]
-        k = duration / sum(d for _, _, d in plan)
-        plan = [(t, p, max(4 * beat, round(d * k / beat) * beat)) for t, p, d in plan]
+        # stretch at most 25%: a montage that runs out of content ends early rather than slowing below its pace
+        k = min(1.25, duration / sum(d for _, _, d in plan))
+        plan = [(t, p, max(3 * beat, round(d * k / beat) * beat)) for t, p, d in plan]
     shots, t = [], 0.0
     for i, (tpl, params, d) in enumerate(plan):
         params = {k: v for k, v in params.items() if v not in (None, "", [])}

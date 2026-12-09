@@ -73,7 +73,8 @@
 
   // camera: every shot drifts so nothing is ever fully static (a constant in professional edits)
   function drift(sub, cam, dur, amt = 0.035) {
-    sub.fromTo(cam, {scale: 1}, {scale: 1 + amt, duration: dur, ease: "none"}, 0);
+    amt *= T.drift ?? 1;   // calm references hold still (Linear: 92% of frames static); the read/measure set T.drift
+    if (amt > 0) sub.fromTo(cam, {scale: 1}, {scale: 1 + amt, duration: dur, ease: "none"}, 0);
   }
 
   // ---- shot templates: (root, p, ctx) -> sub-timeline; events via ev(ctx.t0 + local) -------------------------
@@ -334,6 +335,7 @@
     let mark = null;
     if (p.logo) { mark = el("img", "logo", lockup); mark.src = p.logo; }
     const name = el("div", "brand", lockup);
+    if (mark && p.wordmark) name.style.display = "none";   // a wordmark already spells the name
     const chars = [...cased(p.name || "")].map(ch => el("span", "ch", name, ch === " " ? "&nbsp;" : esc(ch)));
     const hit = Math.max(0.3, c.beat0 + c.beat);   // one beat after the cut: on the grid, so the music's final hit can land on it
     sub.fromTo(burst, {scale: 0, opacity: 0.9}, {scale: 4, opacity: 0, duration: 1.1, ease: "expo.out"}, hit);
@@ -427,7 +429,12 @@
                browser, icon, CURSOR, drift, after, ICONS};
   window.KF.build = function () {
   // ---- build ------------------------------------------------------------------------------------------------
-    const sections = B.shots.map(s => { const sec = el("section", "shot", stage.querySelector("#shots")); sec.id = s.id; return sec; });
+    const sections = B.shots.map((s, i) => {
+      const sec = el("section", "shot", stage.querySelector("#shots")); sec.id = s.id;
+      const pal = T.shot_bgs && T.shot_bgs[i % T.shot_bgs.length];   // colourful references: a solid colour per shot
+      if (pal) { sec.style.background = pal.bg; sec.style.setProperty("--fg", pal.fg); sec.style.setProperty("--muted", pal.muted); sec.style.color = pal.fg; }
+      return sec;
+    });
     // transitions first: they decide when each shot appears; a shot's own entrance starts then, so the incoming
     // content is already moving while the transition carries it in (one continuous move, never an empty frame)
     const spans = sections.map(() => [0, B.duration + 1]);
