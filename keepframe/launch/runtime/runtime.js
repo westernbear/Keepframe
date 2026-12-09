@@ -75,11 +75,11 @@
   // camera glide: studio films move the whole frame (global motion share median 0.23 over 8 references, ours was
   // 0.03-0.21 with a 3% scale drift only); a slow pan + push per shot, direction alternating shot to shot
   let glideDir = 1;
-  function drift(sub, cam, dur, amt = 0.035) {
+  function drift(sub, cam, dur, amt = 0.035, panScale = 1) {
     const k = T.drift ?? 1;
     if (k <= 0) return;
     glideDir = -glideDir;
-    const pan = W * 0.025 * k * (PORTRAIT ? 0.6 : 1);
+    const pan = W * 0.025 * k * panScale * (PORTRAIT ? 0.6 : 1);   // left-anchored layouts pass a smaller pan
     sub.fromTo(cam, {scale: 1, x: glideDir * pan, y: H * 0.008 * k},
       {scale: 1 + amt * Math.max(1, k), x: -glideDir * pan, y: -H * 0.008 * k, duration: dur, ease: "sine.inOut"}, 0);
   }

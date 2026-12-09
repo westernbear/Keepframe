@@ -245,7 +245,7 @@
     });
     blink(sub, caret, 0, c.dur);
     for (let i = 2; i < text.length; i += 3) c.ev(start + i * charDur, "type", -10, 0);
-    KF.drift(sub, cam, c.dur, 0.05);   // camera glide: studio films move the whole frame (prometrics)
+    KF.drift(sub, cam, c.dur, 0.05, 0.25);   // camera glide: studio films move the whole frame (prometrics)
     return sub;
   };
 
