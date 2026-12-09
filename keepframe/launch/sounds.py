@@ -801,12 +801,18 @@ def _incompetech_pieces(cache: Path, messages: list | None) -> list[dict]:
         return []
 
 
+_NOT_LAUNCH = {"eerie", "unnerving", "scary", "suspenseful", "somber", "humorous", "creepy", "sad", "dark", "action"}
+
+
 def _incompetech_candidates(bpm, mood, min_duration, cache, messages) -> list[Sound]:
     desired = _mood_desired(mood)
     out: list[Sound] = []
     for p in _incompetech_pieces(cache, messages):
         dur = _parse_hms(p.get("length"))
-        if dur < float(min_duration):
+        if dur < float(min_duration) or dur > 360:   # hour-long ambient pieces are 50 MB downloads; a launch needs ~30 s
+            continue
+        feel = {t.strip().lower() for t in str(p.get("feel") or "").split(",")}
+        if feel & _NOT_LAUNCH:
             continue
         genre = _INCOMPETECH_GENRES.get(int(p.get("genre") or 0), "")
         try:
