@@ -3,7 +3,7 @@
 <style>
 {{FONTS}}
 :root{--W:{{W}}px;--H:{{H}}px;--U:{{U}};--bg:{{BG}};--fg:{{FG}};--muted:{{MUTED}};--primary:{{PRIMARY}};--accent:{{ACCENT}};
-  --surface:{{SURFACE}};--line:{{LINE}};--radius:calc({{RADIUS}}px * var(--U));--fh:{{FONT_HEADING}};--fb:{{FONT_BODY}};--hw:{{HEADING_WEIGHT}}}
+  --surface:{{SURFACE}};--ink:{{FG}};--brand:{{PRIMARY}};--ink-muted:{{MUTED}};--line:{{LINE}};--radius:calc({{RADIUS}}px * var(--U));--fh:{{FONT_HEADING}};--fb:{{FONT_BODY}};--hw:{{HEADING_WEIGHT}}}
 html,body{margin:0;padding:0;background:#000;overflow:hidden}
 #stage{position:relative;width:var(--W);height:var(--H);background:var(--bg);overflow:hidden;color:var(--fg);
   font-family:var(--fb);-webkit-font-smoothing:antialiased;isolation:isolate}
@@ -55,7 +55,7 @@ html,body{margin:0;padding:0;background:#000;overflow:hidden}
 .card{width:calc(380px * var(--U));text-align:left;padding:calc(34px * var(--U));border-radius:var(--radius);background:var(--surface);
   border:1px solid var(--line);box-shadow:0 calc(30px * var(--U)) calc(60px * var(--U)) rgba(0,0,0,.25);transform-origin:50% 100%}
 .icon{width:calc(60px * var(--U));height:calc(60px * var(--U));border-radius:calc(16px * var(--U));display:flex;align-items:center;justify-content:center;
-  background:var(--primary);color:#fff;margin-bottom:calc(22px * var(--U))}
+  background:var(--brand);color:#fff;margin-bottom:calc(22px * var(--U))}
 .icon svg{width:55%;height:55%}
 .ctitle{font-family:var(--fh);font-weight:var(--hw);font-size:calc(34px * var(--U));letter-spacing:-.01em;margin-bottom:calc(10px * var(--U))}
 .cbody{font-size:calc(22px * var(--U));color:var(--muted);line-height:1.4}
@@ -86,8 +86,8 @@ html,body{margin:0;padding:0;background:#000;overflow:hidden}
   box-shadow:0 calc(50px * var(--U)) calc(120px * var(--U)) rgba(0,0,0,.45),0 0 calc(80px * var(--U)) color-mix(in srgb,var(--primary) 22%,transparent);
   text-align:left;overflow:hidden;backdrop-filter:blur(20px)}
 .prow{display:flex;align-items:center;gap:calc(20px * var(--U));padding:calc(28px * var(--U)) calc(30px * var(--U))}
-.picon,.pgo{width:calc(46px * var(--U));height:calc(46px * var(--U));flex:none;color:var(--primary)}
-.pgo{border-radius:50%;background:var(--primary);color:#fff;display:flex;align-items:center;justify-content:center}
+.picon,.pgo{width:calc(46px * var(--U));height:calc(46px * var(--U));flex:none;color:var(--brand)}
+.pgo{border-radius:50%;background:var(--brand);color:#fff;display:flex;align-items:center;justify-content:center}
 .pgo svg{width:55%;height:55%}
 .pfield{flex:1;font-size:calc(46px * var(--U));font-family:var(--fb);white-space:nowrap;overflow:hidden;display:flex;align-items:center}
 .pph{color:var(--muted)}
@@ -106,6 +106,9 @@ html,body{margin:0;padding:0;background:#000;overflow:hidden}
 #stage.portrait .pfield{font-size:calc(60px * var(--U))}
 #stage.portrait .pitem{font-size:calc(40px * var(--U))}
 #stage.portrait .pans{font-size:calc(34px * var(--U))}
+/* surfaces keep the theme's ink when a shot sits on its own colour */
+.pbox,.card,.win,.phone,.chip{color:var(--ink)}
+.pbox .pph,.pbox .pans,.card .cbody,.win .urlpill{color:var(--ink-muted)}
 .planecap{position:absolute;left:0;right:0;bottom:12%;text-align:center;margin:0 auto}
 #grain{position:absolute;inset:0;width:100%;height:100%;mix-blend-mode:overlay}
 .vignette{position:absolute;inset:0;background:radial-gradient(ellipse at center,transparent 55%,rgba(0,0,0,{{VIGNETTE}}) 100%)}

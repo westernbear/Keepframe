@@ -432,7 +432,11 @@
     const sections = B.shots.map((s, i) => {
       const sec = el("section", "shot", stage.querySelector("#shots")); sec.id = s.id;
       const pal = T.shot_bgs && T.shot_bgs[i % T.shot_bgs.length];   // colourful references: a solid colour per shot
-      if (pal) { sec.style.background = pal.bg; sec.style.setProperty("--fg", pal.fg); sec.style.setProperty("--muted", pal.muted); sec.style.color = pal.fg; }
+      if (pal) {
+        sec.style.background = pal.bg; sec.style.color = pal.fg;
+        sec.style.setProperty("--fg", pal.fg); sec.style.setProperty("--muted", pal.muted);
+        if (pal.hl) sec.style.setProperty("--primary", pal.hl);   // a highlight in the shot's own colour would vanish
+      }
       return sec;
     });
     // transitions first: they decide when each shot appears; a shot's own entrance starts then, so the incoming
