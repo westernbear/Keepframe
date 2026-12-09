@@ -219,9 +219,9 @@
     const len = Math.max(1, text.length);
     const wrap = el("div", "m-type-wrap", cam);
     const maxFs = (PORTRAIT ? 104 : 148) * U;
-    const fs = Math.min(maxFs, (W * 0.86) / (len * 0.50));
+    const fs = Math.min(maxFs, (W * 0.8) / (len * 0.50));   // room for the camera glide inside the 4% safe area
     wrap.style.fontSize = fs.toFixed(1) + "px";
-    wrap.style.width = Math.min(W * 0.92, fs * len * 0.52).toFixed(1) + "px";
+    wrap.style.width = Math.min(W * 0.84, fs * len * 0.52).toFixed(1) + "px";
     const hlText = String(p.highlight || "").toLowerCase();
     const hlStart = hlText ? text.toLowerCase().indexOf(hlText) : -1;
     const hlWords = hlText.split(/\s+/).filter(Boolean);
