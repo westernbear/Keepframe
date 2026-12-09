@@ -907,7 +907,7 @@ def _node_html(n: dict, scale: float, base: Path) -> str:
     style = [f"left:{x:.2f}px", f"top:{y:.2f}px", f"width:{w:.2f}px", f"height:{h:.2f}px"]
     kind = n["type"]
     if kind == "panel":
-        style.append(f"background:{n['fill']}")
+        style.append(f"background:{n.get('fill') or 'transparent'}")   # DOM specs may omit fill (border-only panels)
         if n.get("border"):
             style.append(f"border:1px solid {n['border']}")
         if n.get("radius"):
@@ -916,20 +916,20 @@ def _node_html(n: dict, scale: float, base: Path) -> str:
             style.append("box-shadow:0 6px 18px #00000033")
         inner = ""
     elif kind == "text":
-        style += [f"font-size:{n['size'] * scale:.2f}px", f"font-weight:{n['weight']}",
-                  f"color:{n['color']}", "justify-content:" + {"left": "flex-start", "center": "center",
+        style += [f"font-size:{n.get('size', 14) * scale:.2f}px", f"font-weight:{n.get('weight', 400)}",
+                  f"color:{n.get('color', '#000000')}", "justify-content:" + {"left": "flex-start", "center": "center",
                                                               "right": "flex-end"}.get(n.get("align", "left"), "flex-start")]
         inner = html.escape(n.get("text", ""))
     elif kind == "input":
-        style.append(f"background:{n['fill']}")
+        style.append(f"background:{n.get('fill') or '#ffffff'}")
         if n.get("radius"):
             style.append(f"border-radius:{n['radius'] * scale:.2f}px")
-        col = _blend(_rgb(n["fill"]), (255, 255, 255), 0.55)
+        col = _blend(_rgb(n.get("fill") or "#ffffff"), (255, 255, 255), 0.55)
         style += ["display:flex", "align-items:center", f"padding:0 {max(6, n['box'][3] * 0.3) * scale:.2f}px",
                   "box-sizing:border-box", f"color:{_hex(col)}", f"font-size:{max(8, n['box'][3] * 0.38) * scale:.2f}px"]
         inner = html.escape(n.get("placeholder") or n.get("text", ""))
     elif kind == "button":
-        style += [f"background:{n['fill']}", f"color:{n.get('color', '#ffffff')}",
+        style += [f"background:{n.get('fill') or 'transparent'}", f"color:{n.get('color', '#ffffff')}",
                   "display:flex", "align-items:center", "justify-content:center",
                   f"font-size:{max(8, n['box'][3] * 0.4) * scale:.2f}px", "font-weight:500"]
         if n.get("radius"):
@@ -952,6 +952,8 @@ def _blend(a, b, t: float) -> tuple[int, int, int]:
 
 
 def _crop_path(crop: str, base: Path) -> str:
+    if str(crop).startswith("file:"):   # already resolved by the caller (story/pipeline)
+        return str(crop)
     p = Path(crop)
     if not p.is_absolute():
         p = base / p

@@ -52,7 +52,23 @@ def run(out_dir: Path, *, ref: Path | None = None, url: str | None = None, promp
         pdir = out_dir / "product"
         changed = False
         for sh in product.get("screenshots") or []:
-            if sh.get("kind") != "ui" or sh.get("spec"):
+            if sh.get("kind") != "ui":
+                continue
+            if sh.get("spec"):   # DOM specs: measure how well they rebuild the capture (story drops poor ones)
+                spath = pdir / sh["spec"]
+                try:
+                    ui0 = json.loads(spath.read_text(encoding="utf-8"))
+                    if (ui0.get("fidelity") or {}).get("l1") is None:
+                        u2 = json.loads(json.dumps(ui0))
+                        for n in u2.get("nodes", []):
+                            if n.get("crop") and not str(n["crop"]).startswith("file:"):
+                                n["crop"] = (pdir / n["crop"]).resolve().as_uri()
+                        f0 = fidelity(u2, pdir / sh["path"])
+                        if f0.get("l1") is not None:
+                            ui0["fidelity"] = {k: f0.get(k) for k in ("l1", "regions_bad")}
+                            spath.write_text(json.dumps(ui0, indent=1, ensure_ascii=False), encoding="utf-8")
+                except Exception as e:  # noqa: BLE001
+                    _msg(msgs, "ui_fidelity_failed", repr(e)[:200])
                 continue
             spec_rel = str(Path(sh["path"]).with_suffix(".json")).replace("\\", "/")
             ui = recreate(pdir / sh["path"], pdir / spec_rel, pdir / Path(sh["path"]).parent)

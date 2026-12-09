@@ -166,6 +166,9 @@ def apply(board: dict, answer: dict, product: dict | None = None) -> list[dict]:
             emph = a.get("emphasis") if isinstance(a.get("emphasis"), list) else []
             s["params"]["emphasis"] = [e if isinstance(e, str) and e.lower() in ln.lower() else "" for ln, e in
                                        zip(lines, emph + [""] * len(lines))]
+            # no emphasis from the model: the line's longest content word carries it (every reference line had one)
+            s["params"]["emphasis"] = [e or max([w.strip(".,!?") for w in ln.split() if w.lower().strip(".,!?") not in STOP] or [""],
+                                                key=len) for ln, e in zip(lines, s["params"]["emphasis"])]
         if s["template"] == "features" and isinstance(a.get("items"), list):
             for it, new in zip(s["params"].get("items", []), a["items"]):
                 if isinstance(new, dict):

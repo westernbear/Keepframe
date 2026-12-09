@@ -189,6 +189,8 @@ def native_spec(shot: dict, root: Path, max_l1: float = 0.06) -> dict | None:
     fid = (u.get("fidelity") or {}).get("l1")
     if u.get("src", {}).get("source") != "dom" and (fid is None or fid > max_l1):
         return None
+    if u.get("src", {}).get("source") == "dom" and fid is not None and fid > 0.09:
+        return None   # overlapping carousel cards (Notion ui_3, L1 0.108) rebuild as an empty panel with cut-off text
     if len([n for n in u.get("nodes", []) if n.get("type") == "text"]) < 3:
         return None
     for n in u.get("nodes", []):

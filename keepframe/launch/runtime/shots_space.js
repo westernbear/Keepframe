@@ -124,7 +124,7 @@
       const size = Math.min((90 + 220 * s.d) * U * (cross ? 1.05 : 1), maxSize);
       const wrap = el("div", "s-wrap", stage);
       Object.assign(wrap.style, {width: size + "px", height: size + "px", zIndex: String(cross ? 10 : 1 + Math.round(s.d * 5))});
-      const col = i % 3 === 1 ? "var(--accent)" : "var(--primary)";
+      const col = "var(--primary)";   // one hue, depth from size/blur (Researchly); a second hue read as a clash
       wrap.style.setProperty("--sph", col);
       wrap.style.setProperty("--sph-hi", `color-mix(in srgb, ${col} 30%, #fff)`);
       wrap.style.setProperty("--sph-mid", `color-mix(in srgb, ${col} 88%, #fff)`);
