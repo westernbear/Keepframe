@@ -150,7 +150,7 @@
     const cardW = PORTRAIT ? W * 0.64 : Math.min(520 * U, W * 0.30);
     const cardH = PORTRAIT ? Math.min(H * 0.26, 480 * U) : 440 * U;
     const gapPx = 36 * U, stride = cardW + gapPx;
-    const row = el("div", "m-dof-row", cam);
+    const row = el("div", "m-dof-row bleed", cam);   // the row runs past the frame on purpose (QC skips .bleed)
     row.style.gap = gapPx + "px";
     row.style.marginTop = (-cardH / 2) + "px";
     const cards = [], rings = [];
@@ -158,7 +158,6 @@
       const card = el("div", "m-dof-card", row);
       Object.assign(card.style, {width: cardW + "px", height: cardH + "px"});
       rings.push(el("div", "m-dof-ring", card));
-      el("div", "m-dof-idx", card, esc(String(i + 1).padStart(2, "0")));
       el("div", "m-dof-icon", card, KF.icon(it.icon || "spark"));
       const title = el("div", "m-dof-title", card, esc(it.title || ""));
       if (String(it.title || "").length > 13) title.style.fontSize = KF.px(PORTRAIT ? 40 : 44);

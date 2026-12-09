@@ -351,7 +351,8 @@
     sub.fromTo(burst, {scale: 0, opacity: 0.9}, {scale: 4, opacity: 0, duration: 1.1, ease: "expo.out"}, hit);
     if (mark) {
       const a0 = Math.max(0, c.beat0);   // anticipation from the cut to the hit, then a snap on the beat
-      sub.fromTo(mark, {scale: 0.35, rotation: -25, opacity: 0}, {scale: 0.8, rotation: -8, opacity: 1, duration: Math.max(0.15, hit - a0), ease: "power2.in"}, a0);
+      // visible from the cut (QC dead air: studio films have ~0 empty frames), growing into the hit
+      sub.fromTo(mark, {scale: 0.5, rotation: -25, opacity: 0.55}, {scale: 0.8, rotation: -8, opacity: 1, duration: Math.max(0.15, hit - a0), ease: "power2.in"}, a0);
       sub.to(mark, {scale: 1, rotation: 0, duration: 0.7, ease: "back.out(2.2)", immediateRender: false}, hit);
     }
     sub.fromTo(chars, {yPercent: 100, opacity: 0}, {yPercent: 0, opacity: 1, duration: 0.6, ease: "kfOut", stagger: 0.03},
@@ -494,7 +495,7 @@
         const px = parseFloat(getComputedStyle(n).fontSize) * (r.height / Math.max(1, n.offsetHeight || r.height));
         const txt = n.textContent.trim().slice(0, 40), shot = n.closest("section")?.id;
         if (r.left < sr.left + W * safe || r.right > sr.right - W * safe || r.top < sr.top + H * safe || r.bottom > sr.bottom - H * safe)
-          if (!n.closest(".winview,.screen,.plane,.float")) out.push({code: "unsafe", shot, txt});
+          if (!n.closest(".winview,.screen,.plane,.float,.bleed")) out.push({code: "unsafe", shot, txt});
         if (px * (1080 / Math.min(W, H)) < minPx && !n.closest(".winview,.screen,.plane,.float,.urlpill")) out.push({code: "small", shot, txt, px: +px.toFixed(1)});
         boxes.push({r, shot, txt, n});
         if (!n.dataset.qc) n.dataset.qc = String(++window.__qcN);
