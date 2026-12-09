@@ -191,5 +191,49 @@ def test_mux_masters_to_minus_14_lufs(tmp_path):
     out = audio.mux(video, wav, tmp_path / "launch.mp4")
     assert out.exists() and out.stat().st_size > 1000
     meas = audio.measure_loudness(out)
-    assert abs(meas["I"] - (-14.0)) <= 1.0, meas
-    assert meas["TP"] <= -0.5, meas
+    assert abs(meas["I"] - (-14.0)) <= 0.5, meas
+    assert meas["TP"] <= -1.0, meas
+
+
+@pytest.mark.skipif(shutil.which("ffmpeg") is None, reason="ffmpeg not installed")
+def test_mux_peaky_mix_lands_in_spec_after_aac(tmp_path):
+    # Synthetic peaky mix (test fixture only): quiet bed, sparse full-scale
+    # impulses, so linear gain to -14 LUFS would blow the true-peak ceiling
+    # by >10 dB. mux must limit (oversampled) and re-measure the AAC output.
+    sr = SR
+    dur = 6.0
+    n = int(dur * sr)
+    t = np.arange(n) / sr
+    bed = 0.05 * np.sin(2 * np.pi * 220.0 * t)
+    x = np.stack([bed, bed], axis=1)
+    for start in (0.5, 2.0, 3.5, 5.0):
+        i0 = int(start * sr)
+        m = min(n - i0, int(0.3 * sr))
+        burst = 0.95 * np.sin(2 * np.pi * 100.0 * np.arange(m) / sr) * np.exp(-np.arange(m) / (0.05 * sr))
+        x[i0 : i0 + m] += np.stack([burst, burst], axis=1)
+    wav = audio._write_wav(tmp_path / "peaky.wav", x.astype(np.float32), sr)
+    before = audio.measure_loudness(wav)
+    assert before["TP"] + (-14.0 - before["I"]) > -1.0  # genuinely peak-limited
+    video = tmp_path / "black.mp4"
+    subprocess.run(
+        ["ffmpeg", "-y", "-hide_banner", "-loglevel", "error",
+         "-f", "lavfi", "-i", f"color=c=black:s=320x240:r=25:d={dur}",
+         "-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p", str(video)],
+        check=True,
+    )
+    out = audio.mux(video, wav, tmp_path / "peaky.mp4")
+    meas = audio.measure_loudness(out)
+    assert abs(meas["I"] - (-14.0)) <= 0.5, meas
+    assert meas["TP"] <= -1.0, meas
+
+
+def test_mix_synth_kinds_share_per_kind_rms_targets(tmp_path):
+    # Consistency (sounds-mode RMS targets also govern the legacy synth path):
+    # each kind at its default gain lands near its RMS target in the event window.
+    for kind in ("whoosh", "click", "impact", "pop"):
+        dur = len(audio.synth(kind, seed=3)) / SR
+        out = audio.mix([{"t": 0.5, "kind": kind}], 2.0, tmp_path / f"{kind}.wav")
+        x, _ = audio.read_wav(out)
+        seg = x[int(0.5 * SR): int((0.5 + dur) * SR)]
+        rms_db = 20.0 * float(np.log10(np.sqrt(np.mean(seg.astype(np.float64) ** 2)) + 1e-12))
+        assert abs(rms_db - audio.RMS_TARGET_DBFS[kind]) <= 3.5, (kind, rms_db)

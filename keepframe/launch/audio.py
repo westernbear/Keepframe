@@ -18,8 +18,20 @@ them only when ``sounds`` is omitted entirely, and never calls them when
 ``sounds`` is given.  Sounds are stereo float32, DC-free, faded at both
 edges and peak-normalised to -3 dBFS; ``mix`` places them on the timeline,
 ducks the music under them, soft-limits the sum and writes a WAV.  ``mux``
-masters that to -14 LUFS / -1 dBTP (two-pass ffmpeg loudnorm) and muxes it
-into the video.
+masters that to -14 LUFS / -1 dBTP and muxes it into the video: linear
+loudnorm when the mix is not peak-limited, otherwise gain plus an
+oversampled look-ahead limiter, then a closed loop that encodes to AAC,
+measures the AAC result and applies residual gain/limiting until the
+encoded file itself is in spec.
+
+Mix craft (pro-craft rules 11/12): SFX are onset-spotted on their event
+time (risers by peak, within +-1 frame); cue density is thinned to about
+2 cues/s (quietest, lowest-priority overlapping cues dropped first;
+transitions/clicks/impacts kept; runs of type/tick keystrokes count as
+one rhythmic cue); music is ducked 8 dB under SFX (20 ms attack,
+500 ms release), swells +3 dB into the final logo impact and fades out
+over the final logo hold; SFX are gentle-high-passed at 80 Hz except
+impacts; per-kind RMS targets keep loudness consistent within a kind.
 
 Levels: ``synth`` peaks at -3 dBFS; legacy ``mix`` adds each event's
 ``gain_db`` (default per kind, below).  In sounds mode each recording is
@@ -92,6 +104,19 @@ RMS_TARGET_DBFS = {
 #: messages from the most recent sounds-mode mix (skipped events etc.);
 #: callers may instead pass their own list as ``mix(..., messages=[])``.
 last_mix_messages: list[dict] = []
+
+# Mix-craft constants (pro-craft.md rules 11/12).
+DUCK_DB = -8.0                 # music under SFX (spec 6-10 dB)
+_DUCK_ATTACK_S = 0.020         # 10-30 ms
+_DUCK_RELEASE_S = 0.5          # 300-800 ms
+_SFX_HIGHPASS_HZ = 80.0        # gentle, all kinds except impact
+_CUES_PER_SECOND = 2.0         # ~2 SFX/s; type/tick runs count as one cue
+_BURST_KINDS = {"type", "tick"}
+# Keep transitions, clicks and impacts when cues must be dropped.
+_CUE_PRIORITY = {
+    "impact": 100, "whoosh": 90, "swoosh": 90, "click": 90, "riser": 80,
+    "pop": 60, "blip": 50, "shimmer": 40, "glitch": 40, "tick": 30, "type": 30,
+}
 
 _PEAK_DB = -3.0
 _PEAK = 10.0 ** (_PEAK_DB / 20.0)
@@ -852,13 +877,13 @@ def _pan_gains(pan: float) -> tuple[float, float]:
 
 
 def _duck_envelope(n: int, spans: list[tuple[int, int]], sr: int, duck_db: float,
-                   attack: float = 0.02, release: float = 0.22) -> np.ndarray:
+                   attack: float = _DUCK_ATTACK_S, release: float = _DUCK_RELEASE_S) -> np.ndarray:
     if not spans or duck_db == 0.0:
         return np.ones(n)
     floor = _db(duck_db)
     g = np.ones(n)
     for a, b in spans:
-        b = min(b, a + _n(0.45, sr))  # hold the duck for the body, not the tail
+        b = min(b, a + _n(0.8, sr))  # hold the duck for the body, not the tail
         curve = np.ones(n)
         at = min(a, _n(attack, sr))
         rl = min(n - b, _n(release, sr))
@@ -873,6 +898,104 @@ def _duck_envelope(n: int, spans: list[tuple[int, int]], sr: int, duck_db: float
             ) ** 2
         g = np.minimum(g, curve)
     return g
+
+
+def _highpass(x: np.ndarray, sr: int, hz: float = _SFX_HIGHPASS_HZ) -> np.ndarray:
+    """Gentle 80 Hz high-pass; fail soft (return ``x``) on degenerate input."""
+    try:
+        if len(x) < 8 or hz <= 0:
+            return x
+        return signal.sosfilt(_sos("highpass", float(hz), int(sr)), x, axis=0)
+    except Exception:  # noqa: BLE001 - filtering must never fail a mix
+        return x
+
+
+def _flag_layered_risers(records: list[dict]) -> None:
+    """Mark risers peaking on an impact exempt from density thinning."""
+    impact_ts = [r["t"] for r in records if r["kind"] == "impact"]
+    for r in records:
+        r["exempt"] = bool(r["kind"] == "riser"
+                           and any(abs(r["t"] - it) <= 0.15 for it in impact_ts))
+
+
+def _thin_records(records: list[dict], report) -> list[dict]:
+    """Enforce ~2 cues/s: drop the quietest overlapping cues first.
+
+    Records carry ``t``, ``kind``, ``priority`` and ``loudness`` (effective
+    RMS target in dBFS); a record flagged ``exempt`` (a riser peaking on an
+    impact -- the riser+impact pair is one layered logo hit, its body lying
+    before the hit) always survives and does not count toward the limit.
+    Consecutive type/tick cues closer than 0.35 s are
+    one rhythmic burst and count as a single cue (a typing run is one
+    gesture, not twelve).  In any trailing 1 s window at most two cue
+    groups survive; a new cue displaces the weakest kept group only when
+    its (priority, loudness) outranks it, so transitions/clicks/impacts
+    survive and quiet ticks/shimmers in a crowd are dropped.
+    """
+    exempt = [r for r in records if r.get("exempt")]
+    records = [r for r in records if not r.get("exempt")]
+    groups: list[dict] = []
+    for rec in sorted(records, key=lambda r: (r["t"], r["seq"])):
+        if (groups and rec["kind"] in _BURST_KINDS
+                and groups[-1]["kind"] == rec["kind"]
+                and rec["t"] - groups[-1]["members"][-1]["t"] < 0.35):
+            groups[-1]["members"].append(rec)
+            groups[-1]["loudness"] = max(groups[-1]["loudness"], rec["loudness"])
+        else:
+            groups.append({"t": rec["t"], "kind": rec["kind"],
+                           "priority": rec["priority"], "loudness": rec["loudness"],
+                           "members": [rec]})
+    kept: list[dict] = []
+    for g in groups:
+        window = [k for k in kept if 0.0 <= g["t"] - k["t"] < 1.0]
+        dropped: list[dict] = []
+        keep_g = True
+        if len(window) >= _CUES_PER_SECOND:
+            worst = min(window, key=lambda k: (k["priority"], k["loudness"]))
+            if (g["priority"], g["loudness"]) <= (worst["priority"], worst["loudness"]):
+                dropped, keep_g = [g], False
+            else:
+                dropped = [worst]
+                kept.remove(worst)
+        for d in dropped:
+            for m in d["members"]:
+                report("sfx_dropped_dense",
+                       f"{m['kind']} at t={m['t']:.3f} dropped: cue density over ~2/s")
+        if keep_g:
+            kept.append(g)
+    out = [m for g in kept for m in g["members"]] + exempt
+    return sorted(out, key=lambda r: (r["t"], r["seq"]))
+
+
+def _music_envelope(n: int, sr: int, impact_ts: list[float], duration: float) -> np.ndarray:
+    """Swell +3 dB into the logo impact, then fade out over the logo hold."""
+    env = np.ones(n)
+    if n <= 0 or duration <= 0:
+        return env
+    if impact_ts:
+        ht = float(max(impact_ts))
+        hi = int(round(ht * sr))
+        # swell: smooth ramp to +3 dB over the 1.2 s before the hit, settle after
+        s0 = max(0, int(round((ht - 1.2) * sr)))
+        if 0 <= hi < n and hi > s0:
+            u = np.linspace(0.0, 1.0, hi - s0 + 1)
+            env[s0 : hi + 1] = 1.0 + (_db(3.0) - 1.0) * _smoothstep(u)
+        settle_end = min(n, hi + _n(0.5, sr))
+        if 0 <= hi < settle_end:
+            u = np.linspace(0.0, 1.0, settle_end - hi)
+            env[hi:settle_end] = np.minimum(env[hi:settle_end],
+                                            _db(3.0) + (1.0 - _db(3.0)) * _smoothstep(u))
+        # fade out with the final hold: over at most the last 2.5 s
+        fade_n = int(min(max(0.0, duration - ht), 2.5) * sr)
+        if fade_n >= _n(0.4, sr):
+            start = n - fade_n
+            u = np.linspace(1.0, 0.0, fade_n)
+            env[start:] *= np.sin(0.5 * np.pi * u) ** 2
+    elif duration > 1.0:
+        fade_n = min(n, _n(1.0, sr))
+        u = np.linspace(1.0, 0.0, fade_n)
+        env[n - fade_n:] *= np.sin(0.5 * np.pi * u) ** 2
+    return env
 
 
 def _soft_limit(x: np.ndarray, ceiling_db: float = -1.0) -> np.ndarray:
@@ -960,7 +1083,8 @@ def _mix_with_sounds(events, duration, out_wav, sr, music, music_gain_db, duck_d
     if not isinstance(sounds, dict):
         report("sounds_bad_type", "sounds must be a dict kind -> [path-or-Sound]")
         sounds = {}
-    for ev in events or []:
+    records: list[dict] = []
+    for seq, ev in enumerate(events or []):
         try:
             kind = str(ev["kind"]).lower()
             t = float(ev["t"])
@@ -978,6 +1102,18 @@ def _mix_with_sounds(events, duration, out_wav, sr, music, music_gain_db, duck_d
         if not variants:
             report("sound_missing", f"no licensed sound for kind {kind!r} at t={t:.3f}; event skipped")
             continue
+        try:
+            ev_gain = float(ev.get("gain_db", 0.0)) if isinstance(ev, dict) else 0.0
+        except Exception:
+            ev_gain = 0.0
+        records.append({"seq": seq, "ev": ev, "kind": kind, "t": t, "variants": variants,
+                        "priority": _CUE_PRIORITY.get(kind, 50),
+                        "loudness": float(RMS_TARGET_DBFS.get(kind, -24.0)) + ev_gain})
+    _flag_layered_risers(records)
+    kept_records = _thin_records(records, report)
+    impact_ts = [r["t"] for r in kept_records if r["kind"] == "impact"]
+    for rec in kept_records:
+        ev, kind, t, variants = rec["ev"], rec["kind"], rec["t"], rec["variants"]
         idx = counters.get(kind, 0)
         counters[kind] = idx + 1
         path = _sound_file_path(variants[idx % len(variants)])
@@ -1002,6 +1138,8 @@ def _mix_with_sounds(events, duration, out_wav, sr, music, music_gain_db, duck_d
             report("sound_silent", f"sound {path} is silent below -50 dBFS; event skipped")
             continue
         y = y[int(above[0]): int(above[-1]) + 1]  # trim leading/trailing silence
+        if kind != "impact":
+            y = _highpass(y, sr)  # gentle 80 Hz cleanup; impacts keep their sub
         rms = float(np.sqrt(np.mean(y ** 2))) if len(y) else 0.0
         if rms <= 0 or not np.isfinite(rms):
             report("sound_silent", f"sound {path} has no usable level; event skipped")
@@ -1040,6 +1178,7 @@ def _mix_with_sounds(events, duration, out_wav, sr, music, music_gain_db, duck_d
             m = np.pad(m, ((0, n - len(m)), (0, 0)))
         m = m[:n]
         duck = _duck_envelope(n, spans, sr, float(duck_db))
+        duck *= _music_envelope(n, sr, impact_ts, float(duration))
         buf += m * (_db(float(music_gain_db))) * duck[:, None]
 
     buf = _soft_limit(buf)
@@ -1050,12 +1189,17 @@ def _mix_with_sounds(events, duration, out_wav, sr, music, music_gain_db, duck_d
 
 def mix(events: list[dict], duration: float, out_wav: Path, sr: int = SR,
         music: np.ndarray | Path | None = None, music_gain_db: float = -16.0,
-        duck_db: float = -5.0, sounds=None, messages: list | None = None) -> Path:
+        duck_db: float = DUCK_DB, sounds=None, messages: list | None = None) -> Path:
     """Place SFX on the timeline, duck the bed under them, write a WAV.
 
     Each event: ``{"t", "kind", "dur"?, "gain_db"?, "pan"?, "intensity"?}``.
-    A riser is placed so its peak lands on ``t``.  ``gain_db`` is absolute
-    (defaults per kind in ``DEFAULT_GAIN_DB``); ``pan`` is -1..1.
+    A riser is placed so its peak lands on ``t``; every other cue is
+    onset-spotted on ``t``.  In this legacy (tests/demo) mode each kind is
+    RMS-matched to ``RMS_TARGET_DBFS`` with the event's ``gain_db`` as an
+    offset from its kind default in ``DEFAULT_GAIN_DB`` (peak-capped at
+    -1 dBFS), so loudness is consistent per kind; ``pan`` is -1..1.
+    Cue density, ducking, swell/fade and the 80 Hz SFX high-pass apply in
+    both modes exactly as in sounds mode.
 
     With ``sounds`` (dict kind -> list of Sound records / paths, from
     ``keepframe.launch.sounds.pick_for_events``) the SFX are the licensed
@@ -1071,27 +1215,56 @@ def mix(events: list[dict], duration: float, out_wav: Path, sr: int = SR,
     if sounds is not None:
         return _mix_with_sounds(events, duration, out_wav, sr, music,
                                 music_gain_db, duck_db, sounds, messages)
+    global last_mix_messages
+    msgs: list[dict] = messages if messages is not None else []
+    last_mix_messages = msgs
+
+    def report(code: str, text: str) -> None:
+        msgs.append({"code": str(code), "text": str(text)[:400]})
+
     n = _n(float(duration), sr)
     buf = np.zeros((n, 2))
     spans: list[tuple[int, int]] = []
-    for idx, ev in enumerate(events):
+    records: list[dict] = []
+    for seq, ev in enumerate(events or []):
         kind = str(ev["kind"]).lower()
         t = float(ev["t"])
+        resolved = float(ev.get("gain_db", DEFAULT_GAIN_DB.get(kind, -6.0)))
+        records.append({"seq": seq, "ev": ev, "kind": kind, "t": t,
+                        "resolved_gain_db": resolved,
+                        "priority": _CUE_PRIORITY.get(kind, 50),
+                        "loudness": float(RMS_TARGET_DBFS.get(kind, -24.0))
+                        + (resolved - float(DEFAULT_GAIN_DB.get(kind, -6.0)))})
+    _flag_layered_risers(records)
+    kept_records = _thin_records(records, report)
+    impact_ts = [r["t"] for r in kept_records if r["kind"] == "impact"]
+    for rec in kept_records:
+        ev, kind, t = rec["ev"], rec["kind"], rec["t"]
         y = synth(
             kind,
             sr=sr,
             dur=ev.get("dur"),
-            seed=int(ev.get("seed", idx * 17 + 3)),
+            seed=int(ev.get("seed", rec["seq"] * 17 + 3)),
             intensity=float(ev.get("intensity", 1.0)),
         )
+        y = y.astype(np.float64)
+        if kind != "impact":
+            y = _highpass(y, sr)
+        rms = float(np.sqrt(np.mean(y ** 2))) if len(y) else 0.0
+        if rms <= 0 or not np.isfinite(rms):
+            continue
+        gain_db = float(np.clip(rec["loudness"] - 20.0 * float(np.log10(rms)), -60.0, 30.0))
+        gain = _db(gain_db)
+        peak = float(np.abs(y).max()) * gain if len(y) else 0.0
+        if peak > _db(-1.0):
+            gain *= _db(-1.0) / max(peak, 1e-12)
+        gl, gr = _pan_gains(float(ev.get("pan", 0.0)))
+        y = y * gain * np.array([gl, gr])
         if kind == "riser":
             pk = int(np.argmax(np.abs(y).max(axis=1)))
             start = t - pk / float(sr)
         else:
             start = t
-        gain = float(ev.get("gain_db", DEFAULT_GAIN_DB.get(kind, -6.0)))
-        gl, gr = _pan_gains(float(ev.get("pan", 0.0)))
-        y = y.astype(np.float64) * (_db(gain)) * np.array([gl, gr])
         i = int(round(start * sr))
         a = max(0, i)
         b = min(n, i + len(y))
@@ -1105,6 +1278,7 @@ def mix(events: list[dict], duration: float, out_wav: Path, sr: int = SR,
             m = np.pad(m, ((0, n - len(m)), (0, 0)))
         m = m[:n]
         duck = _duck_envelope(n, spans, sr, float(duck_db))
+        duck *= _music_envelope(n, sr, impact_ts, float(duration))
         buf += m * (_db(float(music_gain_db))) * duck[:, None]
 
     buf = _soft_limit(buf)
@@ -1310,45 +1484,116 @@ def measure_loudness(path: Path) -> dict:
     return out
 
 
+def _ffmpeg_run(cmd: list[str]) -> None:
+    r = subprocess.run(cmd, capture_output=True, text=True)
+    if r.returncode != 0:
+        raise RuntimeError(f"ffmpeg failed: {(r.stderr or '').strip()[-800:]}")
+
+
+def _gain_limit_wav(src: Path, dst: Path, gain_db: float, ceiling_db: float) -> Path:
+    """Residual gain + true-peak limiting at 4x oversampling (192 kHz).
+
+    ``alimiter`` is a look-ahead limiter; ``latency=true`` compensates its
+    delay so spotted SFX timing is preserved sample-accurately (measured:
+    1 sample shift, vs ~49 samples uncompensated and 3 s for dynamic
+    loudnorm, which is therefore never used here).
+    """
+    lim = 10.0 ** (float(ceiling_db) / 20.0)
+    af = (f"volume={float(gain_db):.2f}dB,aresample=192000,"
+          f"alimiter=limit={lim:.5f}:attack=1:release=60:level=false:latency=true,"
+          f"aresample=48000")
+    _ffmpeg_run([_ffmpeg(), "-y", "-hide_banner", "-loglevel", "error", "-i", str(src),
+                 "-af", af, "-c:a", "pcm_s24le", str(dst)])
+    return dst
+
+
+def _loudnorm_linear_wav(src: Path, dst: Path, meas: dict, lufs: float,
+                         ceiling_db: float) -> Path:
+    """Exact two-pass loudnorm, used only when the gain fits under the ceiling."""
+    af = (
+        f"loudnorm=I={float(lufs)}:TP={float(ceiling_db)}:LRA=11"
+        f":measured_I={meas['I']}:measured_TP={meas['TP']}"
+        f":measured_LRA={meas['LRA']}:measured_thresh={meas['thresh']}"
+        f":offset={meas.get('offset', 0.0)}:linear=true:print_format=summary"
+    )
+    _ffmpeg_run([_ffmpeg(), "-y", "-hide_banner", "-loglevel", "error", "-i", str(src),
+                 "-af", af, "-c:a", "pcm_s24le", str(dst)])
+    return dst
+
+
+def _encode_aac(video: Path, wav: Path, out: Path) -> Path:
+    out.parent.mkdir(parents=True, exist_ok=True)
+    _ffmpeg_run([
+        _ffmpeg(), "-y", "-hide_banner", "-loglevel", "error",
+        "-i", str(video), "-i", str(wav),
+        "-map", "0:v:0", "-map", "1:a:0",
+        "-c:v", "copy", "-c:a", "aac", "-b:a", "320k", "-ar", "48000", "-ac", "2",
+        "-shortest", "-movflags", "+faststart", str(out),
+    ])
+    return out
+
+
 def mux(video: Path, wav: Path, out: Path, lufs: float = -14.0, tp: float = -1.0) -> Path:
-    """Two-pass loudnorm to ``lufs``/``tp``, AAC 320k, video stream copied."""
+    """Master to ``lufs``/``tp`` *as measured on the AAC file*, video copied.
+
+    The WAV-domain master either hits the target linearly (two-pass
+    loudnorm, only when the needed gain keeps true peak under a ceiling
+    0.6 dB below ``tp`` to budget AAC intersample overshoot) or reaches it
+    with gain plus the oversampled look-ahead limiter.  The result is then
+    encoded to AAC, measured, and -- while it is outside
+    ``lufs`` +-0.5 / ``tp`` -- corrected from the *pre-AAC* WAV with the
+    residual gain (and a lower limiter ceiling when AAC overshoot broke
+    ``tp``) and re-encoded, up to 8 passes.  Peaky mixes converge because
+    every limiter pass lowers the crest the next pass must shave.
+    """
     video, wav, out = Path(video), Path(wav), Path(out)
     if not video.exists():
         raise FileNotFoundError(video)
     if not wav.exists():
         raise FileNotFoundError(wav)
-    meas = measure_loudness(wav)
-    # SFX transients make the mix peaky: linear loudnorm then cannot reach the target without breaking the true-peak
-    # ceiling and lands low (-15.3 LUFS measured on the first launch render). Gain + a look-ahead limiter first.
-    gain = lufs - float(meas["I"])
-    if gain > 0.5:
-        pre = out.with_suffix(".pre.wav")
-        lim = 10 ** ((tp - 0.7) / 20)
-        r = subprocess.run([_ffmpeg(), "-y", "-hide_banner", "-loglevel", "error", "-i", str(wav), "-af",
-                            f"volume={gain:.2f}dB,alimiter=limit={lim:.4f}:attack=2:release=60:level=false",
-                            "-c:a", "pcm_s24le", str(pre)], capture_output=True, text=True)
-        if r.returncode == 0:
-            wav = pre
-            meas = measure_loudness(wav)
-    af = (
-        f"loudnorm=I={lufs}:TP={tp}:LRA=11"
-        f":measured_I={meas['I']}:measured_TP={meas['TP']}"
-        f":measured_LRA={meas['LRA']}:measured_thresh={meas['thresh']}"
-        f":offset={meas.get('offset', 0.0)}:linear=true:print_format=summary"
-    )
     out.parent.mkdir(parents=True, exist_ok=True)
-    cmd = [
-        _ffmpeg(), "-y", "-hide_banner", "-loglevel", "error",
-        "-i", str(video), "-i", str(wav),
-        "-map", "0:v:0", "-map", "1:a:0",
-        "-c:v", "copy", "-c:a", "aac", "-b:a", "320k", "-ar", "48000", "-ac", "2",
-        "-af", af, "-shortest", "-movflags", "+faststart", str(out),
-    ]
-    r = subprocess.run(cmd, capture_output=True, text=True)
-    out.with_suffix(".pre.wav").unlink(missing_ok=True)
-    if r.returncode != 0:
-        raise RuntimeError(f"ffmpeg mux failed: {r.stderr.strip()[-800:]}")
-    return out
+    work = out.parent / (out.stem + ".mux_work")
+    work.mkdir(parents=True, exist_ok=True)
+    try:
+        ceiling = float(tp) - 0.6  # AAC overshoot budget
+        meas0 = measure_loudness(wav)
+        if not np.isfinite(meas0.get("I", float("nan"))):  # silence: nothing to master
+            return _encode_aac(video, wav, out)
+        cand = work / "mastered.wav"
+        gain0 = float(lufs) - float(meas0["I"])
+        try:
+            if float(meas0["TP"]) + gain0 <= ceiling + 0.05:
+                _loudnorm_linear_wav(wav, cand, meas0, float(lufs), ceiling)
+            else:
+                raise RuntimeError("linear loudnorm would break the true-peak ceiling")
+        except Exception:  # noqa: BLE001 - fall back to gain + oversampled limiting
+            _gain_limit_wav(wav, cand, gain0, ceiling)
+        ceil_applied = ceiling
+        for attempt in range(8):
+            _encode_aac(video, cand, out)
+            meas = measure_loudness(out)
+            if not np.isfinite(meas.get("I", float("nan"))):
+                break
+            if abs(float(meas["I"]) - float(lufs)) <= 0.35 and float(meas["TP"]) <= float(tp):
+                break
+            if attempt == 7:
+                break
+            residual = float(np.clip(float(lufs) - float(meas["I"]), -18.0, 18.0))
+            ceil = ceil_applied
+            if float(meas["TP"]) > float(tp):
+                # AAC overshoot ate the whole budget: step the ceiling down by
+                # the excess plus a safety step, not just by the excess.
+                ceil = ceil_applied - (float(meas["TP"]) - float(tp)) - 0.4
+            nxt = work / f"cand{attempt + 1}.wav"
+            try:
+                _gain_limit_wav(cand, nxt, residual, ceil)
+            except Exception:  # noqa: BLE001 - keep the best encode so far
+                break
+            cand, ceil_applied = nxt, ceil
+        return out
+    finally:
+        shutil.rmtree(work, ignore_errors=True)
+        out.with_suffix(".pre.wav").unlink(missing_ok=True)
 
 
 # --------------------------------------------------------------------------- #

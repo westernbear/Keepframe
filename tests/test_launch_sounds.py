@@ -293,6 +293,133 @@ def test_mix_never_calls_synth_when_sounds_given(tmp_path, monkeypatch):
 
 
 # --------------------------------------------------------------------------- #
+# mix craft: ducking / density / high-pass / swell+fade, measured on stems
+# --------------------------------------------------------------------------- #
+
+
+def _rms_db(x, a, b):
+    seg = np.asarray(x[int(a * SR): int(b * SR)], dtype=np.float64)
+    return 20.0 * float(np.log10(np.sqrt(np.mean(seg ** 2)) + 1e-12))
+
+
+def _const_music(dur=5.0, freq=440.0, peak=0.5):
+    t = np.arange(int(dur * SR)) / SR
+    mono = peak * np.sin(2 * np.pi * freq * t)
+    return np.stack([mono, mono], axis=1).astype(np.float32)
+
+
+def test_mix_ducks_music_under_sfx_measured_on_stems(tmp_path):
+    p = _write_wav(tmp_path / "click.wav", _burst(0.08))
+    music = _const_music(4.0)
+    combined, _ = audio.read_wav(audio.mix(
+        [{"t": 2.0, "kind": "click", "gain_db": 0}], 4.0, tmp_path / "c.wav",
+        music=music, music_gain_db=-6, sounds={"click": [p]}))
+    music_only, _ = audio.read_wav(audio.mix(
+        [], 4.0, tmp_path / "m.wav", music=music, music_gain_db=-6,
+        sounds={"click": [p]}))
+
+    def ratio(a, b):
+        return _rms_db(combined, a, b) - _rms_db(music_only, a, b)
+
+    assert abs(ratio(1.2, 1.8)) < 1.0            # untouched before the cue
+    assert -9.5 <= ratio(2.01, 2.07) <= -5.5     # 8 dB duck under the click (spec 6-10)
+    assert -7.5 <= ratio(1.985, 2.0) <= -2.5     # 20 ms attack is under way just before onset
+    assert ratio(1.90, 1.96) > -1.0              # ...and not before that
+    assert ratio(2.25, 2.35) < -2.5              # still ducked during the 500 ms release
+    assert ratio(2.80, 2.95) > -1.5              # released again afterwards
+
+
+def test_mix_density_drops_quietest_cues_keeps_clicks_and_transitions(tmp_path):
+    files = {k: _write_wav(tmp_path / f"{k}.wav", _burst(0.12, freq=f))
+             for k, f in (("shimmer", 3000.0), ("tick", 6000.0),
+                          ("click", 1000.0), ("whoosh", 300.0))}
+    msgs: list[dict] = []
+    out = audio.mix(
+        [{"t": 1.00, "kind": "shimmer", "gain_db": 0},
+         {"t": 1.15, "kind": "tick", "gain_db": 0},
+         {"t": 1.30, "kind": "click", "gain_db": 0},
+         {"t": 1.45, "kind": "whoosh", "gain_db": 0}],
+        2.5, tmp_path / "m.wav", sounds=files, messages=msgs)
+    x, _ = audio.read_wav(out)
+    assert _rms_db(x, 1.005, 1.07) < -60.0       # quiet tick/shimmer dropped
+    assert _rms_db(x, 1.005, 1.07) < _rms_db(x, 1.305, 1.37)
+    assert _rms_db(x, 1.305, 1.37) > -40.0       # click kept, spotted at its t
+    assert _rms_db(x, 1.455, 1.52) > -40.0       # transition kept
+    assert sum(m["code"] == "sfx_dropped_dense" for m in msgs) == 2
+
+
+def test_mix_keeps_riser_layered_on_the_logo_impact(tmp_path):
+    riser = _write_wav(tmp_path / "riser.wav", _rising(1.2))
+    impact = _write_wav(tmp_path / "impact.wav", _burst(0.15, freq=120.0, decay=0.06))
+    swoosh = _write_wav(tmp_path / "swoosh.wav", _burst(0.12, freq=300.0))
+    msgs: list[dict] = []
+    out = audio.mix(
+        [{"t": 1.0, "kind": "swoosh", "gain_db": 0},
+         {"t": 1.6, "kind": "riser", "gain_db": 0},
+         {"t": 1.6, "kind": "impact", "gain_db": 0}],
+        2.5, tmp_path / "m.wav",
+        sounds={"swoosh": [swoosh], "riser": [riser], "impact": [impact]},
+        messages=msgs)
+    x, _ = audio.read_wav(out)
+    assert _rms_db(x, 1.005, 1.07) > -40.0        # swoosh kept
+    assert _rms_db(x, 1.45, 1.58) > -40.0         # riser body building into the hit kept
+    assert _rms_db(x, 1.605, 1.70) > -35.0        # impact kept
+    assert not any(m["code"] == "sfx_dropped_dense" for m in msgs)
+
+
+def test_mix_counts_typing_burst_as_one_cue(tmp_path):
+    p = _write_wav(tmp_path / "type.wav", _burst(0.05, decay=0.015))
+    ev = [{"t": 0.5 + i * 0.12, "kind": "type", "gain_db": 0} for i in range(6)]
+    ev.append({"t": 1.6, "kind": "click", "gain_db": 0})
+    click = _write_wav(tmp_path / "click.wav", _burst(0.08))
+    out = audio.mix(ev, 2.5, tmp_path / "m.wav",
+                    sounds={"type": [p], "click": [click]})
+    x, _ = audio.read_wav(out)
+    # all six keystrokes of the burst survive; the click after it survives too
+    for i in range(6):
+        t0 = 0.5 + i * 0.12
+        assert _rms_db(x, t0 + 0.005, t0 + 0.045) > -45.0, i
+    assert _rms_db(x, 1.605, 1.67) > -40.0
+
+
+def _low_band_fraction(x, a, b):
+    seg = np.asarray(x[int(a * SR): int(b * SR)], dtype=np.float64).mean(axis=1)
+    seg = seg * np.hanning(len(seg))
+    power = np.abs(np.fft.rfft(seg)) ** 2
+    freqs = np.fft.rfftfreq(len(seg), 1.0 / SR)
+    return float(power[freqs < 80.0].sum() / max(power.sum(), 1e-20))
+
+
+def test_mix_highpasses_sfx_at_80hz_except_impacts(tmp_path):
+    t = np.arange(int(0.5 * SR)) / SR
+    mono = 0.7 * np.sin(2 * np.pi * 40.0 * t) + 0.3 * np.sin(2 * np.pi * 1000.0 * t)
+    low = _write_wav(tmp_path / "low.wav", np.stack([mono, mono], axis=1) * np.exp(-t / 1.0)[:, None])
+    frac = {}
+    for kind in ("click", "impact"):
+        out = audio.mix([{"t": 0.5, "kind": kind, "gain_db": 0}], 1.8,
+                        tmp_path / f"{kind}.wav", sounds={kind: [low]})
+        x, _ = audio.read_wav(out)
+        frac[kind] = _low_band_fraction(x, 0.6, 1.0)
+    assert frac["click"] < 0.5 * frac["impact"]
+
+
+def test_mix_swells_into_logo_impact_and_fades_over_hold(tmp_path):
+    p = _write_wav(tmp_path / "impact.wav", _burst(0.10, freq=120.0, decay=0.04))
+    music = _const_music(5.0)
+    combined, _ = audio.read_wav(audio.mix(
+        [{"t": 3.0, "kind": "impact", "gain_db": 0}], 5.0, tmp_path / "c.wav",
+        music=music, music_gain_db=-6, sounds={"impact": [p]}))
+    music_only, _ = audio.read_wav(audio.mix(
+        [], 5.0, tmp_path / "m.wav", music=music, music_gain_db=-6,
+        sounds={"impact": [p]}))
+    swell = _rms_db(combined, 2.6, 2.9) - _rms_db(music_only, 2.6, 2.9)
+    assert 1.8 <= swell <= 3.8                       # +3 dB swell into the hit
+    assert abs(_rms_db(combined, 1.0, 1.6) - _rms_db(music_only, 1.0, 1.6)) < 1.0
+    fade = _rms_db(combined, 4.6, 4.95) - _rms_db(combined, 1.0, 1.6)
+    assert fade < -10.0                              # music faded out over the hold
+
+
+# --------------------------------------------------------------------------- #
 # network (opt-in only)
 # --------------------------------------------------------------------------- #
 
