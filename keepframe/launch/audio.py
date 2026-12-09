@@ -1,23 +1,31 @@
-"""Sound design for generated launch videos — every sound is synthesised.
+"""Sound design for generated launch videos.
 
-Nothing here is sampled: the whooshes, clicks, risers, impacts, the music bed
-all come out of numpy/scipy, so the output carries no licence obligation.
-Sounds are stereo float32, DC-free, faded at both edges and peak-normalised to
--3 dBFS; ``mix`` places them on the timeline, ducks the music under them, soft-
-limits the sum and writes a WAV.  ``mux`` masters that to -14 LUFS / -1 dBTP
-(two-pass ffmpeg loudnorm) and muxes it into the video.
+**The pipeline does not use synthesis.**  By user decision (2026-12-09),
+background music and SFX in a published launch video must be real
+recordings found on the web under licences that allow commercial use —
+see ``keepframe.launch.sounds`` (Freesound / Kenney / Incompetech, CC0 and
+CC BY only, with a per-sound licence manifest and credits).  ``mix(...,
+sounds={kind: [Sound-or-path, ...]}, music=<file via fit_music>)`` places
+those recordings: ffmpeg-decoded, leading silence trimmed, onset-aligned
+(risers by their peak), loudness-matched per kind, variants cycled for
+repeated cues; events with no licensed sound are skipped and reported in
+``messages``.  Music enters only as a file path (excerpted with
+``fit_music``).
 
-    y = synth("whoosh", seed=3)
-    mix([{"t": 1.2, "kind": "impact", "gain_db": -2}], 3.0, "mix.wav",
-        music=music(120, 3.0))
-    mux("film.mp4", "mix.wav", "launch.mp4")
+``synth``/``music`` below are kept **only for tests and the offline demo**
+(``python -m keepframe.launch.audio --demo DIR``): ``mix`` falls back to
+them only when ``sounds`` is omitted entirely, and never calls them when
+``sounds`` is given.  Sounds are stereo float32, DC-free, faded at both
+edges and peak-normalised to -3 dBFS; ``mix`` places them on the timeline,
+ducks the music under them, soft-limits the sum and writes a WAV.  ``mux``
+masters that to -14 LUFS / -1 dBTP (two-pass ffmpeg loudnorm) and muxes it
+into the video.
 
-``python -m keepframe.launch.audio --demo DIR`` writes every SFX, a spectrogram
-per SFX and a 20 s scored demo muxed over a black video.
-
-Levels: ``synth`` peaks at -3 dBFS; ``mix`` adds each event's ``gain_db``
-(default per kind, below) and applies the music bed at ``music_gain_db``.
-``intensity`` is timbral (brightness / decay / pressure), not level.
+Levels: ``synth`` peaks at -3 dBFS; legacy ``mix`` adds each event's
+``gain_db`` (default per kind, below).  In sounds mode each recording is
+RMS-matched to its kind target (``RMS_TARGET_DBFS``) and the event's
+``gain_db`` applies as an offset on top.  ``intensity`` is timbral
+(brightness / decay / pressure), not level, and is ignored in sounds mode.
 """
 
 from __future__ import annotations
@@ -64,6 +72,26 @@ DEFAULT_GAIN_DB = {
     "blip": -8.0,
     "glitch": -7.0,
 }
+
+# Per-kind RMS targets (dBFS) for real recordings in sounds mode: each file
+# is loudness-matched to its kind target, then the event gain_db offsets it.
+RMS_TARGET_DBFS = {
+    "impact": -15.0,
+    "riser": -19.0,
+    "whoosh": -21.0,
+    "swoosh": -21.0,
+    "pop": -21.0,
+    "glitch": -23.0,
+    "type": -25.0,
+    "shimmer": -25.0,
+    "blip": -25.0,
+    "click": -27.0,
+    "tick": -31.0,
+}
+
+#: messages from the most recent sounds-mode mix (skipped events etc.);
+#: callers may instead pass their own list as ``mix(..., messages=[])``.
+last_mix_messages: list[dict] = []
 
 _PEAK_DB = -3.0
 _PEAK = 10.0 ** (_PEAK_DB / 20.0)
@@ -898,16 +926,151 @@ def _read_music(music, sr: int) -> np.ndarray:
     return m
 
 
+def _sound_file_path(item) -> Path | None:
+    """Path of a Sound record / dict / path-like mix entry, or None."""
+    if item is None:
+        return None
+    p = getattr(item, "path", None)
+    if p:
+        return Path(p)
+    if isinstance(item, dict):
+        v = item.get("path")
+        return Path(v) if v else None
+    if isinstance(item, (str, Path)) or hasattr(item, "__fspath__"):
+        return Path(item)
+    return None
+
+
+def _mix_with_sounds(events, duration, out_wav, sr, music, music_gain_db, duck_db,
+                     sounds, messages):
+    """Licensed-recording mix: no synthesis is ever called from here."""
+    global last_mix_messages
+    msgs: list[dict] = messages if messages is not None else []
+    last_mix_messages = msgs
+
+    def report(code: str, text: str) -> None:
+        msgs.append({"code": str(code), "text": str(text)[:400]})
+
+    n = _n(float(duration), sr)
+    buf = np.zeros((n, 2))
+    spans: list[tuple[int, int]] = []
+    decoded: dict[str, np.ndarray | None] = {}
+    counters: dict[str, int] = {}
+    thresh = 10.0 ** (-50.0 / 20.0)
+    if not isinstance(sounds, dict):
+        report("sounds_bad_type", "sounds must be a dict kind -> [path-or-Sound]")
+        sounds = {}
+    for ev in events or []:
+        try:
+            kind = str(ev["kind"]).lower()
+            t = float(ev["t"])
+        except Exception:
+            report("event_bad", f"unusable event {ev!r}")
+            continue
+        variants = sounds.get(kind)
+        if variants is None:
+            report("sound_missing", f"no licensed sound for kind {kind!r} at t={t:.3f}; event skipped")
+            continue
+        if isinstance(variants, (str, Path)) or hasattr(variants, "__fspath__") \
+                or hasattr(variants, "path") or isinstance(variants, dict):
+            variants = [variants]
+        variants = [v for v in variants if _sound_file_path(v) is not None]
+        if not variants:
+            report("sound_missing", f"no licensed sound for kind {kind!r} at t={t:.3f}; event skipped")
+            continue
+        idx = counters.get(kind, 0)
+        counters[kind] = idx + 1
+        path = _sound_file_path(variants[idx % len(variants)])
+        key = str(path)
+        if key not in decoded:
+            try:
+                decoded[key] = _decode_audio_ffmpeg(Path(path), int(sr))
+            except Exception as exc:
+                decoded[key] = None
+                report("sound_decode_failed", f"could not decode {path}: {exc}")
+        y0 = decoded[key]
+        if y0 is None or len(y0) == 0:
+            continue
+        y = np.asarray(y0, dtype=np.float64)
+        if y.ndim == 1:
+            y = np.stack([y, y], axis=1)
+        if y.shape[1] > 2:
+            y = y[:, :2]
+        amp = np.abs(y).max(axis=1)
+        above = np.flatnonzero(amp >= thresh)
+        if len(above) == 0:
+            report("sound_silent", f"sound {path} is silent below -50 dBFS; event skipped")
+            continue
+        y = y[int(above[0]): int(above[-1]) + 1]  # trim leading/trailing silence
+        rms = float(np.sqrt(np.mean(y ** 2))) if len(y) else 0.0
+        if rms <= 0 or not np.isfinite(rms):
+            report("sound_silent", f"sound {path} has no usable level; event skipped")
+            continue
+        target_db = float(RMS_TARGET_DBFS.get(kind, -24.0))
+        gain_db = float(ev.get("gain_db", 0.0)) if isinstance(ev, dict) else 0.0
+        total_db = float(np.clip((target_db + gain_db) - 20.0 * float(np.log10(rms)), -60.0, 30.0))
+        gain = _db(total_db)
+        try:
+            pan = float(ev.get("pan", 0.0))
+        except Exception:
+            pan = 0.0
+        gl, gr = _pan_gains(pan)
+        y = y * gain * np.array([gl, gr])
+        if kind == "riser":
+            pk = int(np.argmax(np.abs(y).max(axis=1)))
+            start = t - pk / float(sr)
+        else:
+            start = t  # trimmed onset lands on t
+        i = int(round(start * sr))
+        a = max(0, i)
+        b = min(n, i + len(y))
+        if b > a:
+            buf[a:b] += y[a - i: b - i]
+            spans.append((a, b))
+
+    if music is not None:
+        try:
+            m = _read_music(music, sr)
+        except Exception as exc:
+            report("music_decode_failed", f"music could not be decoded: {exc}")
+            m = np.zeros((n, 2))
+        if m.ndim == 1:
+            m = np.stack([m, m], axis=1)
+        if len(m) < n:
+            m = np.pad(m, ((0, n - len(m)), (0, 0)))
+        m = m[:n]
+        duck = _duck_envelope(n, spans, sr, float(duck_db))
+        buf += m * (_db(float(music_gain_db))) * duck[:, None]
+
+    buf = _soft_limit(buf)
+    out_wav = Path(out_wav)
+    _write_wav(out_wav, buf, sr, bit_depth=24)
+    return out_wav
+
+
 def mix(events: list[dict], duration: float, out_wav: Path, sr: int = SR,
         music: np.ndarray | Path | None = None, music_gain_db: float = -16.0,
-        duck_db: float = -5.0) -> Path:
+        duck_db: float = -5.0, sounds=None, messages: list | None = None) -> Path:
     """Place SFX on the timeline, duck the bed under them, write a WAV.
 
     Each event: ``{"t", "kind", "dur"?, "gain_db"?, "pan"?, "intensity"?}``.
     A riser is placed so its peak lands on ``t``.  ``gain_db`` is absolute
     (defaults per kind in ``DEFAULT_GAIN_DB``); ``pan`` is -1..1.
+
+    With ``sounds`` (dict kind -> list of Sound records / paths, from
+    ``keepframe.launch.sounds.pick_for_events``) the SFX are the licensed
+    recordings themselves: ffmpeg-decoded, silence-trimmed, onset-aligned
+    (risers by peak), RMS-matched per kind (event ``gain_db`` offsets the
+    kind target; ``dur``/``intensity`` are ignored), variants cycled for
+    repeated cues.  Events whose kind has no licensed sound are skipped
+    and reported in ``messages`` (or ``last_mix_messages``).  ``synth`` is
+    never called in this mode.  Without ``sounds`` the legacy synthesised
+    behaviour is kept for tests/demo only.
     """
     sr = int(sr)
+    if sounds is not None:
+        return _mix_with_sounds(events, duration, out_wav, sr, music,
+                                music_gain_db, duck_db, sounds, messages)
     n = _n(float(duration), sr)
     buf = np.zeros((n, 2))
     spans: list[tuple[int, int]] = []

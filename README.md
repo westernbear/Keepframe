@@ -149,6 +149,7 @@ keepframe launch --ref ref.mp4 --url https://example.com --prompt "AI issue tria
 keepframe launch --ref ref.mp4 --url https://example.com --out ./launch-9x16 --size 1080x1920
 ```
 
+`--music track.mp3` uses your own licensed track; the edit follows its beats and the logo lands on its drop.
 `--workspace` uses that workspace's LLM settings to write the copy; without one, copy is cut from the page text.
 A hand-written `ref.read.json` next to the reference overrides the vision model's read. Evaluation:
 [launch QA](docs/qa/launch/README.md).

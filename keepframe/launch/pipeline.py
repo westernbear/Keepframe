@@ -11,7 +11,7 @@ def _msg(out: list, code: str, text: str) -> None:
     out.append({"code": code, "text": text})
 
 
-def _music_bed(audio, board: dict, events: list[dict]):
+def _music_bed(audio, board: dict, events: list[dict]):   # tests only: the pipeline uses licensed recordings
     """Music whose final hit lands on the logo impact: generate whole bars past it, then trim whole beats off the head
     so beats stay on the shot grid (cuts are on beats from t=0)."""
     import math
@@ -59,8 +59,20 @@ def run(out_dir: Path, *, ref: Path | None = None, url: str | None = None, promp
         (out_dir / "read.json").write_text(json.dumps(rd, indent=1), encoding="utf-8")
     timing["style"] = round(time.time() - t, 1); t = time.time()
 
-    track = None
-    if music:   # the user's licensed track sets the beat grid; its drop/downbeat lands on the logo hit
+    track, used_sounds = None, []
+    if music is None and sound:
+        # no user track: find a licensed one on the web (Freesound / Incompetech via sounds.py); never synthesise
+        try:
+            from .sounds import find_music
+            bpm_hint = ((style or {}).get("tempo") or {}).get("bpm")
+            found = find_music(bpm=bpm_hint, mood="upbeat tech corporate", min_duration=max(30, (duration or 20) + 5), n=1)
+            if found:
+                music = Path(found[0]["path"]); used_sounds.append(found[0])
+            else:
+                _msg(msgs, "music_not_found", "no licensed music found; the video has SFX only")
+        except Exception as e:  # noqa: BLE001
+            _msg(msgs, "music_search_failed", repr(e)[:300])
+    if music:   # the track sets the beat grid; its drop/downbeat lands on the logo hit
         from .beats import analyse
         track = analyse(Path(music))
         msgs += track.get("messages", [])
@@ -105,13 +117,16 @@ def run(out_dir: Path, *, ref: Path | None = None, url: str | None = None, promp
     if sound:
         try:
             from . import audio
+            from .sounds import pick_for_events, write_credits
+            bed = None
             if track:
                 hits = [e["t"] for e in events if e["kind"] == "impact"]
                 bed = audio.fit_music(Path(music), board["duration"] + 1.0, hits[-1] if hits else board["duration"] * 0.8, track)
-            else:
-                bed = _music_bed(audio, board, events)
-            wav = audio.mix(events, board["duration"] + 1.0, out_dir / "mix.wav", music=bed)
+            sfx = pick_for_events(events)   # licensed recordings found on the web, cached; no synthesis
+            used_sounds += [v for vs in sfx.values() for v in vs]
+            wav = audio.mix(events, board["duration"] + 1.0, out_dir / "mix.wav", music=bed, sounds=sfx)
             final = audio.mux(silent, wav, out_dir / "launch.mp4")
+            write_credits(used_sounds, out_dir)
         except Exception as e:  # noqa: BLE001 - a silent video is still a result
             _msg(msgs, "sound_failed", repr(e))
     timing["sound"] = round(time.time() - t, 1)

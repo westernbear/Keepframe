@@ -43,4 +43,5 @@ markers = [
   "browser: needs playwright chromium",
   "ocr: needs rapidocr",
   "gpu: needs torch (CPU fallback allowed)",
+  "network: live web providers; set KEEPFRAME_NETWORK_TESTS=1",
 ]
