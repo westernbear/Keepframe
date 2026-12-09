@@ -32,7 +32,7 @@ def run(out_dir: Path, *, ref: Path | None = None, url: str | None = None, promp
         size=(1920, 1080), fps: int = 30, duration: float | None = None, samples: int = 16,
         sound: bool = True, gpu: bool = True, product: dict | None = None, board: dict | None = None,
         workspace: Path | None = None, reuse: bool = False, render_video: bool = True,
-        use_read: bool = True, qc_pass: bool = True) -> dict:
+        use_read: bool = True, qc_pass: bool = True, music: Path | None = None) -> dict:
     out_dir = Path(out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
     msgs: list[dict] = []
@@ -59,6 +59,13 @@ def run(out_dir: Path, *, ref: Path | None = None, url: str | None = None, promp
         (out_dir / "read.json").write_text(json.dumps(rd, indent=1), encoding="utf-8")
     timing["style"] = round(time.time() - t, 1); t = time.time()
 
+    track = None
+    if music:   # the user's licensed track sets the beat grid; its drop/downbeat lands on the logo hit
+        from .beats import analyse
+        track = analyse(Path(music))
+        msgs += track.get("messages", [])
+        if track.get("bpm"):
+            style = {**(style or {}), "tempo": {"bpm": track["bpm"], "conf": 1.0}}
     if board is None:
         from .story import board as make_board
         board = make_board(product, style, size=size, fps=fps, duration=duration, root=out_dir / "product", read=rd)
@@ -98,7 +105,11 @@ def run(out_dir: Path, *, ref: Path | None = None, url: str | None = None, promp
     if sound:
         try:
             from . import audio
-            bed = _music_bed(audio, board, events)
+            if track:
+                hits = [e["t"] for e in events if e["kind"] == "impact"]
+                bed = audio.fit_music(Path(music), board["duration"] + 1.0, hits[-1] if hits else board["duration"] * 0.8, track)
+            else:
+                bed = _music_bed(audio, board, events)
             wav = audio.mix(events, board["duration"] + 1.0, out_dir / "mix.wav", music=bed)
             final = audio.mux(silent, wav, out_dir / "launch.mp4")
         except Exception as e:  # noqa: BLE001 - a silent video is still a result

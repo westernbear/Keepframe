@@ -71,6 +71,7 @@ def main(argv: list[str] | None = None) -> int:
     la.add_argument("--no-sound", action="store_true"); la.add_argument("--cpu", action="store_true", help="software raster instead of the GPU")
     la.add_argument("--workspace", default=None, help="workspace whose LLM settings write the copy"); la.add_argument("--reuse", action="store_true", help="reuse product/product.json in --out")
     la.add_argument("--board-only", action="store_true", help="stop after storyboard.json")
+    la.add_argument("--music", default=None, help="your licensed music track; the edit follows its beats")
     a = ap.parse_args(argv)
 
     if a.cmd == "launch":
@@ -78,7 +79,8 @@ def main(argv: list[str] | None = None) -> int:
         w, h = (int(v) for v in a.size.lower().split("x"))
         print(json.dumps(run(Path(a.out), ref=Path(a.ref) if a.ref else None, url=a.url, prompt=a.prompt, size=(w, h), fps=a.fps,
                              duration=a.duration, samples=a.samples, sound=not a.no_sound, gpu=not a.cpu,
-                             workspace=Path(a.workspace) if a.workspace else None, reuse=a.reuse, render_video=not a.board_only), indent=1))
+                             workspace=Path(a.workspace) if a.workspace else None, reuse=a.reuse, render_video=not a.board_only,
+                             music=Path(a.music) if a.music else None), indent=1))
         return 0
     if a.cmd == "fonts":
         from .fonts import FontRegistry

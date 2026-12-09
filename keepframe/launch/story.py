@@ -203,7 +203,8 @@ def board(product: dict, style: dict | None = None, *, size=(1920, 1080), fps: i
         tr_cycle = [TRANS_OF[t] for t in read["transitions"] if t in TRANS_OF] or tr_cycle
     plan: list[tuple[str, dict, float]] = []
     PRIO = {"title": 0, "ui_plane": 0, "logo": 0, "ui_hero": 1, "prompt": 1, "ui_zoom": 2, "features": 2, "stat": 3,
-            "split": 3, "words": 4, "mobile": 4, "typewriter_hero": 0, "blur_title": 1, "cards_dof": 2, "flash": 3}
+            "split": 3, "words": 4, "mobile": 4, "typewriter_hero": 0, "blur_title": 1, "cards_dof": 2, "flash": 3,
+            "device3d": 1, "layers": 2, "spotlight": 2, "orbit": 3}
     head = product.get("headline") or name
     hl = max(re.findall(r"[A-Za-z]+", head) or [name], key=len)
     if shots_img and (("tilted_plane" in (read.get("ui_treatment") or [])) if read.get("ui_treatment") else calm):
@@ -224,13 +225,24 @@ def board(product: dict, style: dict | None = None, *, size=(1920, 1080), fps: i
                                 "results": [_words(f["title"], 6) for f in feats[1:]] or [_words(feats[0]["title"], 6)]},
                      shot_len + 2 * beat))
     if shots_img:
-        plan.append(("ui_hero", {"headline": _short(product.get("subheadline") or product.get("description") or "", 6),
-                                 "shot": shot_ref(shots_img[0])}, shot_len + 2 * beat))
+        uit = set(read.get("ui_treatment") or [])
+        # product reveal: a browser frame when the reference uses one, else the laptop hero (shots_hero.js)
+        reveal = "ui_hero" if ("browser_frame" in uit or not uit and calm) else "device3d"
+        sub_head = _short(product.get("subheadline") or product.get("description") or "", 6)
+        plan.append((reveal, {"headline": sub_head, "title": sub_head, "shot": shot_ref(shots_img[0])}, shot_len + 2 * beat))
         for i, s in enumerate(shots_img[:2]):
             ref = shot_ref(s)
             label = feats[i]["title"] if i < len(feats) else None
-            plan.append(("ui_zoom", {"shot": ref, "focus": focus_region(Path(ref["_file"])), "label": _words(label or "", 4)},
-                         max(shot_len + 2 * beat, 2.8)))
+            focus = focus_region(Path(ref["_file"]))
+            if i == 1 and "floating_cards" in uit and crops(Path(ref["_file"])):
+                plan.append(("layers", {"shot": ref, "crops": crops(Path(ref["_file"]), 4)}, shot_len + 2 * beat))
+            elif "cropped_detail" in uit or (i == 1 and not uit):
+                body = feats[i].get("body") if i < len(feats) else None
+                plan.append(("spotlight", {"shot": ref, "focus": focus, "label": _words(label or "", 4),
+                                           "body": _short(body or "", 8)}, max(shot_len + 2 * beat, 2.8)))
+            else:
+                plan.append(("ui_zoom", {"shot": ref, "focus": focus, "label": _words(label or "", 4)},
+                             max(shot_len + 2 * beat, 2.8)))
         if feats and len(shots_img) > 1:
             ref = shot_ref(shots_img[-1])
             plan.append(("split", {"title": _words(feats[0]["title"], 6), "body": _short(feats[0].get("body", ""), 12),

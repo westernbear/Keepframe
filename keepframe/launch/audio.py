@@ -859,9 +859,33 @@ def _soft_limit(x: np.ndarray, ceiling_db: float = -1.0) -> np.ndarray:
     return x
 
 
+def _decode_audio_ffmpeg(path: Path, sr: int) -> np.ndarray:
+    """Any ffmpeg-decodable audio/video file -> stereo float64 at ``sr``."""
+    exe = shutil.which("ffmpeg")
+    if not exe:
+        raise FileNotFoundError("ffmpeg not found on PATH")
+    r = subprocess.run(
+        [exe, "-v", "error", "-i", str(path), "-ac", "2", "-ar", str(int(sr)),
+         "-f", "f32le", "-"],
+        capture_output=True, timeout=600,
+    )
+    if r.returncode != 0 or not r.stdout:
+        tail = (r.stderr or b"").decode("utf-8", "replace").strip()[-300:]
+        raise RuntimeError(f"ffmpeg could not decode {path}: {tail}")
+    x = np.frombuffer(r.stdout, dtype=np.float32).astype(np.float64)
+    return x.reshape(-1, 2)
+
+
 def _read_music(music, sr: int) -> np.ndarray:
     if isinstance(music, (str, Path)):
-        m, msr = read_wav(Path(music))
+        p = Path(music)
+        if not p.exists():
+            raise FileNotFoundError(p)
+        try:
+            m, msr = read_wav(p)
+        except Exception:
+            # a user-supplied licensed track is as likely mp3/flac/mp4 as wav
+            return _decode_audio_ffmpeg(p, int(sr))
         if msr != sr and len(m):
             from math import gcd
 
@@ -924,6 +948,109 @@ def mix(events: list[dict], duration: float, out_wav: Path, sr: int = SR,
     out_wav = Path(out_wav)
     _write_wav(out_wav, buf, sr, bit_depth=24)
     return out_wav
+
+
+def fit_music(path, duration: float, hit_t: float, beats_info: dict | None = None,
+              sr: int = SR) -> np.ndarray:
+    """Excerpt ``duration`` s of a user track so a hit lands on ``hit_t``.
+
+    ``path`` is the user's own (licensed) file — anything ffmpeg can decode,
+    or a ``Path`` to a WAV — or a waveform array at ``sr``.  ``beats_info``
+    is a ``keepframe.launch.beats.analyse`` result for the same track (it is
+    computed when omitted).  The chosen start offset puts a drop if there is
+    one, else a downbeat in the loudest available section, exactly at
+    ``hit_t`` seconds into the excerpt, provided the excerpt then covers the
+    video; otherwise the anchor that can land closest to ``hit_t`` wins.
+    Returns stereo float32 at ``sr``, exactly ``round(duration*sr)`` samples
+    (zero-padded if the track runs out), with a 30 ms fade-in and a 1.5 s
+    fade-out over the end, ready for ``mix(..., music=...)``.  A track that
+    cannot be decoded yields silence of the requested length, never an error.
+    """
+    sr = int(sr)
+    duration = float(duration)
+    hit_t = float(hit_t)
+    n = _n(duration, sr) if duration > 0 else 0
+    if n <= 0:
+        return np.zeros((0, 2), dtype=np.float32)
+    silent = np.zeros((n, 2), dtype=np.float32)
+    try:
+        if isinstance(path, np.ndarray) or (not isinstance(path, (str, Path))
+                                            and not hasattr(path, "__fspath__")):
+            m = np.asarray(path, dtype=np.float64)
+            if m.ndim == 1:
+                m = np.stack([m, m], axis=1)
+        else:
+            p = Path(path)
+            if not p.exists():
+                return silent
+            m = _read_music(p, sr)
+        if m.ndim == 1:
+            m = np.stack([m, m], axis=1)
+        if m.shape[1] > 2:
+            m = m[:, :2]
+        if len(m) == 0 or not np.isfinite(m).any():
+            return silent
+        track_dur = len(m) / float(sr)
+
+        if beats_info is None:
+            try:
+                from .beats import analyse as _analyse
+            except ImportError:  # pragma: no cover - run as a plain module
+                from keepframe.launch.beats import analyse as _analyse
+            beats_info = _analyse(path, sr=sr)
+        beats_info = beats_info or {}
+
+        sections = beats_info.get("sections") or []
+        max_energy = max((float(s.get("energy", 0.0)) for s in sections), default=0.0)
+
+        def energy_at(t: float) -> float:
+            if max_energy <= 0:
+                return 0.0
+            e = 0.0
+            for s in sections:
+                if float(s.get("t", 0.0)) <= t:
+                    e = float(s.get("energy", 0.0))
+                else:
+                    break
+            return e / max_energy
+
+        anchors = [(1, float(t)) for t in beats_info.get("drops") or []]
+        anchors += [(0, float(t)) for t in beats_info.get("downbeats") or []]
+        anchors = [(p, t) for p, t in anchors if np.isfinite(t) and 0.0 <= t <= track_dur]
+
+        start = 0.0
+        feasible = [(p, energy_at(t), -(t - hit_t), t) for p, t in anchors
+                    if t - hit_t >= -1e-6 and t - hit_t + duration <= track_dur + 1e-6]
+        if feasible:
+            # strongest drop/downbeat first, then loudest section, then earliest
+            _, _, _, anchor = max(feasible)
+            start = max(0.0, anchor - hit_t)
+        elif anchors:
+            max_start = max(0.0, track_dur - duration)
+            best_key, start = None, 0.0
+            for p, t in anchors:
+                st = float(np.clip(t - hit_t, 0.0, max_start))
+                key = (-abs(st + hit_t - t), p, energy_at(t))
+                if best_key is None or key > best_key:
+                    best_key, start = key, st
+
+        excerpt = np.zeros((n, 2), dtype=np.float64)
+        i0 = int(round(start * sr))
+        seg = np.asarray(m[i0 : i0 + n], dtype=np.float64)
+        if len(seg):
+            excerpt[: len(seg)] = seg
+        a = min(n, _n(0.03, sr))           # 30 ms fade-in
+        if a > 0:
+            excerpt[:a] *= np.sin(0.5 * np.pi * np.linspace(0.0, 1.0, a))[:, None] ** 2
+        b = min(n, _n(1.5, sr))            # 1.5 s fade-out at the end
+        if b > 0:
+            excerpt[-b:] *= np.sin(0.5 * np.pi * np.linspace(1.0, 0.0, b))[:, None] ** 2
+        if n:
+            excerpt[0] = 0.0
+            excerpt[-1] = 0.0
+        return np.clip(excerpt, -1.0, 1.0).astype(np.float32)
+    except Exception:
+        return silent
 
 
 # --------------------------------------------------------------------------- #

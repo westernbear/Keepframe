@@ -27,6 +27,7 @@ SLOTS = {
     "blur_title": {"text": 24, "sub": 40},
     "typewriter_hero": {"text": 40, "highlight": 16},
     "flash": {"label": 10, "items": 22},
+    "device3d": {"title": 40, "highlight": 16}, "spotlight": {"label": 26, "body": 70}, "layers": {},
 }
 
 
@@ -39,6 +40,7 @@ PURPOSE = {
     "stat": "label under a number taken from the site; never repeat the number itself", "mobile": "it also works on phones",
     "logo": "sign-off line under the logo", "blur_title": "end card: name line + short promise",
     "typewriter_hero": "a single bold statement typed on", "flash": "rapid list of what is new",
+    "device3d": "product reveal on a laptop: what it is", "spotlight": "one UI detail lit up, with a callout label and one line",
 }
 
 
@@ -116,7 +118,7 @@ def apply(board: dict, answer: dict) -> list[dict]:
                 v = [x.strip() for x in re.split(r"\s[??|;]\s|\s?[??]\s?|;\s", v) if x.strip()] if isinstance(v, str) else None
             if v:
                 s["params"][k] = v
-        txt = " ".join(str(s["params"].get(k, "")) for k in ("text", "caption", "headline"))
+        txt = " ".join(str(s["params"].get(k, "")) for k in ("text", "caption", "headline", "title"))
         h = a.get("highlight")
         if isinstance(h, str) and h.strip() and h.lower() in txt.lower():
             s["params"]["highlight"] = h.strip()
