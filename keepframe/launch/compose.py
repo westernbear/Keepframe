@@ -53,7 +53,7 @@ def compose(board: dict, out_html: Path) -> Path:
         # glow follows the reference's measured saturation instead of a fixed 0.28
         "BLOB_OPACITY": t.get("blob_opacity", 0.28),
         "GRAIN_W": W // 2, "GRAIN_H": H // 2,
-        "FONTS": _font_faces(fams + ["Inter", "Pretendard"]),
+        "FONTS": _font_faces(fams + ["Inter", "Pretendard", "Fraunces", "Cormorant"]),   # serif emphasis (shots_kinetic.js)
         "GSAP_JS": (VENDOR / "gsap.min.js").read_text(encoding="utf-8"),
         "CUSTOMEASE_JS": (VENDOR / "CustomEase.min.js").read_text(encoding="utf-8"),
         "RUNTIME_JS": (RUNTIME / "runtime.js").read_text(encoding="utf-8"),
