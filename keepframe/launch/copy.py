@@ -9,7 +9,7 @@ import json
 import re
 from pathlib import Path
 
-STOP = {"and", "for", "the", "your", "to", "of", "with", "a", "an", "in", "on", "or", "into", "by", "at", "from", "that"}
+STOP = {"and", "for", "the", "your", "to", "of", "with", "a", "an", "in", "on", "or", "into", "by", "at", "from", "that", "any", "every", "all", "our", "its", "their", "is", "are"}
 
 # template → slot → max characters (lists: per item)
 SLOTS = {
@@ -22,7 +22,7 @@ SLOTS = {
     "split": {"title": 36, "body": 84},
     "features": {"title": 28},
     "stat": {"label": 30},
-    "mobile": {"title": 32},
+    "mobile": {"title": 40},
     "logo": {"tagline": 42},
     "blur_title": {"text": 24, "sub": 40},
     "typewriter_hero": {"text": 40, "highlight": 16},
@@ -36,7 +36,7 @@ PURPOSE = {
     "prompt": "the product doing one real task: a user types a request, the product answers",
     "ui_hero": "reveal the product: what it is", "ui_zoom": "label for the one feature the camera zooms into",
     "split": "one feature: benefit headline + one supporting sentence", "features": "grid of 3-4 capabilities",
-    "stat": "label under a number taken from the site", "mobile": "it also works on phones",
+    "stat": "label under a number taken from the site; never repeat the number itself", "mobile": "it also works on phones",
     "logo": "sign-off line under the logo", "blur_title": "end card: name line + short promise",
     "typewriter_hero": "a single bold statement typed on", "flash": "rapid list of what is new",
 }
@@ -112,7 +112,8 @@ def apply(board: dict, answer: dict) -> list[dict]:
                 continue
             v = _clip(a[k], n)
             if isinstance(s["params"].get(k), list) and not isinstance(v, list):
-                v = [v] if isinstance(v, str) else None   # a list slot never becomes a string (the runtime iterates it)
+                # a list slot never becomes a string (the runtime iterates it); "a ? b ? c" is a list in disguise
+                v = [x.strip() for x in re.split(r"\s[??|;]\s|\s?[??]\s?|;\s", v) if x.strip()] if isinstance(v, str) else None
             if v:
                 s["params"][k] = v
         txt = " ".join(str(s["params"].get(k, "")) for k in ("text", "caption", "headline"))
@@ -130,28 +131,19 @@ def apply(board: dict, answer: dict) -> list[dict]:
 
 
 def _json(text: str) -> dict:
-    m = re.search(r"\{.*\}", text or "", re.S)
-    return json.loads(m.group(0)) if m else {}
+    """The first complete JSON object in a reply (models add prose or a second object after it)."""
+    text = re.sub(r"```(?:json)?", "", text or "")
+    i = text.find("{")
+    return json.JSONDecoder().raw_decode(text[i:])[0] if i >= 0 else {}
 
 
 def rewrite(board: dict, product: dict, prompt: str = "", workspace: Path | None = None) -> list[dict]:
     """One LLM call (fail soft). Returns messages; the board is edited in place."""
+    from .llm import chat
+    text, msgs = chat(request(board, product, prompt), workspace=workspace)
+    if not text:
+        return msgs + [{"code": "copy_heuristic", "text": "heuristic copy kept"}]
     try:
-        from ..session.llm import NullClient, make_llm
-        from ..session.provider import load_llm_settings
-        saved = load_llm_settings(workspace)
-        client = make_llm(saved, workspace) if saved is not None else make_llm()
-        if isinstance(client, NullClient):
-            return [{"code": "copy_no_llm", "text": "no LLM configured; heuristic copy kept"}]
-        import time
-        last = None
-        for wait in (0, 6, 20):   # free tiers rate-limit (HTTP 429): two short retries, then heuristic copy
-            time.sleep(wait)
-            try:
-                reply = client.complete(request(board, product, prompt), [])
-                return apply(board, _json(reply.content))
-            except Exception as e:  # noqa: BLE001
-                last = e
-        return [{"code": "copy_failed", "text": repr(last)[:300]}]
+        return msgs + apply(board, _json(text))
     except Exception as e:  # noqa: BLE001
-        return [{"code": "copy_failed", "text": repr(e)[:300]}]
+        return msgs + [{"code": "copy_failed", "text": repr(e)[:300]}]

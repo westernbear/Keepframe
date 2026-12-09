@@ -32,7 +32,7 @@ def run(out_dir: Path, *, ref: Path | None = None, url: str | None = None, promp
         size=(1920, 1080), fps: int = 30, duration: float | None = None, samples: int = 16,
         sound: bool = True, gpu: bool = True, product: dict | None = None, board: dict | None = None,
         workspace: Path | None = None, reuse: bool = False, render_video: bool = True,
-        use_read: bool = True) -> dict:
+        use_read: bool = True, qc_pass: bool = True) -> dict:
     out_dir = Path(out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
     msgs: list[dict] = []
@@ -71,6 +71,21 @@ def run(out_dir: Path, *, ref: Path | None = None, url: str | None = None, promp
 
     from .compose import compose
     from .render import encode, render
+    qc_log = []
+    if qc_pass:
+        from . import qc
+        for _ in range(2):   # preview ? repair ? preview: dead air at shot starts, layout defects reported
+            try:
+                rep = qc.preview(board, out_dir, gpu=gpu)
+            except Exception as e:  # noqa: BLE001
+                _msg(msgs, "qc_failed", repr(e)[:300]); break
+            fixed = qc.repair(board, rep["issues"])
+            qc_log.append({"issues": rep["issues"], "repaired": fixed})
+            if not fixed:
+                break
+        (out_dir / "qc.json").write_text(json.dumps(qc_log, indent=1, ensure_ascii=False), encoding="utf-8")
+        (out_dir / "storyboard.json").write_text(json.dumps(board, indent=1, ensure_ascii=False), encoding="utf-8")
+        timing["qc"] = round(time.time() - t, 1); t = time.time()
     html = compose(board, out_dir / "page.html")
     r = render(html, board["size"], board["fps"], board["duration"], out_dir / "render", samples=samples, gpu=gpu)
     msgs += r["messages"]
@@ -90,6 +105,7 @@ def run(out_dir: Path, *, ref: Path | None = None, url: str | None = None, promp
             _msg(msgs, "sound_failed", repr(e))
     timing["sound"] = round(time.time() - t, 1)
     result = {"video": str(final), "storyboard": str(out_dir / "storyboard.json"), "messages": msgs,
-              "timing_s": timing, "render_stats": r["stats"]}
+              "timing_s": timing, "render_stats": r["stats"],
+              "qc": {"final_issues": qc_log[-1]["issues"] if qc_log else None, "repairs": sum(len(q["repaired"]) for q in qc_log)}}
     (out_dir / "result.json").write_text(json.dumps(result, indent=1), encoding="utf-8")
     return result

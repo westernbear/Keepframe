@@ -248,13 +248,13 @@
 
   SHOTS.mobile = (root, p, c) => {
     const sub = gsap.timeline();
-    const cam = el("div", "cam center persp" + (p.title && !PORTRAIT ? " split" : ""), root);
+    const cam = el("div", "cam persp " + (p.title && !PORTRAIT ? "split" : "center"), root);   // .center would force a column
     let ws = null;
     if (p.title) { const t = el("div", "col text", cam); ws = words(t, p.title, "h2", p.highlight); revealWords(sub, ws, 0.05, {dur: 0.65}); }
     const ph = el("div", "phone", cam), scr = el("div", "screen", ph), img = el("img", "", scr);
     img.src = p.shot.path;
     el("i", "notch", ph);
-    const phH = H * 0.78, phW = phH * 0.47;
+    const phH = H * (p.title && PORTRAIT ? 0.6 : 0.78), phW = phH * 0.47;
     Object.assign(ph.style, {width: phW + "px", height: phH + "px"});
     sub.fromTo(ph, {y: H * 0.6, rotation: 8, rotationY: -25}, {y: 0, rotation: 0, rotationY: -10, duration: 1.1, ease: "kfOut"}, 0.05);
     sub.to(ph, {rotationY: 6, duration: c.dur - 1.1, ease: "sine.inOut", immediateRender: false}, 1.1);
@@ -339,8 +339,13 @@
     const chars = [...cased(p.name || "")].map(ch => el("span", "ch", name, ch === " " ? "&nbsp;" : esc(ch)));
     const hit = Math.max(0.3, c.beat0 + c.beat);   // one beat after the cut: on the grid, so the music's final hit can land on it
     sub.fromTo(burst, {scale: 0, opacity: 0.9}, {scale: 4, opacity: 0, duration: 1.1, ease: "expo.out"}, hit);
-    if (mark) sub.fromTo(mark, {scale: 0, rotation: -25}, {scale: 1, rotation: 0, duration: 0.8, ease: "back.out(1.8)"}, hit - 0.05);
-    sub.fromTo(chars, {yPercent: 100, opacity: 0}, {yPercent: 0, opacity: 1, duration: 0.6, ease: "kfOut", stagger: 0.03}, hit + 0.15);
+    if (mark) {
+      const a0 = Math.max(0, c.beat0);   // anticipation from the cut to the hit, then a snap on the beat
+      sub.fromTo(mark, {scale: 0.35, rotation: -25, opacity: 0}, {scale: 0.8, rotation: -8, opacity: 1, duration: Math.max(0.15, hit - a0), ease: "power2.in"}, a0);
+      sub.to(mark, {scale: 1, rotation: 0, duration: 0.7, ease: "back.out(2.2)", immediateRender: false}, hit);
+    }
+    sub.fromTo(chars, {yPercent: 100, opacity: 0}, {yPercent: 0, opacity: 1, duration: 0.6, ease: "kfOut", stagger: 0.03},
+      mark ? hit + 0.15 : Math.max(0, c.beat0));
     c.ev(hit, "riser", -8); c.ev(hit, "impact", -2); c.ev(hit + 0.2, "shimmer", -12);
     if (p.tagline) { const t = el("div", "sub", cam, esc(p.tagline)); sub.fromTo(t, {opacity: 0, y: 20 * U}, {opacity: 1, y: 0, duration: 0.6, ease: "kfOut"}, hit + 0.55); }
     if (p.cta || B.product.url) {
@@ -451,18 +456,45 @@
     });
     sections.forEach((sec, i) => { tl.set(sec, {autoAlpha: 1}, spans[i][0]); tl.set(sec, {autoAlpha: 0}, spans[i][1]); });
     B.shots.forEach((s, i) => {
-      const next = B.shots[i + 1], t0 = spans[i][0];
-      const c = {t0, beat0: s.start - t0, beat: B.beat || 0.5, dur: s.start + s.dur - t0, exit: !!next && (next.in || "cut") === "cut",
-                 ev: (t, k, g, p) => ev(t0 + t, k, g, p, {shot: s.id})};
+      const next = B.shots[i + 1], t0 = spans[i][0], lead = Math.max(0, s.lead || 0);
+      // lead (set by the QC repair): the shot's own timeline is already `lead` seconds in when it appears
+      const c = {t0, beat0: s.start - t0 + lead, beat: B.beat || 0.5, dur: s.start + s.dur - t0 + lead, exit: !!next && (next.in || "cut") === "cut",
+                 ev: (t, k, g, p) => { if (t >= lead) ev(t0 + t - lead, k, g, p, {shot: s.id}); }};
       let sub;
       try { sub = (SHOTS[s.template] || SHOTS.title)(sections[i], s.params || {}, c); }
       catch (e) { console.error(e); sub = gsap.timeline(); window.__messages.push({code: "shot_failed", text: s.id + ": " + e.message}); }
-      tl.add(sub, t0);
+      tl.add(lead > 0 ? sub.pause().tweenFromTo(lead, Math.max(lead + 0.01, sub.duration()), {ease: "none"}) : sub, t0);
     });
     tl.set({}, {}, B.duration);
 
   window.__events = events;
     window.__duration = tl.duration();
+    // layout QC at the current time: visible text that leaves the safe area, is too small to read, or collides
+    window.__qc = (safe = 0.04, minPx = 22) => {
+      const sr = stage.getBoundingClientRect(), out = [], boxes = [];
+      const shown = n => { let a = 1; for (let e = n; e && e !== stage; e = e.parentElement) {
+        const cs = getComputedStyle(e); if (cs.display === "none" || cs.visibility === "hidden") return 0; a *= +cs.opacity; } return a; };
+      document.querySelectorAll("#shots *").forEach(n => {
+        if (![...n.childNodes].some(c => c.nodeType === 3 && c.textContent.trim())) return;
+        if (shown(n) < 0.6) return;
+        const r = n.getBoundingClientRect();
+        if (r.width < 2 || r.height < 2) return;
+        if (r.right < sr.left || r.left > sr.right || r.bottom < sr.top || r.top > sr.bottom) return;   // off-frame: moving in/out
+        const px = parseFloat(getComputedStyle(n).fontSize) * (r.height / Math.max(1, n.offsetHeight || r.height));
+        const txt = n.textContent.trim().slice(0, 40), shot = n.closest("section")?.id;
+        if (r.left < sr.left + W * safe || r.right > sr.right - W * safe || r.top < sr.top + H * safe || r.bottom > sr.bottom - H * safe)
+          if (!n.closest(".winview,.screen,.plane,.float")) out.push({code: "unsafe", shot, txt});
+        if (px * (1080 / Math.min(W, H)) < minPx && !n.closest(".winview,.screen,.plane,.float,.urlpill")) out.push({code: "small", shot, txt, px: +px.toFixed(1)});
+        boxes.push({r, shot, txt, n});
+      });
+      for (let i = 0; i < boxes.length; i++) for (let j = i + 1; j < boxes.length; j++) {
+        const a = boxes[i], b = boxes[j];
+        if (a.n.contains(b.n) || b.n.contains(a.n)) continue;
+        const ix = Math.min(a.r.right, b.r.right) - Math.max(a.r.left, b.r.left), iy = Math.min(a.r.bottom, b.r.bottom) - Math.max(a.r.top, b.r.top);
+        if (ix > 4 && iy > 4 && ix * iy > 0.25 * Math.min(a.r.width * a.r.height, b.r.width * b.r.height)) out.push({code: "overlap", shot: a.shot, txt: a.txt + " | " + b.txt});
+      }
+      return out;
+    };
     window.__seek = f => {
       tl.seek(Math.max(0, f) / FPS, false);
       after.forEach(fn => fn());
