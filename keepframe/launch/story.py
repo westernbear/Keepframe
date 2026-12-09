@@ -158,6 +158,30 @@ def _stat(product: dict):
     return None
 
 
+def native_spec(shot: dict, root: Path, max_l1: float = 0.06) -> dict | None:
+    """The shot's ui.json when it exists and rebuilt the capture closely enough; crops resolved to file URIs."""
+    import json as _json
+    rel = shot.get("spec")
+    if not rel:
+        cand = Path(root) / Path(shot["path"]).with_suffix(".json")
+        rel = str(cand.relative_to(root)) if cand.exists() else None
+    if not rel or not (Path(root) / rel).exists():
+        return None
+    try:
+        u = _json.loads((Path(root) / rel).read_text(encoding="utf-8"))
+    except Exception:  # noqa: BLE001
+        return None
+    fid = (u.get("fidelity") or {}).get("l1")
+    if u.get("src", {}).get("source") != "dom" and (fid is None or fid > max_l1):
+        return None
+    if len([n for n in u.get("nodes", []) if n.get("type") == "text"]) < 3:
+        return None
+    for n in u.get("nodes", []):
+        if n.get("crop") and not str(n["crop"]).startswith("file:"):
+            n["crop"] = (Path(root) / n["crop"]).resolve().as_uri()
+    return u
+
+
 def prompt_text(product: dict) -> str:
     return " ".join(str(product.get(k) or "") for k in ("prompt", "headline", "subheadline", "description"))
 
@@ -204,7 +228,7 @@ def board(product: dict, style: dict | None = None, *, size=(1920, 1080), fps: i
     plan: list[tuple[str, dict, float]] = []
     PRIO = {"title": 0, "ui_plane": 0, "logo": 0, "ui_hero": 1, "prompt": 1, "ui_zoom": 2, "features": 2, "stat": 3,
             "split": 3, "words": 4, "mobile": 4, "typewriter_hero": 0, "blur_title": 1, "cards_dof": 2, "flash": 3,
-            "device3d": 1, "layers": 2, "spotlight": 2, "orbit": 3}
+            "device3d": 1, "layers": 2, "spotlight": 2, "orbit": 3, "ui_native": 1}
     head = product.get("headline") or name
     hl = max(re.findall(r"[A-Za-z]+", head) or [name], key=len)
     if shots_img and (("tilted_plane" in (read.get("ui_treatment") or [])) if read.get("ui_treatment") else calm):
@@ -230,7 +254,18 @@ def board(product: dict, style: dict | None = None, *, size=(1920, 1080), fps: i
         reveal = "ui_hero" if ("browser_frame" in uit or not uit and calm) else "device3d"
         sub_head = _short(product.get("subheadline") or product.get("description") or "", 6)
         plan.append((reveal, {"headline": sub_head, "title": sub_head, "shot": shot_ref(shots_img[0])}, shot_len + 2 * beat))
-        for i, s in enumerate(shots_img[:2]):
+        # detail shots: rebuild the UI natively (shots_ui.js) when a ui.json passed its fidelity check; screenshots
+        # remain the fallback (user tip 2026-12-09: rebuild the UI in the video rather than show the capture)
+        natives = [(s, native_spec(s, root)) for s in shots_img]
+        natives = [(s, u) for s, u in natives if u]
+        for i, (s, u) in enumerate(natives[:2]):
+            label = feats[i]["title"] if i < len(feats) else None
+            has_input = any(n.get("type") == "input" for n in u["nodes"])
+            plan.append(("ui_native", {"ui": u, "label": _words(label or "", 4),
+                                       "type": _words(product.get("demo_prompt") or (feats[i]["title"] if i < len(feats) else ""), 6)
+                                       if has_input else None},
+                         max(shot_len + 4 * beat, 3.5)))
+        for i, s in enumerate(shots_img[:2] if not natives else []):
             ref = shot_ref(s)
             label = feats[i]["title"] if i < len(feats) else None
             focus = focus_region(Path(ref["_file"]))

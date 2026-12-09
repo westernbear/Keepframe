@@ -28,6 +28,7 @@ SLOTS = {
     "typewriter_hero": {"text": 40, "highlight": 16},
     "flash": {"label": 10, "items": 22},
     "device3d": {"title": 40, "highlight": 16}, "spotlight": {"label": 26, "body": 70}, "layers": {},
+    "ui_native": {"label": 26, "type": 40},
 }
 
 
@@ -40,7 +41,8 @@ PURPOSE = {
     "stat": "label under a number taken from the site; never repeat the number itself", "mobile": "it also works on phones",
     "logo": "sign-off line under the logo", "blur_title": "end card: name line + short promise",
     "typewriter_hero": "a single bold statement typed on", "flash": "rapid list of what is new",
-    "device3d": "product reveal on a laptop: what it is", "spotlight": "one UI detail lit up, with a callout label and one line",
+    "device3d": "product reveal on a laptop: what it is",
+    "ui_native": "the real product UI rebuilt and used: 'type' is what the user types into its input, 'label' names the feature", "spotlight": "one UI detail lit up, with a callout label and one line",
 }
 
 
