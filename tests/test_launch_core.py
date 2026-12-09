@@ -113,3 +113,15 @@ def test_music_bed_length_and_beat_trim():
     bed = _music_bed(audio, b, [{"t": 7.0, "kind": "impact"}])
     assert bed.shape == (int(round(10.0 * audio.SR)), 2)
     assert abs(bed).max() > 0.01
+
+
+def test_copy_drops_invented_demo_items(tmp_path):
+    from keepframe.launch import copy
+    prod = _product(tmp_path)
+    b = story.board(prod, None, root=tmp_path)
+    pid = next(s["id"] for s in b["shots"] if s["template"] == "prompt")
+    msgs = copy.apply(b, {"shots": {pid: {"results": ["Track issues", "Three customers asked for dark mode"],
+                                         "answer": "42 tickets closed today"}}}, prod)
+    p = next(s for s in b["shots"] if s["id"] == pid)["params"]
+    assert p["results"] == ["Track issues"] and p.get("answer") != "42 tickets closed today"
+    assert any(m["code"] == "copy_ungrounded" for m in msgs)
