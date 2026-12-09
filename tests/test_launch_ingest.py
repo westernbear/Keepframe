@@ -91,6 +91,113 @@ def _photo(directory: Path) -> None:
     im.filter(ImageFilter.GaussianBlur(2)).save(directory / "photo.png")
 
 
+def _rgba(hexcol, default=(0, 0, 0, 255)):
+    if not hexcol or not str(hexcol).startswith("#"):
+        return default
+    h = str(hexcol)[1:]
+    if len(h) == 6:
+        h += "ff"
+    if len(h) != 8:
+        return default
+    return tuple(int(h[i:i + 2], 16) for i in (0, 2, 4, 6))
+
+
+def _font(size: int, bold: bool = False):
+    from PIL import ImageFont
+
+    for name in (("arialbd.ttf", "arial.ttf") if bold else ("arial.ttf",)):
+        try:
+            return ImageFont.truetype(name, max(1, int(size)))
+        except Exception:
+            continue
+    try:
+        return ImageFont.load_default(size=max(1, int(size)))
+    except TypeError:
+        return ImageFont.load_default()
+
+
+def _render_static(spec: dict, base: Path):
+    """Static renderer for a ui.json spec: absolute boxes in node order, PIL only."""
+    from PIL import Image, ImageDraw
+
+    w, h = spec["src"]["w"], spec["src"]["h"]
+    im = Image.new("RGBA", (w, h), _rgba(spec.get("bg"), (255, 255, 255, 255)))
+    if im.getpixel((0, 0))[3] < 255:  # translucent bg composites over white
+        flat = Image.new("RGBA", (w, h), (255, 255, 255, 255))
+        flat.alpha_composite(im)
+        im = flat
+    draw = ImageDraw.Draw(im)  # measuring only; painting goes through overlays
+
+    def paint(fn):
+        # Pillow's ImageDraw replaces pixels; composite a per-node overlay so
+        # translucent fills (e.g. #ffffff1a) blend over what is already drawn.
+        overlay = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+        fn(ImageDraw.Draw(overlay))
+        im.alpha_composite(overlay)
+
+    for node in spec["nodes"]:
+        x, y, bw, bh = node["box"]
+        x1, y1 = x + bw, y + bh
+        rad = min(int(node.get("radius") or 0), bw // 2, bh // 2)
+        fill = _rgba(node.get("fill")) if node.get("fill") else None
+        if fill is not None and fill[3] == 0:
+            fill = None
+        if node["type"] == "panel" and node.get("shadow"):
+            paint(lambda d: d.rounded_rectangle([x + 3, y + 5, x1 + 3, y1 + 5], radius=rad,
+                                                fill=(0, 0, 0, 60)))
+        if node["type"] in ("panel", "input", "button") and (fill is not None or node.get("border")):
+            outline = _rgba(node.get("border")) if node.get("border") else None
+            paint(lambda d: d.rounded_rectangle([x, y, x1 - 1, y1 - 1], radius=rad, fill=fill,
+                                                outline=outline, width=2 if outline else 1))
+        if node["type"] in ("image", "icon") and node.get("crop"):
+            crop_path = base / node["crop"]
+            if crop_path.exists():
+                crop = Image.open(crop_path).convert("RGBA").resize((max(1, bw), max(1, bh)))
+                if rad >= min(bw, bh) // 2 and rad > 0:
+                    mask = Image.new("L", (bw, bh), 0)
+                    ImageDraw.Draw(mask).ellipse([0, 0, bw - 1, bh - 1], fill=255)
+                    im.paste(crop, (x, y), mask)
+                else:
+                    im.paste(crop, (x, y))
+                continue
+        if node["type"] == "text" or (node["type"] in ("input", "button") and node.get("text") or node.get("placeholder")):
+            label = node.get("text") or node.get("placeholder") or ""
+            if node["type"] == "input" and not node.get("text"):
+                label = node.get("placeholder") or ""
+            if not label:
+                continue
+            size = int(node.get("size") or 13)
+            font = _font(size, int(node.get("weight") or 400) >= 600)
+            color = _rgba(node.get("color"), (120, 120, 120, 255) if node["type"] == "input" else (0, 0, 0, 255))
+            while label and draw.textlength(label, font=font) > bw * 1.2 and len(label) > 1:
+                label = label[:-2].rstrip() + "…"
+            tw = draw.textlength(label, font=font)
+            align = node.get("align") or ("center" if node["type"] == "button" else "left")
+            if node["type"] == "button":
+                tx = x + max(0, (bw - tw) / 2)
+                ty = y + max(0, (bh - size) / 2)
+            elif align == "right":
+                tx, ty = x + max(0, bw - tw), y
+            elif align == "center":
+                tx, ty = x + max(0, (bw - tw) / 2), y
+            else:
+                tx, ty = x + (8 if node["type"] == "input" else 0), y
+            paint(lambda d: d.text((tx, ty), label, font=font, fill=color, anchor="la"))
+    return im.convert("RGB")
+
+
+def _mean_l1(rendered, reference: Path) -> float:
+    import numpy as np
+    from PIL import Image
+
+    ref = Image.open(reference).convert("RGB")
+    if ref.size != rendered.size:
+        ref = ref.resize(rendered.size)
+    a = np.asarray(rendered, dtype=np.float32)
+    b = np.asarray(ref, dtype=np.float32)
+    return float(abs(a - b).mean() / 255.0)
+
+
 @pytest.mark.browser
 def test_ingest_local_site(tmp_path):
     site = tmp_path / "site"
@@ -217,6 +324,34 @@ def test_dom_built_mockup_beats_marketing_text(tmp_path):
     assert shot["source"] == "dom"
     assert 860 <= shot["w"] <= 900 and 520 <= shot["h"] <= 560
     assert shot["ui_score"] > 0.2
+
+    # the DOM shot also emits a ui.json spec (keepframe.ui/1, source dom)
+    assert shot.get("spec") == "assets/ui_1.json", shot
+    spec = json.loads((out / shot["spec"]).read_text(encoding="utf-8"))
+    assert spec["schema"] == "keepframe.ui/1"
+    assert spec["src"]["source"] == "dom" and spec["src"]["path"] == shot["path"]
+    assert (spec["src"]["w"], spec["src"]["h"]) == (shot["w"], shot["h"])
+    assert 0 < len(spec["nodes"]) <= 600
+    ids = [n["id"] for n in spec["nodes"]]
+    assert len(ids) == len(set(ids))
+    for n in spec["nodes"]:
+        assert n["parent"] is None or n["parent"] in ids
+    texts = {n["text"] for n in spec["nodes"] if n["type"] == "text"}
+    # the mockup's table cells are real text nodes in the spec
+    assert {"Issue", "Owner", "Status", "Sidebar collapses on narrow screens",
+            "Keyboard shortcuts for the board", "Dark mode audit", "ana", "rui"} <= texts, texts
+    # and the sidebar is a panel with its own fill
+    assert any(n["type"] == "panel" and n["box"][0] <= 2 and 225 <= n["box"][2] <= 240
+               and n["box"][3] > 400 and n.get("fill") == "#f7f8fb" for n in spec["nodes"]), spec["nodes"][:5]
+    assert any(g["type"] == "row" for g in spec["groups"])
+    assert any(g["type"] == "list" for g in spec["groups"])
+    focus = next((g for g in spec["groups"] if g["id"] == spec.get("focus")), None)
+    assert focus is not None and focus["type"] == "row"
+
+    # fidelity: the static render of the spec reproduces the element screenshot
+    rendered = _render_static(spec, out)
+    l1 = _mean_l1(rendered, out / shot["path"])
+    assert l1 < 0.12, f"static render L1={l1:.4f}"
 
 
 @pytest.mark.browser

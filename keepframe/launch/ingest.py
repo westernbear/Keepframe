@@ -12,6 +12,7 @@ field's `source` becomes `prompt`.
 from __future__ import annotations
 
 import base64
+import io
 import json
 import re
 from pathlib import Path
@@ -67,6 +68,38 @@ def _rgb(value) -> tuple[int, int, int] | None:
 
 def _hex(rgb: tuple[int, int, int]) -> str:
     return "#%02x%02x%02x" % rgb
+
+
+def _css_hex(value) -> str | None:
+    """`rgb()/rgba()/#hex` -> `#rrggbb[aa]`; None when transparent or unrecognised."""
+    if not value:
+        return None
+    v = str(value).strip().lower()
+    if v in _OPAQUE:
+        return None
+    m = _RGB.search(v)
+    if m:
+        r, g, b = (max(0, min(255, int(round(float(m.group(i)))))) for i in (1, 2, 3))
+        alpha = m.group(4)
+        a = 1.0
+        if alpha is not None:
+            a = float(alpha[:-1]) / 100 if alpha.endswith("%") else float(alpha)
+        if a <= 0:
+            return None
+        out = "#%02x%02x%02x" % (r, g, b)
+        return out if a >= 0.999 else out + "%02x" % max(0, min(255, int(round(a * 255))))
+    m = _HEX.fullmatch(v)
+    if m:
+        h = m.group(1)
+        if len(h) in (3, 4):
+            h = "".join(c * 2 for c in h)
+        if len(h) == 8:
+            if h[6:] == "00":
+                return None
+            return "#" + h if h[6:] != "ff" else "#" + h[:6]
+        if len(h) == 6:
+            return "#" + h
+    return None
 
 
 def _sat(rgb) -> float:
@@ -362,6 +395,163 @@ JS_UI = r"""() => {
 }"""
 
 
+JS_UI_SPEC = r"""(idx) => {
+  const root = document.querySelector('[data-kf-sec="' + idx + '"]');
+  if (!root) return null;
+  const rootRect = root.getBoundingClientRect();
+  if (!rootRect.width || !rootRect.height) return null;
+  const nodes = [];
+  let budget = 9000;
+  const alphaOf = c => { if (!c || c === 'transparent') return 0;
+    const m = String(c).match(/rgba?\(([^)]+)\)/); if (!m) return 1;
+    const p = m[1].split(/[\s,/]+/).filter(Boolean); if (p.length < 4) return 1;
+    const a = parseFloat(p[3]); return p[3].indexOf('%') >= 0 ? a / 100 : a; };
+  const radOf = (cs, r) => { const raw = String(cs.borderTopLeftRadius || '0');
+    if (raw.indexOf('%') >= 0) return Math.min(r.width, r.height) / 2 * (parseFloat(raw) || 0) / 100;
+    return parseFloat(raw) || 0; };
+  const borderPick = cs => { let best = null;
+    for (const s of ['Top', 'Right', 'Bottom', 'Left']) {
+      const w = parseFloat(cs['border' + s + 'Width']) || 0;
+      const col = cs['border' + s + 'Color'];
+      if (w >= 1 && cs['border' + s + 'Style'] !== 'none' && cs['border' + s + 'Style'] !== 'hidden'
+          && alphaOf(col) > 0 && (!best || w > best.w)) best = { w, color: col };
+    }
+    return best; };
+  const plain = r => ({ left: r.left, top: r.top, right: r.right, bottom: r.bottom,
+                          width: r.width, height: r.height });
+  const clipOf = (el, r) => {
+    let { left, top, right, bottom } = plain(r);
+    left = Math.max(left, rootRect.left); top = Math.max(top, rootRect.top);
+    right = Math.min(right, rootRect.right); bottom = Math.min(bottom, rootRect.bottom);
+    let p = el.parentElement;
+    while (p) {
+      const pcs = getComputedStyle(p);
+      const pr = p.getBoundingClientRect();
+      if (['hidden', 'clip', 'scroll', 'auto'].includes(pcs.overflowX)) {
+        left = Math.max(left, pr.left); right = Math.min(right, pr.right); }
+      if (['hidden', 'clip', 'scroll', 'auto'].includes(pcs.overflowY)) {
+        top = Math.max(top, pr.top); bottom = Math.min(bottom, pr.bottom); }
+      if (p === root) break;
+      p = p.parentElement;
+    }
+    if (right <= left || bottom <= top) return null;
+    return { left, top, right, bottom, width: right - left, height: bottom - top };
+  };
+  const rel = r => [r.left - rootRect.left, r.top - rootRect.top, r.width, r.height];
+  const collapse = s => String(s || '').replace(/\s+/g, ' ').trim();
+  const addText = (tNode, parentEl, parentIdx, cs, clip) => {
+    if (nodes.length >= 2500) return;
+    const words = []; const rx = /\S+/g; let m;
+    while ((m = rx.exec(tNode.textContent || ''))) words.push({ text: m[0], start: m.index });
+    if (!words.length) return;
+    const full = document.createRange(); full.selectNodeContents(tNode);
+    const lines = [...full.getClientRects()].filter(r => r.width > 0 && r.height > 0);
+    if (!lines.length) return;
+    const buckets = lines.map(() => []);
+    for (const wd of words) {
+      const wr = document.createRange(); wr.setStart(tNode, wd.start);
+      wr.setEnd(tNode, wd.start + wd.text.length);
+      const rect = wr.getBoundingClientRect();
+      if (!rect.width && !rect.height) continue;
+      let bi = lines.findIndex(r => rect.top < r.bottom - 0.5 && rect.bottom > r.top + 0.5);
+      if (bi < 0) { let bd = 1e9; lines.forEach((r, i) => { const d = Math.abs((r.top + r.bottom) / 2 - (rect.top + rect.bottom) / 2); if (d < bd) { bd = d; bi = i; } }); }
+      if (bi >= 0) buckets[bi].push(wd.text);
+    }
+    const size = parseFloat(cs.fontSize) || 0;
+    let weight = parseInt(cs.fontWeight, 10);
+    if (isNaN(weight)) weight = cs.fontWeight === 'bold' ? 700 : 400;
+    lines.forEach((line, i) => {
+      if (!buckets[i].length) return;
+      let r = plain(line);
+      if (clip) { r = { left: Math.max(r.left, clip.left), top: Math.max(r.top, clip.top),
+        right: Math.min(r.right, clip.right), bottom: Math.min(r.bottom, clip.bottom),
+        width: Math.min(r.right, clip.right) - Math.max(r.left, clip.left),
+        height: Math.min(r.bottom, clip.bottom) - Math.max(r.top, clip.top) };
+        if (r.width <= 0 || r.height <= 0) return; }
+      nodes.push({ kind: 'text', box: rel(r), parent: parentIdx, text: buckets[i].join(' '),
+                   size, weight, color: cs.color, align: cs.textAlign || 'left' });
+    });
+  };
+  const walk = (el, parentIdx, suppressText) => {
+    if (--budget < 0 || nodes.length >= 2500) return;
+    const tag = el.tagName.toLowerCase();
+    if (['script', 'style', 'noscript', 'template'].includes(tag)) return;
+    const cs = getComputedStyle(el);
+    if (cs.display === 'none' || cs.visibility === 'hidden' || cs.visibility === 'collapse') return;
+    if (parseFloat(cs.opacity || '1') <= 0) return;
+    const rect = el.getBoundingClientRect();
+    const isRoot = el === root;
+    let clip = null;
+    if (rect.width > 0 && rect.height > 0) {
+      clip = isRoot ? plain(rect) : clipOf(el, rect);
+      if (!clip) return;
+    }
+    const role = el.getAttribute('role') || '';
+    const ce = el.getAttribute('contenteditable');
+    const isInput = tag === 'input' || tag === 'textarea' || tag === 'select'
+      || (ce !== null && ce !== 'false') || role === 'searchbox' || role === 'textbox';
+    const radius = rect.width > 0 ? radOf(cs, rect) : 0;
+    const bgA = alphaOf(cs.backgroundColor);
+    const border = borderPick(cs);
+    const shadow = !!cs.boxShadow && cs.boxShadow !== 'none';
+    const isMedia = tag === 'img' || tag === 'svg' || tag === 'canvas' || tag === 'video';
+    let isButton = tag === 'button' || role === 'button';
+    if (tag === 'a' && !isButton) {
+      const pill = (radius >= 8 || radius >= 0.35 * rect.height) && rect.height >= 14 && rect.height <= 90
+        && (bgA > 0 || border);
+      if (pill) isButton = true;
+    }
+    const isPanel = !isInput && !isButton && !isMedia && clip
+      && (bgA > 0 || border || shadow || (cs.backgroundImage && cs.backgroundImage !== 'none'));
+    let myIdx = parentIdx;
+    let childSuppress = suppressText;
+    if (clip && isInput) {
+      const inner = el.querySelector ? el.querySelector('input, textarea') : null;
+      const src = (inner && inner.value !== undefined) ? inner : el;
+      const val = (src && 'value' in src) ? String(src.value || '')
+        : (tag === 'select' ? collapse((el.options && el.options[el.selectedIndex] || {}).text || '')
+        : collapse(el.textContent || ''));
+      myIdx = nodes.length;
+      nodes.push({ kind: 'input', box: rel(clip), parent: parentIdx,
+                   text: tag === 'select' ? val : String((src && src.value) || val || ''),
+                   placeholder: (src && src.getAttribute && src.getAttribute('placeholder')) || '',
+                   fill: bgA > 0 ? cs.backgroundColor : null, radius });
+      return;
+    }
+    if (clip && isButton) {
+      myIdx = nodes.length;
+      nodes.push({ kind: 'button', box: rel(clip), parent: parentIdx,
+                   text: collapse(el.innerText || el.textContent || ''),
+                   fill: bgA > 0 ? cs.backgroundColor : null, color: cs.color, radius });
+      childSuppress = true;
+    } else if (clip && isMedia) {
+      myIdx = nodes.length;
+      const small = Math.max(rect.width, rect.height) < 40;
+      nodes.push({ kind: small ? 'icon' : 'image', box: rel(clip), parent: parentIdx, radius });
+      return;
+    } else if (isPanel) {
+      myIdx = nodes.length;
+      nodes.push({ kind: 'panel', box: rel(clip), parent: parentIdx,
+                   fill: bgA > 0 ? cs.backgroundColor : null,
+                   border: border ? border.color : null, radius, shadow });
+    }
+    if (tag === 'svg' || tag === 'canvas' || tag === 'video' || tag === 'img') return;
+    for (const child of el.childNodes) {
+      if (child.nodeType === 3) {
+        if (!childSuppress && collapse(child.textContent)) addText(child, el, myIdx, cs, clip);
+      } else if (child.nodeType === 1) {
+        walk(child, myIdx, childSuppress);
+      }
+      if (nodes.length >= 2500) return;
+    }
+  };
+  try { walk(root, -1, false); } catch (e) { /* fail soft: partial spec */ }
+  const rcs = getComputedStyle(root);
+  return { w: rootRect.width, h: rootRect.height,
+           font: (rcs.fontFamily || '').split(',')[0].replace(/^["']|["']$/g, '').trim() || null,
+           rootBg: rcs.backgroundColor, nodes };
+}"""
+
 JS_HIDE_FIXED = r"""() => {
   const els = [...document.querySelectorAll('body *')].filter(el => {
     const p = getComputedStyle(el).position; return p === 'fixed' || p === 'sticky'; });
@@ -589,6 +779,278 @@ def _ui_metrics(png: bytes) -> dict:
                         "faces": faces, "skin": round(skin, 3), "w": w, "h": h}}
 
 
+# --- DOM -> ui.json (schema keepframe.ui/1) ------------------------------------
+
+MAX_UI_NODES = 600
+
+
+def _union_box(boxes: list[list[int]]) -> list[int]:
+    x0 = min(b[0] for b in boxes)
+    y0 = min(b[1] for b in boxes)
+    x1 = max(b[0] + b[2] for b in boxes)
+    y1 = max(b[1] + b[3] for b in boxes)
+    return [x0, y0, x1 - x0, y1 - y0]
+
+
+def _dom_groups(nodes: list[dict]) -> tuple[list[dict], str | None]:
+    """Rows: aligned siblings under one parent (similar height, centre-aligned,
+    non-overlapping in x). Lists: rows stacked with aligned x/width/height."""
+    by_id = {n["id"]: n for n in nodes}
+    kids: dict[str | None, list[dict]] = {}
+    for n in nodes:
+        kids.setdefault(n.get("parent"), []).append(n)
+
+    def cy(n) -> float:
+        return n["box"][1] + n["box"][3] / 2
+
+    rows: list[dict] = []
+    for parent, members in kids.items():
+        bands: list[list[dict]] = []
+        for n in sorted(members, key=lambda m: (cy(m), m["box"][0])):
+            placed = False
+            for band in bands:
+                bcy = sum(cy(m) for m in band) / len(band)
+                bh = sum(m["box"][3] for m in band) / len(band)
+                overlap = any(min(n["box"][0] + n["box"][2], m["box"][0] + m["box"][2])
+                              - max(n["box"][0], m["box"][0]) > 2 for m in band)
+                if not overlap and abs(cy(n) - bcy) <= max(4.0, 0.5 * min(n["box"][3], bh)):
+                    band.append(n)
+                    placed = True
+                    break
+            if not placed:
+                bands.append([n])
+        for band in bands:
+            if len(band) < 2:
+                continue
+            hs = [m["box"][3] for m in band]
+            if max(hs) > 3.5 * max(1, min(hs)):
+                continue
+            band.sort(key=lambda m: m["box"][0])
+            rows.append({"members": [m["id"] for m in band],
+                         "box": _union_box([m["box"] for m in band]), "origin": parent})
+    rows.sort(key=lambda r: (r["box"][1], r["box"][0]))
+    for i, r in enumerate(rows, 1):
+        r["id"] = f"r{i}"
+
+    def same_origin(a: dict, b: dict) -> bool:
+        if a["origin"] == b["origin"]:
+            return True
+        pa, pb = by_id.get(a["origin"]), by_id.get(b["origin"])
+        if pa is None or pb is None:
+            return a["origin"] is None and b["origin"] is None
+        if pa.get("parent") == pb.get("parent"):
+            return True
+        return (abs(pa["box"][0] - pb["box"][0]) <= 8
+                and abs(pa["box"][2] - pb["box"][2]) <= max(16, 0.3 * max(pa["box"][2], pb["box"][2])))
+
+    lists: list[list[dict]] = []
+    for r in rows:
+        placed = False
+        for lst in lists:
+            last = lst[-1]
+            gap = r["box"][1] - (last["box"][1] + last["box"][3])
+            if (same_origin(last, r) and r["box"][1] >= last["box"][1] + last["box"][3] - 2
+                    and abs(r["box"][0] - last["box"][0]) <= 8
+                    and abs(r["box"][2] - last["box"][2]) <= max(16, 0.3 * max(r["box"][2], last["box"][2]))
+                    and abs(r["box"][3] - last["box"][3]) <= max(10, 0.7 * max(r["box"][3], last["box"][3]))
+                    and -2 <= gap <= max(28, 2.0 * last["box"][3])):
+                lst.append(r)
+                placed = True
+                break
+        if not placed:
+            lists.append([r])
+
+    groups = [{"id": r["id"], "type": "row", "members": r["members"], "box": r["box"]} for r in rows]
+    big: list[dict] | None = None
+    for i, lst in enumerate([l for l in lists if len(l) >= 2], 1):
+        gid = f"l{i}"
+        groups.append({"id": gid, "type": "list", "members": [r["id"] for r in lst],
+                       "box": _union_box([r["box"] for r in lst])})
+        if big is None or len(lst) > len(big):
+            big = lst
+    focus = None
+    if big:
+        focus = big[len(big) // 2]["id"]
+    elif rows:
+        focus = rows[len(rows) // 2]["id"]
+    return groups, focus
+
+
+def _dom_spec(raw: dict | None, png: bytes, assets: Path, k: int, size: tuple[int, int]) -> dict | None:
+    """Build a `keepframe.ui/1` spec from the JS_UI_SPEC walk; image/icon crops
+    are cut from the element screenshot. None when there is nothing usable."""
+    if not raw or not raw.get("nodes"):
+        return None
+    prelim: list[dict] = []
+    for i, rn in enumerate(raw["nodes"]):
+        kind = rn.get("kind")
+        if kind not in ("panel", "text", "input", "button", "image", "icon"):
+            continue
+        try:
+            bx = [int(round(float(v))) for v in rn.get("box") or []]
+        except Exception:
+            continue
+        if len(bx) != 4 or bx[2] < 1 or bx[3] < 1:
+            continue
+        bx[0], bx[1] = max(0, bx[0]), max(0, bx[1])
+        node: dict = {"_raw": i, "type": kind, "box": bx,
+                      "parent_raw": rn.get("parent") if isinstance(rn.get("parent"), int) else -1}
+        if kind == "panel":
+            fill = _css_hex(rn.get("fill"))
+            if fill:
+                node["fill"] = fill
+            border = _css_hex(rn.get("border"))
+            if border:
+                node["border"] = border
+            if rn.get("radius"):
+                node["radius"] = min(999, int(round(float(rn["radius"]))))
+            if rn.get("shadow"):
+                node["shadow"] = True
+        elif kind == "text":
+            text = re.sub(r"\s+", " ", str(rn.get("text") or "")).strip()
+            if not text:
+                continue
+            node["text"] = text
+            node["size"] = max(1, int(round(float(rn.get("size") or 12))))
+            try:
+                node["weight"] = int(float(rn.get("weight") or 400))
+            except Exception:
+                node["weight"] = 400
+            node["color"] = _css_hex(rn.get("color")) or "#000000"
+            align = str(rn.get("align") or "left").lower()
+            node["align"] = {"start": "left", "end": "right"}.get(align, align if align in
+                                  ("left", "right", "center", "justify") else "left")
+        elif kind == "input":
+            node["text"] = str(rn.get("text") or "")
+            node["placeholder"] = str(rn.get("placeholder") or "")
+            fill = _css_hex(rn.get("fill"))
+            if fill:
+                node["fill"] = fill
+            if rn.get("radius"):
+                node["radius"] = min(999, int(round(float(rn["radius"]))))
+        elif kind == "button":
+            node["text"] = re.sub(r"\s+", " ", str(rn.get("text") or "")).strip()
+            fill = _css_hex(rn.get("fill"))
+            if fill:
+                node["fill"] = fill
+            color = _css_hex(rn.get("color"))
+            if color:
+                node["color"] = color
+            if rn.get("radius"):
+                node["radius"] = min(999, int(round(float(rn["radius"]))))
+        else:  # image / icon
+            if rn.get("radius"):
+                node["radius"] = min(999, int(round(float(rn["radius"]))))
+        prelim.append(node)
+    if not prelim:
+        return None
+
+    # Cap: keep every structural node first, then text in document order.
+    if len(prelim) > MAX_UI_NODES:
+        prio = [n for n in prelim if n["type"] != "text"] + [n for n in prelim if n["type"] == "text"]
+        keep = {n["_raw"] for n in prio[:MAX_UI_NODES]}
+        prelim = [n for n in prelim if n["_raw"] in keep]
+
+    # Image/icon crops from the element screenshot (the element-clip PNG).
+    shot = None
+    try:
+        with Image.open(io.BytesIO(png)) as im:
+            shot = im.convert("RGBA").copy()
+    except Exception:
+        shot = None
+    kept: list[dict] = []
+    for n in prelim:
+        if n["type"] in ("image", "icon"):
+            if shot is None:
+                continue
+            x, y, w, h = n["box"]
+            crop_box = (x, y, min(shot.width, x + w), min(shot.height, y + h))
+            if crop_box[2] <= crop_box[0] or crop_box[3] <= crop_box[1]:
+                continue
+            n["_crop_img"] = shot.crop(crop_box)
+        kept.append(n)
+    if not kept:
+        return None
+
+    prefixes = {"panel": "p", "text": "t", "input": "i", "button": "b", "image": "m", "icon": "c"}
+    counters: dict[str, int] = {}
+    raw_to_id: dict[int, str] = {}
+    for n in kept:
+        counters[n["type"]] = counters.get(n["type"], 0) + 1
+        nid = f"{prefixes[n['type']]}{counters[n['type']]}"
+        n["id"] = nid
+        raw_to_id[n["_raw"]] = nid
+    by_raw = {n["_raw"]: n for n in prelim}
+
+    def resolve_parent(n: dict) -> str | None:
+        p = n["parent_raw"]
+        seen = 0
+        while p is not None and p >= 0 and p not in raw_to_id and seen <= len(by_raw):
+            parent = by_raw.get(p)
+            if parent is None:
+                return None
+            p = parent["parent_raw"]
+            seen += 1
+        return raw_to_id.get(p) if p is not None and p >= 0 else None
+
+    nodes: list[dict] = []
+    for n in kept:
+        out: dict = {"id": n["id"], "type": n["type"], "box": n["box"]}
+        for key in ("fill", "border", "radius", "shadow", "text", "placeholder", "size",
+                    "weight", "color", "align"):
+            if key in n:
+                out[key] = n[key]
+        if n["type"] in ("image", "icon"):
+            path = assets / f"ui_{k}_{n['id']}.png"
+            try:
+                path.parent.mkdir(parents=True, exist_ok=True)
+                n["_crop_img"].save(path, "PNG")
+                out["crop"] = f"{ASSET_DIR}/ui_{k}_{n['id']}.png"
+            except Exception:
+                continue
+        out["parent"] = resolve_parent(n)
+        nodes.append(out)
+    if not nodes:
+        return None
+
+    bg = _css_hex(raw.get("rootBg"))
+    if not bg:
+        for n in nodes:
+            if n["type"] == "panel" and n["box"][2] >= 0.85 * size[0] and n["box"][3] >= 0.85 * size[1]:
+                bg = n.get("fill")
+                break
+    if not bg and shot is not None:
+        try:  # dominant colour of the capture (the window interior), not a corner pixel
+            small = shot.convert("RGB")
+            small.thumbnail((128, 128))
+            colors = small.getcolors(maxcolors=100000) or []
+            if colors:
+                _, rgb = max(colors)
+                bg = _hex(rgb)
+        except Exception:
+            bg = None
+    if not bg and shot is not None:
+        try:
+            px = shot.crop((0, 0, min(4, shot.width), min(4, shot.height)))
+            vals = list(px.getdata())
+            avg = tuple(sum(c[i] for c in vals) // max(1, len(vals)) for i in range(3))
+            bg = _hex(avg)
+        except Exception:
+            bg = None
+    bg = bg or "#ffffff"
+
+    if nodes[0]["type"] == "panel" and nodes[0]["box"][2] >= 0.85 * size[0] \
+            and nodes[0]["box"][3] >= 0.85 * size[1]:
+        nodes[0]["role"] = "window"
+
+    groups, focus = _dom_groups(nodes)
+    font = str(raw.get("font") or "").strip() or "Inter"
+    return {"schema": "keepframe.ui/1",
+            "src": {"path": f"{ASSET_DIR}/ui_{k}.png", "w": size[0], "h": size[1], "source": "dom"},
+            "bg": bg, "font": {"family": font, "scale": 1.0},
+            "nodes": nodes, "groups": groups, "focus": focus}
+
+
 # --- crawl steps ---------------------------------------------------------------
 
 def _settle(page, note, timeout_s: int) -> None:
@@ -717,7 +1179,16 @@ def _shot_ui(page, product, assets, note) -> None:
             if info["drop"]:
                 note("ui_dropped", f'candidate {c["i"]} ({c["why"]}, {c["w"]}x{c["h"]}): {info["drop"]}')
                 continue
-            shots.append({"png": png, "y": c["y"], "source": c.get("source") or "media", **info})
+            dom_raw = None
+            if (c.get("source") or "media") == "dom":
+                # ponytail: read the live DOM while the element is still on the page;
+                # crops are cut from this screenshot, not re-shot per sub-element.
+                try:
+                    dom_raw = page.evaluate(JS_UI_SPEC, c["i"])
+                except Exception as exc:
+                    note("ui_spec_failed", f'candidate {c["i"]}: {str(exc)[:150]}')
+            shots.append({"png": png, "y": c["y"], "source": c.get("source") or "media",
+                          "dom_raw": dom_raw, **info})
         except Exception as exc:
             note("ui_capture_failed", f'candidate {c["i"]}: {str(exc)[:150]}')
     try:
@@ -740,9 +1211,21 @@ def _shot_ui(page, product, assets, note) -> None:
     for k, s in enumerate(kept, 1):
         size = _save_png(s["png"], assets / f"ui_{k}.png")
         if size:
-            product["screenshots"].append({"path": f"{ASSET_DIR}/ui_{k}.png", "kind": "ui",
-                                           "w": size[0], "h": size[1], "ui_score": s["score"],
-                                           "source": s["source"]})
+            entry = {"path": f"{ASSET_DIR}/ui_{k}.png", "kind": "ui",
+                     "w": size[0], "h": size[1], "ui_score": s["score"],
+                     "source": s["source"]}
+            if s["source"] == "dom" and s.get("dom_raw"):
+                try:
+                    spec = _dom_spec(s["dom_raw"], s["png"], assets, k, size)
+                    if spec:
+                        (assets / f"ui_{k}.json").write_text(
+                            json.dumps(spec, indent=2, ensure_ascii=False), encoding="utf-8")
+                        entry["spec"] = f"{ASSET_DIR}/ui_{k}.json"
+                    else:
+                        note("ui_spec_failed", f"ui_{k}: DOM walk produced no nodes")
+                except Exception as exc:
+                    note("ui_spec_failed", f"ui_{k}: {str(exc)[:150]}")
+            product["screenshots"].append(entry)
     if not kept:
         note("no_ui_kept", "every product-UI candidate was dropped by the UI-likeness check")
 
