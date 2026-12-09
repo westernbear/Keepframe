@@ -29,6 +29,8 @@ SLOTS = {
     "flash": {"label": 10, "items": 22},
     "device3d": {"title": 40, "highlight": 16}, "spotlight": {"label": 26, "body": 70}, "layers": {},
     "ui_native": {"label": 26, "type": 40},
+    "kinetic_sentence": {"lines": 44, "emphasis": 16}, "macro_ui": {"text": 40}, "orbs": {"text": 40},
+    "network": {"nodes": 18, "caption": 60},
 }
 
 
@@ -42,6 +44,11 @@ PURPOSE = {
     "logo": "sign-off line under the logo", "blur_title": "end card: name line + short promise",
     "typewriter_hero": "a single bold statement typed on", "flash": "rapid list of what is new",
     "device3d": "product reveal on a laptop: what it is",
+    "kinetic_sentence": "the story hook: 2-3 short lines (<= 6 words each) that set up the problem the product solves and turn to "
+                        "its promise; 'emphasis' lists one word per line, copied exactly from that line",
+    "macro_ui": "extreme close-up of the product's input: 'text' is what the user types",
+    "orbs": "a calm one-line statement of the product's promise", "network": "who it connects: 'nodes' are 3-6 roles or "
+               "tools from the product text, 'caption' one line about them",
     "ui_native": "the real product UI rebuilt and used: 'type' is what the user types into its input, 'label' names the feature", "spotlight": "one UI detail lit up, with a callout label and one line",
 }
 
@@ -147,6 +154,11 @@ def apply(board: dict, answer: dict, product: dict | None = None) -> list[dict]:
             s["params"]["highlight"] = h.strip()
         elif str(s["params"].get("highlight", "")).lower() not in txt.lower():
             s["params"].pop("highlight", None)
+        if s["template"] == "kinetic_sentence":   # one emphasis word per line, and it must be in that line
+            lines = s["params"].get("lines") or []
+            emph = a.get("emphasis") if isinstance(a.get("emphasis"), list) else []
+            s["params"]["emphasis"] = [e if isinstance(e, str) and e.lower() in ln.lower() else "" for ln, e in
+                                       zip(lines, emph + [""] * len(lines))]
         if s["template"] == "features" and isinstance(a.get("items"), list):
             for it, new in zip(s["params"].get("items", []), a["items"]):
                 if isinstance(new, dict):

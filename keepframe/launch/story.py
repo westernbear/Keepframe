@@ -243,9 +243,19 @@ def board(product: dict, style: dict | None = None, *, size=(1920, 1080), fps: i
     plan: list[tuple[str, dict, float]] = []
     PRIO = {"title": 0, "ui_plane": 0, "logo": 0, "ui_hero": 1, "prompt": 1, "ui_zoom": 2, "features": 2, "stat": 3,
             "split": 3, "words": 4, "mobile": 4, "typewriter_hero": 0, "blur_title": 1, "cards_dof": 2, "flash": 3,
-            "device3d": 1, "layers": 2, "spotlight": 2, "orbit": 3, "ui_native": 0.5}   # rebuilt UI outranks screenshots
+            "device3d": 1, "layers": 2, "spotlight": 2, "orbit": 3, "ui_native": 0.5,
+            "kinetic_sentence": 0, "macro_ui": 1.5, "network": 2.5, "orbs": 3}   # rebuilt UI outranks screenshots
     head = product.get("headline") or name
     hl = max(re.findall(r"[A-Za-z]+", head) or [name], key=len)
+    if motifs & {"narrative_text", "mixed_type"}:
+        # studio hooks are a short story told in kinetic type (Researchly, Codex): problem lines, then the turn;
+        # the LLM rewrites these lines, the heuristic splits the page's own description
+        src = product.get("description") or product.get("subheadline") or head
+        parts = [x.strip() for x in re.split(r"(?<=[.!?])\s+|,\s+|\s+(?:but|and|so)\s+", src) if len(x.strip().split()) >= 2][:2]
+        lines = [_words(x, 6) for x in parts] + [_words(head, 6)]
+        style_k = "color" if "photo" == read.get("background") or read.get("theme") == "colorful" else "serif"
+        plan.append(("kinetic_sentence", {"lines": lines[:3], "emphasis": [""] * len(lines[:3]), "style": style_k},
+                     max(shot_len, len(lines[:3]) * 4 * beat)))
     if shots_img and (("tilted_plane" in (read.get("ui_treatment") or [])) if read.get("ui_treatment") else calm):
         plan.append(("ui_plane", {"shot": shot_ref(shots_img[0]), "focus": focus_region(Path(shot_ref(shots_img[0])["_file"])),
                                   "caption": _words(head, 7), "highlight": hl}, shot_len + 2 * beat))
@@ -273,6 +283,10 @@ def board(product: dict, style: dict | None = None, *, size=(1920, 1080), fps: i
         # remain the fallback (user tip 2026-12-09: rebuild the UI in the video rather than show the capture)
         natives = [(s, native_spec(s, root)) for s in shots_img]
         natives = [(s, u) for s, u in natives if u]
+        if "macro_ui" in motifs and natives:
+            inp = next((u for _, u in natives if any(n.get("type") == "input" for n in u["nodes"])), natives[0][1])
+            plan.append(("macro_ui", {"ui": inp, "target": "input", "text": _words(product.get("demo_prompt") or (feats[0]["title"] if feats else name), 6)},
+                         max(shot_len, 6 * beat)))
         for i, (s, u) in enumerate(natives[:2]):
             label = feats[i]["title"] if i < len(feats) else None
             has_input = any(n.get("type") == "input" for n in u["nodes"])
@@ -315,6 +329,11 @@ def board(product: dict, style: dict | None = None, *, size=(1920, 1080), fps: i
                                   "items": [{"title": _words(f["title"], 3), "body": _short(f.get("body", ""), 6),
                                              "icon": _icon(f["title"] + " " + (f.get("body") or ""))} for f in feats]},
                      shot_len + 2 * beat))
+    if "network" in motifs and len(feats) >= 3:
+        plan.append(("network", {"center": name, "nodes": [_words(f["title"], 2) for f in (product.get("features") or [])[:6]],
+                                 "caption": _short(product.get("subheadline") or "", 8)}, shot_len + 2 * beat))
+    if "3d_objects" in motifs:
+        plan.append(("orbs", {"text": _short(product.get("subheadline") or head, 7)}, shot_len))
     st = _stat(product)
     if st:
         plan.append(("stat", st, shot_len))
@@ -338,7 +357,7 @@ def board(product: dict, style: dict | None = None, *, size=(1920, 1080), fps: i
 
     # text-only shots last as long as their copy needs (0.35 s/word + 1 s for the entrance), not a fixed shot length:
     # studio text dwell median 0.8 s per text region; ours was z +5.3 on the Raycast-style edit
-    TEXT_ONLY = {"typewriter_hero", "title", "blur_title"}
+    TEXT_ONLY = {"typewriter_hero", "title", "blur_title"}   # kinetic_sentence sizes itself per line
 
     def _need(tpl, params):
         words = len(" ".join(str(params.get(k, "")) for k in ("text", "kicker", "sub")).split())

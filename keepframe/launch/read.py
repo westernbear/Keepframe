@@ -21,7 +21,7 @@ VOCAB = {
                      "recreated_ui"],
     "transitions": ["cut", "whip", "zoom", "fade", "slide", "iris", "panel", "morph"],
     "motifs": ["typing", "cursor_click", "kinetic_type", "counters", "logo_wall", "depth_of_field", "glow", "grain",
-               "3d_objects", "rapid_text", "blur_in"],
+               "3d_objects", "rapid_text", "blur_in", "mixed_type", "macro_ui", "network", "narrative_text"],
 }
 LISTS = {"ui_treatment", "transitions", "motifs"}
 
