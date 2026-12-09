@@ -46,6 +46,28 @@ def run(out_dir: Path, *, ref: Path | None = None, url: str | None = None, promp
         from .ingest import ingest
         product = ingest(url, prompt, out_dir / "product")
         msgs += product.get("messages", [])
+    # screenshots without a DOM spec are rebuilt from pixels (OCR + panels), kept only when the static render matches
+    try:
+        from .uirecreate import fidelity, recreate
+        pdir = out_dir / "product"
+        changed = False
+        for sh in product.get("screenshots") or []:
+            if sh.get("kind") != "ui" or sh.get("spec"):
+                continue
+            spec_rel = str(Path(sh["path"]).with_suffix(".json")).replace("\\", "/")
+            ui = recreate(pdir / sh["path"], pdir / spec_rel, pdir / Path(sh["path"]).parent)
+            fid = fidelity(ui, pdir / sh["path"]) if ui.get("nodes") else {}
+            if fid.get("l1") is not None and fid["l1"] <= 0.06:
+                ui["fidelity"] = {k: fid[k] for k in ("l1", "regions_bad")}
+                for n in ui.get("nodes", []):   # recreate() writes crops relative to the assets dir; specs use product-relative
+                    if n.get("crop") and not str(n["crop"]).startswith(("file:", str(Path(sh["path"]).parent))):
+                        n["crop"] = (Path(sh["path"]).parent / n["crop"]).as_posix()
+                (pdir / spec_rel).write_text(json.dumps(ui, indent=1, ensure_ascii=False), encoding="utf-8")
+                sh["spec"] = spec_rel; changed = True
+        if changed:
+            (pdir / "product.json").write_text(json.dumps(product, indent=1, ensure_ascii=False), encoding="utf-8")
+    except Exception as e:  # noqa: BLE001 - screenshots stay usable
+        _msg(msgs, "ui_recreate_failed", repr(e)[:300])
     timing["ingest"] = round(time.time() - t, 1); t = time.time()
 
     style, rd = None, None
