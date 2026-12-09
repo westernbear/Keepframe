@@ -8,6 +8,10 @@ Keepframe turns flat **2D motion graphics and UI screen recordings** into editab
 
 [Quickstart](#quickstart) · [Worked example](docs/example.md) · [Documentation](docs/README.md) · [After Effects](#after-effects) · [Releases](https://github.com/westernbear/Keepframe/releases)
 
+<video src="docs/assets/keepframe-launch.mp4" poster="docs/assets/keepframe-launch-poster.jpg" controls muted loop playsinline width="100%"></video>
+
+Keepframe's own launch video, generated with `keepframe launch`: the reference's style is measured, the copy is written from the product page, and the UI is rebuilt natively inside the video. See [Launch videos](#launch-videos).
+
 ![Keepframe review screen with detection boxes, appearance tracks, and the selected object's measurements](docs/qa/reference-analysis/desktop.png)
 
 ## Quickstart

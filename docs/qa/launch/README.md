@@ -190,3 +190,21 @@ network, orbs, counter, blur title, logo). Two spec gates came from reading it: 
 dropped above L1 0.09 (Notion's overlapping carousel card rebuilt as an empty panel with cut-off text), and a spec
 whose image crops cover more than half of the capture is not a rebuild (Notion's hero image scored L1 0.003 because
 it was the image). Orbs use one hue; the reference's blue spheres read as a set, red-and-blue read as a clash.
+
+## Round 6: Keepframe's own launch video (2026-12-09)
+
+`keepframe launch` applied to Keepframe itself: reference DdZPXX6tQgH (AutoInvoice reel read: narrative kinetic
+hook, macro/rebuilt UI, network, orbs, blur-in sign-off), product ingested from the local app, 1920x1080, 35 s.
+All app pages were captured (home, library, new, review, agent); the agent page's frame panels were black in the
+capture (localhost frame responses stall), so Agent is explained by card/network/prompt instead of a screenshot.
+
+Shots: kinetic hook ("Upload a clip. / Keepframe measures every move. / Keep what matters."), laptop reveal of the
+review screen, two native UI rebuilds (review screen, home page), split, card row (Upload, Analyze, Review, Agent,
+Export, Verify, Library), network of the six core features, gold orbs, blur title, logo end card with the GitHub URL.
+Copy is heuristic (no LLM token in the run): product fields were written as complete short sentences so the
+word-truncation in `_short`/`_words` cannot cut a line mid-thought.
+
+Remaining QC issues, accepted for this round: `unsafe` text in the two rebuilt-UI shots (review labels "Graphic"/
+"Type" overlap after the zoom; home headline crop cuts "Pick" at the left edge for 13 frames) and 0.4 s dead air
+before the logo shot. Output: `docs/assets/keepframe-launch.mp4` (720p, 1.8 MB, embedded in the README) with
+`docs/assets/keepframe-launch-poster.jpg`; full-res master and credits stay in the eval workspace.
