@@ -196,6 +196,30 @@ def test_ui_screenshot_beats_photo(tmp_path):
 
 
 @pytest.mark.browser
+def test_dom_built_mockup_beats_marketing_text(tmp_path):
+    site = tmp_path / "site"
+    site.mkdir()
+    (site / "dom_mockup.html").write_text((DATA / "dom_mockup.html").read_text(encoding="utf-8"),
+                                          encoding="utf-8")
+    server, base = _serve(site)
+    try:
+        out = tmp_path / "out"
+        product = ingest(base + "/dom_mockup.html", "", out, timeout_s=20)
+    finally:
+        server.shutdown()
+        server.server_close()
+
+    ui = [s for s in product["screenshots"] if s["kind"] == "ui"]
+    # the div-built app mockup is the only product UI; the bordered marketing text
+    # column next to it (30+ descendants, 12px captions) is a text-only column.
+    assert len(ui) == 1, product["screenshots"]
+    shot = ui[0]
+    assert shot["source"] == "dom"
+    assert 860 <= shot["w"] <= 900 and 520 <= shot["h"] <= 560
+    assert shot["ui_score"] > 0.2
+
+
+@pytest.mark.browser
 def test_logo_wall_below_header_never_wins(tmp_path):
     site = tmp_path / "site"
     site.mkdir()

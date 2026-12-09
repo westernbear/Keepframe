@@ -280,17 +280,22 @@ JS_UI = r"""() => {
       && parseFloat(cs.opacity || '1') > 0.1; };
   const out = [];
   const seen = new Set();
-  const add = (el, score, why) => {
-    if (!el || seen.has(el) || !vis(el) || out.length >= 60) return;
+  const mediaTag = tag => ['img', 'picture', 'video', 'canvas'].includes(tag);
+  const add = (el, score, why, opts) => {
+    opts = opts || {};
+    if (!el || seen.has(el) || !vis(el) || out.length >= 120) return false;
     const r = el.getBoundingClientRect();
-    if (r.width < 480 || r.height < 270 || r.height > 3000 || r.width > 5000) return;
+    if (r.width < (opts.minW || 480) || r.height < (opts.minH || 270)
+        || r.height > (opts.maxH || 3000) || r.width > (opts.maxW || 5000)) return false;
     const tag = el.tagName.toLowerCase();
-    if (tag === 'div' && getComputedStyle(el).backgroundImage === 'none'
-        && !el.querySelector('img, svg, video, canvas')) return;
+    if (!opts.dom && tag === 'div' && getComputedStyle(el).backgroundImage === 'none'
+        && !el.querySelector('img, svg, video, canvas')) return false;
     seen.add(el);
     el.setAttribute('data-kf-sec', String(out.length));
     out.push({ i: out.length, x: r.left + scrollX, y: r.top + scrollY,
-               w: Math.round(r.width), h: Math.round(r.height), tag, why, score });
+               w: Math.round(r.width), h: Math.round(r.height), tag, why,
+               source: opts.source || (mediaTag(tag) ? 'media' : 'dom'), score });
+    return true;
   };
   // 1) large boxes that look like product UI
   for (const el of document.querySelectorAll('img, picture, video, canvas, [class*="screenshot" i], [class*="hero" i], [class*="product" i], [class*="demo" i], [class*="dashboard" i], [class*="app-preview" i]')) {
@@ -307,6 +312,52 @@ JS_UI = r"""() => {
   // 2) product shots anywhere in the page (feature sections, not just the hero): any
   //    <img>/<picture>/<video> at least 480x270 (enforced by add() above)
   for (const el of document.querySelectorAll('img, picture, video')) add(el, 3, el.tagName.toLowerCase());
+
+  // 3) DOM-built app mockups: SaaS homepages often show the product as plain divs, so
+  //    a box between 480x270 and 1920x1400 with many descendants, small text, a card
+  //    look (rounded/border/shadow), no h1, outside page chrome and with real visual
+  //    blocks (not a text-only column) is a product-UI candidate too.
+  const h1 = [...document.querySelectorAll('h1')].find(vis) || null;
+  const chrome = el => el.closest('header, footer, nav, [role="banner"], [role="navigation"], [role="contentinfo"]');
+  const transparent = c => !c || c === 'transparent' || /^rgba\(0,\s*0,\s*0,\s*0\)$/.test(c);
+  const sides = ['Top', 'Right', 'Bottom', 'Left'];
+  let domKept = 0;
+  for (const el of document.querySelectorAll('div, section, figure, article')) {
+    if (domKept >= 12) break;
+    if (!vis(el) || chrome(el)) continue;
+    if (h1 && (el.contains(h1) || h1.contains(el))) continue;
+    const r = el.getBoundingClientRect();
+    if (r.width < 480 || r.height < 270 || r.width > 1920 || r.height > 1400) continue;
+    const cs = getComputedStyle(el);
+    const rounded = (parseFloat(cs.borderTopLeftRadius) || 0) >= 4;
+    const bordered = sides.some(s => (parseFloat(cs['border' + s + 'Width']) || 0) >= 1
+                                   && cs['border' + s + 'Style'] !== 'none');
+    const shadow = !!cs.boxShadow && cs.boxShadow !== 'none';
+    if (!rounded && !bordered && !shadow) continue;
+    let total = 0, small = 0, blocks = 0;
+    for (const d of el.querySelectorAll('*')) {
+      if (++total > 400) break;
+      const dcs = getComputedStyle(d);
+      if (dcs.display === 'none' || dcs.visibility === 'hidden') continue;
+      let direct = '';
+      for (const n of d.childNodes) if (n.nodeType === 3) direct += n.textContent;
+      if (direct.trim().length > 1) {
+        const fs = parseFloat(dcs.fontSize) || 0;
+        if (fs > 0 && fs <= 14) small++;
+      }
+      const hasBorder = sides.some(s => (parseFloat(dcs['border' + s + 'Width']) || 0) >= 1);
+      if (!transparent(dcs.backgroundColor) || hasBorder
+          || (dcs.boxShadow && dcs.boxShadow !== 'none')
+          || ['IMG', 'SVG', 'CANVAS', 'VIDEO', 'INPUT', 'BUTTON', 'TABLE', 'TR', 'TD', 'TH', 'HR'].includes(d.tagName)) blocks++;
+    }
+    if (total < 25 || small < 2 || blocks < 6) continue;
+    const ar = r.width / Math.max(1, r.height);
+    // Below media (score 3): a DOM box adds coverage but never displaces a real
+    // product screenshot it overlaps.
+    const score = 1.8 + (rounded ? 0.3 : 0) + (shadow ? 0.2 : 0)
+                + (ar >= 1.2 && ar <= 2.2 ? 0.3 : 0) + (total <= 150 ? 0.2 : 0);
+    if (add(el, score, 'dom', { dom: true, maxW: 1920, maxH: 1400 })) domKept++;
+  }
   return out;
 }"""
 
@@ -666,7 +717,7 @@ def _shot_ui(page, product, assets, note) -> None:
             if info["drop"]:
                 note("ui_dropped", f'candidate {c["i"]} ({c["why"]}, {c["w"]}x{c["h"]}): {info["drop"]}')
                 continue
-            shots.append({"png": png, "y": c["y"], **info})
+            shots.append({"png": png, "y": c["y"], "source": c.get("source") or "media", **info})
         except Exception as exc:
             note("ui_capture_failed", f'candidate {c["i"]}: {str(exc)[:150]}')
     try:
@@ -690,7 +741,8 @@ def _shot_ui(page, product, assets, note) -> None:
         size = _save_png(s["png"], assets / f"ui_{k}.png")
         if size:
             product["screenshots"].append({"path": f"{ASSET_DIR}/ui_{k}.png", "kind": "ui",
-                                           "w": size[0], "h": size[1], "ui_score": s["score"]})
+                                           "w": size[0], "h": size[1], "ui_score": s["score"],
+                                           "source": s["source"]})
     if not kept:
         note("no_ui_kept", "every product-UI candidate was dropped by the UI-likeness check")
 

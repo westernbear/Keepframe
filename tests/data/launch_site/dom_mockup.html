@@ -1,0 +1,161 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Mock Co | The product is boxes</title>
+<meta property="og:site_name" content="Mock Co">
+<meta name="description" content="Mock Co shows its product as DOM-built app UI, next to a marketing text column.">
+<style>
+  body { margin: 0; font-family: Arial, sans-serif; background: #f5f6f8; color: #16181d; }
+  header { padding: 18px 48px; background: #ffffff; font-size: 15px; }
+  header a { color: #16181d; text-decoration: none; }
+  h1 { margin: 36px 48px 10px; font-size: 44px; letter-spacing: -0.5px; }
+  .lede { margin: 0 48px 28px; font-size: 18px; color: #3a404c; max-width: 640px; }
+  /* DOM-built app mockup: every panel, row and label is a div/span. */
+  .mock { width: 880px; height: 540px; margin: 0 0 48px 48px; display: flex; overflow: hidden;
+          background: #ffffff; border: 1px solid #d8dde6; border-radius: 14px;
+          box-shadow: 0 18px 40px rgba(20, 30, 50, .14); }
+  .side { width: 210px; flex: none; padding: 14px 10px; background: #f7f8fb; border-right: 1px solid #e6e9f0; }
+  .brand { height: 26px; margin: 2px 8px 16px; border-radius: 6px; background: #2f6bff; }
+  .item { display: flex; align-items: center; gap: 8px; height: 30px; padding: 0 8px; border-radius: 6px;
+          font-size: 11px; color: #4a5261; }
+  .item.on { background: #e8eefc; color: #1f4fd1; }
+  .ico { width: 12px; height: 12px; flex: none; border-radius: 3px; background: #aab6cc; }
+  .main { flex: 1; min-width: 0; padding: 16px 18px; }
+  .topbar { display: flex; align-items: center; justify-content: space-between; height: 28px; margin-bottom: 14px; }
+  .title { font-size: 14px; font-weight: bold; }
+  .pill { width: 68px; height: 18px; border-radius: 9px; background: #e8eefc; }
+  .body { display: flex; gap: 14px; }
+  .table { flex: 1; min-width: 0; border: 1px solid #e6e9f0; border-radius: 8px; overflow: hidden; }
+  .tr { display: flex; border-top: 1px solid #eef1f6; }
+  .tr:first-child { border-top: 0; background: #fafbfd; }
+  .td { flex: 1; min-width: 0; padding: 8px 10px; font-size: 11px; color: #3d4553;
+        white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .td.n { flex: 1.4; }
+  .tag { display: inline-block; width: 40px; height: 12px; border-radius: 6px; background: #dff0e6; }
+  .tag.warn { background: #fdeedc; }
+  .detail { width: 236px; flex: none; }
+  .card { padding: 12px; border: 1px solid #e6e9f0; border-radius: 8px; margin-bottom: 12px; }
+  .card h3 { margin: 0 0 10px; font-size: 11px; color: #5a6270; font-weight: normal; }
+  .chart { display: flex; align-items: flex-end; gap: 8px; height: 110px; }
+  .bar { flex: 1; border-radius: 3px 3px 0 0; background: #2f6bff; }
+  .bar.alt { background: #9db7ff; }
+  .act { display: flex; align-items: center; gap: 8px; height: 24px; font-size: 10px; color: #4a5261; }
+  .ava { width: 14px; height: 14px; flex: none; border-radius: 50%; background: #c7d2e8; }
+  .ava.b { background: #ffd8a8; } .ava.c { background: #b9e6c9; } .ava.d { background: #e4c7f5; }
+  /* Big marketing text column: bordered card, many descendants, small captions - but no
+     visual blocks, so it must never be taken for product UI. */
+  .marketing { max-width: 720px; margin: 0 0 60px 48px; padding: 34px 38px 40px;
+               background: #ffffff; border: 1px solid #e2e6ee; border-radius: 12px; }
+  .marketing h2 { font-size: 34px; margin: 0 0 14px; }
+  .marketing p { font-size: 18px; line-height: 1.6; color: #3a404c; margin: 0 0 14px; }
+  .marketing ul { font-size: 17px; line-height: 1.7; color: #3a404c; margin: 0 0 14px; padding-left: 22px; }
+  .marketing .meta { font-size: 12px; color: #7a8291; }
+  .marketing .fine { font-size: 11px; color: #8a91a0; }
+  .marketing a { color: #2f6bff; text-decoration: none; }
+</style>
+</head>
+<body>
+<header><a href="/">Mock Co</a></header>
+<main>
+  <h1>Your product, built from boxes</h1>
+  <p class="lede">Mock Co renders its app as plain DOM. There is no screenshot image anywhere on this page.</p>
+
+  <div class="mock" id="mock">
+    <div class="side">
+      <div class="brand"></div>
+      <div class="item on"><span class="ico"></span>Inbox</div>
+      <div class="item"><span class="ico"></span>My issues</div>
+      <div class="item"><span class="ico"></span>Projects</div>
+      <div class="item"><span class="ico"></span>Roadmap</div>
+      <div class="item"><span class="ico"></span>Cycles</div>
+      <div class="item"><span class="ico"></span>Views</div>
+      <div class="item"><span class="ico"></span>Members</div>
+      <div class="item"><span class="ico"></span>Settings</div>
+      <div class="item"><span class="ico"></span>Help</div>
+    </div>
+    <div class="main">
+      <div class="topbar"><div class="title">Team issues</div><div class="pill"></div></div>
+      <div class="body">
+        <div class="table">
+          <div class="tr">
+            <div class="td n">Issue</div><div class="td">Owner</div><div class="td">Status</div>
+          </div>
+          <div class="tr">
+            <div class="td n">Sidebar collapses on narrow screens</div><div class="td">ana</div><div class="td"><span class="tag"></span></div>
+          </div>
+          <div class="tr">
+            <div class="td n">Keyboard shortcuts for the board</div><div class="td">rui</div><div class="td"><span class="tag warn"></span></div>
+          </div>
+          <div class="tr">
+            <div class="td n">Empty state for saved views</div><div class="td">mia</div><div class="td"><span class="tag"></span></div>
+          </div>
+          <div class="tr">
+            <div class="td n">Dark mode audit</div><div class="td">noa</div><div class="td"><span class="tag"></span></div>
+          </div>
+          <div class="tr">
+            <div class="td n">Bulk edit labels</div><div class="td">ana</div><div class="td"><span class="tag warn"></span></div>
+          </div>
+          <div class="tr">
+            <div class="td n">Faster issue search</div><div class="td">rui</div><div class="td"><span class="tag"></span></div>
+          </div>
+          <div class="tr">
+            <div class="td n">Mobile triage sheet</div><div class="td">mia</div><div class="td"><span class="tag"></span></div>
+          </div>
+          <div class="tr">
+            <div class="td n">Cycle progress widget</div><div class="td">noa</div><div class="td"><span class="tag warn"></span></div>
+          </div>
+          <div class="tr">
+            <div class="td n">Slack digest per project</div><div class="td">ana</div><div class="td"><span class="tag"></span></div>
+          </div>
+        </div>
+        <div class="detail">
+          <div class="card">
+            <h3>Issues closed</h3>
+            <div class="chart">
+              <div class="bar" style="height: 42px"></div>
+              <div class="bar alt" style="height: 66px"></div>
+              <div class="bar" style="height: 88px"></div>
+              <div class="bar alt" style="height: 54px"></div>
+              <div class="bar" style="height: 102px"></div>
+              <div class="bar alt" style="height: 74px"></div>
+              <div class="bar" style="height: 96px"></div>
+            </div>
+          </div>
+          <div class="card">
+            <h3>Activity</h3>
+            <div class="act"><span class="ava"></span>ana closed KF-182</div>
+            <div class="act"><span class="ava b"></span>rui moved KF-176</div>
+            <div class="act"><span class="ava c"></span>mia opened KF-190</div>
+            <div class="act"><span class="ava d"></span>noa tagged KF-171</div>
+            <div class="act"><span class="ava"></span>ana commented</div>
+            <div class="act"><span class="ava b"></span>rui merged the fix</div>
+            <div class="act"><span class="ava c"></span>mia shipped KF-160</div>
+            <div class="act"><span class="ava d"></span>noa planned cycle 8</div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <section class="marketing" id="marketing">
+    <h2>Why teams choose Mock Co</h2>
+    <p>Mock Co keeps the whole product in plain HTML, so every panel is <strong>real text</strong> and every row is a real element. Nothing is a flat image.</p>
+    <p>That means search engines, screen readers and your own scripts can all read the interface. It also means the UI scales to any screen without blur.</p>
+    <ul>
+      <li>Boards that stay fast <span class="meta">· 2 min setup</span></li>
+      <li>Issues with owners <span class="meta">· no extra seats</span></li>
+      <li>Roadmaps you can share <span class="meta">· public links</span></li>
+      <li>Cycles without the ceremony <span class="meta">· auto rollover</span></li>
+      <li>Views for every team <span class="meta">· saved filters</span></li>
+      <li>Search that keeps up <span class="meta">· instant</span></li>
+      <li>Members and roles <span class="meta">· SSO ready</span></li>
+      <li>Settings that make sense <span class="meta">· per project</span></li>
+      <li>Help when you need it <span class="meta">· humans</span></li>
+    </ul>
+    <p>Teams at <a href="#">Northwind</a>, <a href="#">Contoso</a> and <a href="#">Initech</a> run their whole week here, from the first triage to the final release note.</p>
+    <p class="fine">Mock Co Inc <span>·</span> San Francisco <span>·</span> Privacy <span>·</span> Terms</p>
+  </section>
+</main>
+</body>
+</html>
