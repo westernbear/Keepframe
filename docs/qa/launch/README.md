@@ -183,3 +183,10 @@ My read of the outputs: the Researchly-style hook ("Lost *context*. Missed *know
 the reference; the Codex-style huge type carried 6-word lines and became unreadable pans; fixed in two steps (at most 2 words per
 huge line, words sized to ~1.1x the frame with a 6 % pan) and re-rendered: lines now read, edges crop; the photo end card works; network and orbs were dropped by duration fitting in
 20 s edits.
+
+35 s Researchly-style edit of Notion (commit after b2a8d76): all new shot types now appear (kinetic hook with serif
+emphasis "Never lose team *knowledge*. Know what *everyone* knows.", laptop reveal, rebuilt UI, split, card row,
+network, orbs, counter, blur title, logo). Two spec gates came from reading it: DOM rebuilds are now measured and
+dropped above L1 0.09 (Notion's overlapping carousel card rebuilt as an empty panel with cut-off text), and a spec
+whose image crops cover more than half of the capture is not a rebuild (Notion's hero image scored L1 0.003 because
+it was the image). Orbs use one hue; the reference's blue spheres read as a set, red-and-blue read as a clash.
