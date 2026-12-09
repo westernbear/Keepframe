@@ -86,8 +86,9 @@ def request(board: dict, product: dict, prompt: str = "") -> list[dict]:
         cur = {k: s["params"].get(k) for k in slots if k in s["params"]}
         if s["template"] == "features":
             cur["items"] = [{"title": i.get("title"), "body": i.get("body")} for i in s["params"].get("items", [])]
+        # reading time 0.35 s/word (docs/research/.../pro-craft.md rule 1): short shots get fewer words
         want[s["id"]] = {"template": s["template"], "purpose": PURPOSE.get(s["template"], ""), "limits_chars": slots,
-                         "slots": sorted(cur)}
+                         "max_words_on_screen": max(2, int(s["dur"] / 0.35)), "slots": sorted(cur)}
     sys = ("You are the copywriter of a motion-design studio making a SaaS product launch video. Rewrite each shot's "
            "text slots so they read as punchy launch-video copy: short, concrete, parallel phrasing, no clichés, no "
            "emojis. Use ONLY facts in <product>; never invent numbers, customers, prices or features. Keep every "

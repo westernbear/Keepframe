@@ -471,7 +471,8 @@
     window.__duration = tl.duration();
     // layout QC at the current time: visible text that leaves the safe area, is too small to read, or collides
     window.__qc = (safe = 0.04, minPx = 22) => {
-      const sr = stage.getBoundingClientRect(), out = [], boxes = [];
+      const sr = stage.getBoundingClientRect(), out = [], boxes = [], seen = [];
+      window.__qcN = window.__qcN || 0;
       const shown = n => { let a = 1; for (let e = n; e && e !== stage; e = e.parentElement) {
         const cs = getComputedStyle(e); if (cs.display === "none" || cs.visibility === "hidden") return 0; a *= +cs.opacity; } return a; };
       document.querySelectorAll("#shots *").forEach(n => {
@@ -486,6 +487,9 @@
           if (!n.closest(".winview,.screen,.plane,.float")) out.push({code: "unsafe", shot, txt});
         if (px * (1080 / Math.min(W, H)) < minPx && !n.closest(".winview,.screen,.plane,.float,.urlpill")) out.push({code: "small", shot, txt, px: +px.toFixed(1)});
         boxes.push({r, shot, txt, n});
+        if (!n.dataset.qc) n.dataset.qc = String(++window.__qcN);
+        if (shown(n) >= 0.9 && !n.closest(".winview,.screen,.plane,.float"))
+          seen.push({id: n.dataset.qc, shot, words: n.textContent.trim().split(/\s+/).length});
       });
       for (let i = 0; i < boxes.length; i++) for (let j = i + 1; j < boxes.length; j++) {
         const a = boxes[i], b = boxes[j];
@@ -493,7 +497,8 @@
         const ix = Math.min(a.r.right, b.r.right) - Math.max(a.r.left, b.r.left), iy = Math.min(a.r.bottom, b.r.bottom) - Math.max(a.r.top, b.r.top);
         if (ix > 4 && iy > 4 && ix * iy > 0.25 * Math.min(a.r.width * a.r.height, b.r.width * b.r.height)) out.push({code: "overlap", shot: a.shot, txt: a.txt + " | " + b.txt});
       }
-      return out;
+      out.seen = seen;
+      return {issues: out, seen};
     };
     window.__seek = f => {
       tl.seek(Math.max(0, f) / FPS, false);

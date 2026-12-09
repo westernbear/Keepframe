@@ -16,18 +16,52 @@ def layout(html: Path, size, fps: float, duration: float, step_s: float = 0.25) 
 
     from .render import _open
     found: dict[tuple, dict] = {}
+    dwell: dict[str, dict] = {}
+    words_by_shot: dict[str, list[str]] = {}
     with sync_playwright() as p:
         browser, page = _open(p, Path(html), size, True)
         for t in np.arange(0, duration, step_s):
             page.evaluate("f => window.__seek(f)", float(t * fps))
-            for d in page.evaluate("() => window.__qc()"):
+            got = page.evaluate("() => window.__qc()")
+            for v in got["seen"]:
+                d = dwell.setdefault(v["id"], {"shot": v["shot"], "n": 0})
+                d["n"] += 1
+                words_by_shot.setdefault(v["shot"], []).append(v["id"])
+            for d in got["issues"]:
                 key = (d["code"], d.get("shot"), d.get("txt"))
                 if key not in found:
                     found[key] = {**d, "t": round(float(t), 2), "n": 0}
                 found[key]["n"] += 1
         browser.close()
-    # a defect visible for one sample is an in-between frame of a move; two or more is a held layout problem
-    return [d for d in found.values() if d["n"] >= 2]
+    out = [d for d in found.values() if d["n"] >= 2]
+    # reading time (pro-craft rule 1): each shot's on-screen copy must be readable for max(1.2 s, 0.35 s/word);
+    # measured as the time the shot's copy is fully visible (any text node at >= 90% opacity)
+    by_shot: dict[str, float] = {}
+    for d in dwell.values():
+        by_shot[d["shot"]] = max(by_shot.get(d["shot"], 0.0), d["n"] * step_s)
+    nwords = words_needed(html)
+    for shot, held in by_shot.items():
+        need = max(1.2, min(3.0, 0.35 * nwords.get(shot, 0)))
+        if held + 1e-6 < need:
+            out.append({"code": "short_read", "shot": shot, "held": round(held, 2), "need": round(need, 2)})
+    return out
+
+
+def words_needed(html: Path) -> dict[str, int]:
+    """Words of copy per shot from the board embedded in the page (title/headline/caption/label/sub texts)."""
+    import json
+    import re
+    t = Path(html).read_text(encoding="utf-8")
+    m = re.search(r"window.BOARD = (\{.*?\});</script>", t, re.S)
+    if not m:
+        return {}
+    b = json.loads(m.group(1).replace("<\\/", "</"))
+    out = {}
+    for s in b["shots"]:
+        p = s.get("params", {})
+        txt = " ".join(str(p.get(k, "")) for k in ("text", "headline", "title", "caption", "label", "sub", "body", "tagline"))
+        out[s["id"]] = len(txt.split())
+    return out
 
 
 def dead_air(frames_dir: Path, fps: float, min_s: float = 0.35, edge_frac: float = 0.0015) -> list[dict]:
@@ -81,8 +115,23 @@ def preview(board: dict, out_dir: Path, gpu: bool = True) -> dict:
 
 def repair(board: dict, issues: list[dict]) -> list[dict]:
     """Dead air at the start of a shot: give the shot a lead so its entrance is already under way when it appears.
-    Returns what was changed. Layout issues are reported, not repaired."""
+    Copy held too briefly: lengthen that shot by whole beats and move the later shots. Returns what was changed.
+    Other layout issues are reported, not repaired."""
     changed = []
+    beat = board.get("beat") or 60 / board.get("bpm", 120)
+    for d in issues:
+        if d["code"] != "short_read":
+            continue
+        idx = next((i for i, s in enumerate(board["shots"]) if s["id"] == d["shot"]), None)
+        if idx is None or board["shots"][idx].get("_read_fixed"):
+            continue
+        add = beat * max(1, -(-(d["need"] - d["held"]) // beat))
+        board["shots"][idx]["dur"] = round(board["shots"][idx]["dur"] + add, 4)
+        board["shots"][idx]["_read_fixed"] = True
+        for s in board["shots"][idx + 1:]:
+            s["start"] = round(s["start"] + add, 4)
+        board["duration"] = round(board["duration"] + add, 4)
+        changed.append({"shot": d["shot"], "added_s": round(add, 3), "short_read": [d["held"], d["need"]]})
     starts = [s["start"] - (0 if s.get("in", "cut") == "cut" or i == 0 else s.get("td", 0.3)) for i, s in enumerate(board["shots"])]
     for d in issues:
         if d["code"] != "dead_air":
