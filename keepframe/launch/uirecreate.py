@@ -60,11 +60,8 @@ ICON_MAX = 44
 IMAGE_MIN_AREA = 0.0012
 
 PLACEHOLDER_WORDS = re.compile(
-    r"(?i)\b(search|type|ask|filter|find|message|enter|command|quick ?link|prompt|query)\b")
+    r"(?i)\b(search|type|ask|filter|find|message|enter|command|quick ?link|prompt|query)")
 CJK = re.compile(r"[\u3000-\u9fff\uac00-\ud7af]")
-
-_ID = {}
-
 
 # --------------------------------------------------------------------------- I/O
 
@@ -128,11 +125,6 @@ def _saturation(rgb) -> float:
 
 def _box(x0, y0, x1, y1) -> list[int]:
     return [int(round(x0)), int(round(y0)), int(max(0, x1 - x0)), int(max(0, y1 - y0))]
-
-
-def _xyxy(box) -> tuple[int, int, int, int]:
-    x, y, w, h = box
-    return int(x), int(y), int(x + w), int(y + h)
 
 
 def _area(box) -> int:
@@ -464,7 +456,7 @@ def _build_panels(rgb: np.ndarray, bg: np.ndarray) -> list[dict]:
         x, y, w, h = box
         region = rgb[y:y + h, x:x + w]
         fill = bg if w * h >= 0.98 * W * H else (_median_colour(region) if region.size else c["fill"])
-        border, bw = _edge_colour(rgb, box)
+        border, _ = _edge_colour(rgb, box)
         panels.append({
             "id": f"p{i + 1}", "type": "panel", "box": box, "fill": _hex(fill),
             "_fill": fill, "border": _hex(border) if border is not None else None,
@@ -520,7 +512,7 @@ def _busy_mask(rgb: np.ndarray, exclude: np.ndarray) -> np.ndarray:
 def _image_nodes(rgb: np.ndarray, text_mask: np.ndarray, lines: list[dict],
                  assets: Path, base: Path, stem: str) -> list[dict]:
     busy = _busy_mask(rgb, text_mask)
-    n, labels, stats, _ = cv2.connectedComponentsWithStats(busy.astype(np.uint8), 8)
+    n, _, stats, _ = cv2.connectedComponentsWithStats(busy.astype(np.uint8), 8)
     H, W = rgb.shape[:2]
     out: list[dict] = []
     for i in range(1, n):
@@ -546,6 +538,46 @@ def _image_nodes(rgb: np.ndarray, text_mask: np.ndarray, lines: list[dict],
     return out
 
 
+def _residual_images(rgb: np.ndarray, panels: list[dict], text_mask: np.ndarray, bg: np.ndarray,
+                     assets: Path, base: Path, stem: str, existing: list[dict]) -> list[dict]:
+    """Anything the flat panels and text do not explain is kept as an image crop (photos, gradients)."""
+    flat = np.empty_like(rgb)
+    flat[:] = np.uint8(bg)
+    for p in sorted(panels, key=lambda d: -_area(d["box"])):
+        x, y, w, h = p["box"]
+        flat[y:y + h, x:x + w] = np.uint8(_rgb(p["fill"]))
+    err = np.abs(rgb.astype(np.int16) - flat.astype(np.int16)).mean(axis=2)
+    mask = ((err > 28) & ~text_mask).astype(np.uint8)
+    mask = cv2.morphologyEx(mask, cv2.MORPH_OPEN, np.ones((3, 3), np.uint8))
+    mask = cv2.morphologyEx(mask, cv2.MORPH_CLOSE, np.ones((5, 5), np.uint8))
+    n, _, stats, _ = cv2.connectedComponentsWithStats(mask, 8)
+    H, W = rgb.shape[:2]
+    out: list[dict] = []
+    taken = [m["box"] for m in existing]
+    for i in range(1, n):
+        x, y, w, h, area = (int(v) for v in stats[i])
+        if area < max(400, 0.002 * H * W) or w < 12 or h < 12:
+            continue
+        region = rgb[y:y + h, x:x + w]
+        grey = cv2.cvtColor(region, cv2.COLOR_RGB2GRAY)
+        colours = len(np.unique((region // 16).reshape(-1, 3), axis=0))
+        if colours < 24 and float(grey.std()) < 12:
+            continue
+        cover = text_mask[y:y + h, x:x + w].mean()
+        if cover > 0.35:
+            continue
+        box = _box(x, y, x + w, y + h)
+        if any(_iou(box, b) > 0.5 for b in taken):
+            continue
+        taken.append(box)
+        out.append({"id": "", "type": "image", "box": box,
+                    "crop": _save_crop(rgb, box, assets, base, stem, "m", len(existing) + len(out) + 1),
+                    "radius": 0, "parent": None})
+        if len(existing) + len(out) >= 12:
+            break
+    return out
+
+
 def _icon_nodes(rgb: np.ndarray, lines: list[dict], panels: list[dict],
                 assets: Path, base: Path, stem: str, used: np.ndarray) -> list[dict]:
     """Small non-text blobs sitting next to a text line."""
@@ -558,7 +590,7 @@ def _icon_nodes(rgb: np.ndarray, lines: list[dict], panels: list[dict],
         mask[y:y + h, x:x + w] |= d > 14
     mask &= ~_text_mask((H, W), lines, pad=3) & ~used
     mask = cv2.morphologyEx(mask.astype(np.uint8), cv2.MORPH_CLOSE, np.ones((3, 3), np.uint8))
-    n, labels, stats, cents = cv2.connectedComponentsWithStats(mask, 8)
+    n, _, stats, _ = cv2.connectedComponentsWithStats(mask, 8)
     cands: list[dict] = []
     for i in range(1, n):
         x, y, w, h, area = (int(v) for v in stats[i])
@@ -735,7 +767,7 @@ def _classify(panels: list[dict], texts: list[dict], bg_fill: np.ndarray) -> Non
             if best is not None and len(inside) == 1:
                 p["type"] = "button"
                 p["text"] = best["text"]
-                p["color"] = best["_color"]
+                p["color"] = _hex(best["_color"])
                 drop_text.add(best["id"])
     for t in texts:
         if t["id"] in drop_text:
@@ -770,11 +802,16 @@ def _spec(rgb: np.ndarray, lines: list[dict], png: Path, base: Path, assets: Pat
     panels = _build_panels(rgb, bg)
     text_mask = _text_mask((H, W), lines, pad=2)
     images = _image_nodes(rgb, text_mask, lines, assets, base, stem)
+    images += _residual_images(rgb, panels, text_mask, bg, assets, base, stem, images)
     used = np.zeros((H, W), bool)
     for m in images:
         x, y, w, h = m["box"]
         used[y:y + h, x:x + w] = True
     icons = _icon_nodes(rgb, lines, panels, assets, base, stem, used)
+    for j, m in enumerate(images):
+        m["id"] = f"m{j + 1}"
+    for j, c in enumerate(icons):
+        c["id"] = f"c{j + 1}"
 
     texts: list[dict] = []
     for i, ln in enumerate(lines):
@@ -795,6 +832,7 @@ def _spec(rgb: np.ndarray, lines: list[dict], png: Path, base: Path, assets: Pat
 
     content = [n for n in [*images, *icons, *texts] if not n.get("_drop")]
     panels = [p for p in panels if not p.get("_drop")]
+    texts = [t for t in texts if not t.get("_drop")]
     groups, focus = _groups(content, panels)
 
     order = {"panel": 0, "image": 1, "icon": 2, "input": 3, "button": 4, "text": 5}
@@ -819,8 +857,11 @@ def _clean(node: dict) -> dict:
         out.pop("role", None)
         out.pop("shadow", None)
     for k in ("border", "role", "radius", "shadow", "color", "placeholder", "text", "align", "crop", "parent"):
-        if k in out and out[k] in (None, 0, False, ""):
-            if k == "text" and out.get("type") == "text" and out[k] == "":
+        if k not in out:
+            continue
+        v = out[k]
+        if v is None or (isinstance(v, (str, int, float, bool)) and v in (0, False, "")):
+            if k == "text" and out.get("type") == "text":
                 continue
             out.pop(k)
     return out
@@ -860,10 +901,6 @@ def _write_ui(ui: dict, path: Path) -> None:
 
 
 # --------------------------------------------------------------------- render
-
-def _css_colour(c: str) -> str:
-    return c
-
 
 def _node_html(n: dict, scale: float, base: Path) -> str:
     x, y, w, h = (v * scale for v in n["box"])
