@@ -152,3 +152,34 @@ pro_distance (studio band median 1.102):
 Run-to-run differences of ?0.05 come from the LLM copy and music choice changing between runs, so changes below that
 are not claimed. Remaining consistent gaps: contrast (dark styles z ?2.3, Figma style +4.0), saturation z +1.6?+2.3
 (not from the grounds any more), Linear 9:16 fills only 6 % of the frame vs the studios' 26 %.
+
+## Round 5: three Instagram references (2026-12-09, user msg_7b1da083; commits b039618?2b0d9fe)
+
+Reads (written from contact sheets before metrics; `eval/refs/launch/ig/*.read.json`):
+
+| Reel | Read | Measured |
+| --- | --- | --- |
+| Dd2qxQYvPcp, Codex (21 s, 16:9) | huge kinetic words cropped by the frame, colour-gradient emphasis, macro close-ups of a mic button and a giant cursor, blob morphs into the app icon, landscape-photo end card | 6 shots, ASL 3.6 s, motion_frac 0.77, saturation 0.18, camera share 0.17 |
+| DdZPXX6tQgH, Researchly (90 s, 16:9) | story told in centred sentences built word by word, one word per sentence in italic serif/script, glossy blue 3D spheres, a node network of roles, floating cards and a phone | 13 shots, ASL 6.9 s, saturation 0.31, camera share 0.28 |
+| DdypTtRsFSm, AutoInvoice (60 s, 9:16 frame) | a screen recording of a post with the 16:9 promo inside (dark blue/orange, counters "350K+", rebuilt UI) | measurement is of the post, not the promo: 1 shot, camera share 0.02; excluded from the metric set |
+
+Disagreement: earlier references suggested "near-monochrome is the studio look" (saturation median 0.08); Codex 0.18 and
+Researchly 0.31 are colourful. Saturation is a property of the reference, which Keepframe now follows.
+
+New vocabulary and templates: `kinetic_sentence` (word-built lines, serif/colour/script emphasis, `huge` cropped words),
+`macro_ui` (one control in extreme close-up, giant cursor, depth of field), `orbs`, `network`; narrative hooks of 2-3
+lines (the LLM writes them; the emphasis word must be in its line); commercial-use photo grounds from Openverse
+(CC0/PDM/CC BY, credited) when the read says `background: photo`.
+
+pro_distance against 10 studio films (8 earlier + Codex + Researchly; band 0.587-1.573, median 1.063):
+
+| Output | Distance | Worst features |
+| --- | --- | --- |
+| Notion in Researchly style | 0.905 | text dwell +5.1, palette size +4.0 |
+| Linear in Codex style (before the 3-words-per-huge-line fix) | 1.041 | contrast +6.7, blur ?2.9 |
+| Raycast in AutoInvoice style | 1.250 | text dwell +9.6, camera share ?6.1 (style measured on the framed post, so the edit came out calm) |
+
+My read of the outputs: the Researchly-style hook ("Lost *context*. Missed *knowledge*. Not *anymore*.") reads like
+the reference; the Codex-style huge type carried 6-word lines and became unreadable pans (fixed: at most 3 words per
+huge line, untested in a full render); the photo end card works; network and orbs were dropped by duration fitting in
+20 s edits.
