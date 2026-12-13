@@ -20,8 +20,8 @@ def _reset_tolerant_urlopen(request, *args, **kwargs):
     import urllib.request
 
     has_data = (bool(args) and args[0] is not None) or (kwargs.get("data") is not None)
-    method = ("POST" if has_data else "GET") if isinstance(request, str) else request.get_method()
-    if method not in ("GET", "HEAD"):
+    method = "GET" if isinstance(request, str) else request.get_method()
+    if has_data or method not in ("GET", "HEAD"):
         return urllib.request._original_urlopen(request, *args, **kwargs)
     for attempt in range(3):
         try:
