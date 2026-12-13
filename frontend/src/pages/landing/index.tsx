@@ -31,6 +31,9 @@ export default function Landing() {
                   <Link to="/new" className="land-cta">{T('nav.new')}<ArrowRight className="size-4" aria-hidden /></Link>
                 </Button>
                 <Button tone="secondary" size="lg" asChild>
+                  <Link to="/launch" className="land-cta">{T('nav.launch')}</Link>
+                </Button>
+                <Button tone="secondary" size="lg" asChild>
                   <a href="/demo" className="land-cta">{T('nav.demo')}</a>
                 </Button>
               </div>

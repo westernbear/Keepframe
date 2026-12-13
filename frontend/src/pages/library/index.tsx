@@ -18,8 +18,12 @@ type Load = { state: 'loading' } | { state: 'ready'; projects: Project[] } | { s
 
 const TONE: Record<string, string> = {
   analyzing: 'text-brand-soft bg-brand/10 ring-brand/30',
+  queued: 'text-brand-soft bg-brand/10 ring-brand/30',
+  running: 'text-brand-soft bg-brand/10 ring-brand/30',
   review: 'text-warning bg-warning/10 ring-warning/30',
   approved: 'text-success bg-success/10 ring-success/30',
+  done: 'text-success bg-success/10 ring-success/30',
+  cancelled: 'text-ink-muted bg-surface-2 ring-hairline',
   error: 'text-danger bg-danger/10 ring-danger/30',
   rejected: 'text-danger bg-danger/10 ring-danger/30',
 }

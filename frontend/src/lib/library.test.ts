@@ -12,6 +12,7 @@ describe('library', () => {
     expect(hrefForProject({ id: 'p', status: 'approved', scene: 's2', version: 'v3' })).toBe('/agent?project=p&scene=s2&v=v3')
     expect(hrefForProject({ id: 'p', status: 'approved' })).toBe('/agent?project=p&scene=s1')
     expect(hrefForProject({ id: 'p', status: 'error' })).toBe('/new?project=p')   // re-analyze from the range picker
+    expect(hrefForProject({ id: 'p9', kind: 'launch', status: 'done' })).toBe('/launch?project=p9')
     expect(hrefForProject({ id: 'p', status: 'rejected' })).toBeNull()
   })
 

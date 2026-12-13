@@ -128,3 +128,118 @@ export const reviewFrameUrl = (kind: string, frame: number, project: string, sce
   IS_STATIC_DEMO ? `./demo-data/frame-${frame}.png` : withQuery(`/frame/${kind}/${frame}`, { project, scene, v })
 export const reviewAssetUrl = (name: string, project: string, scene: string) =>
   `/assets/${enc(name)}?project=${enc(project)}&scene=${enc(scene)}`
+
+export interface BlueprintShot {
+  index: number
+  start_s: number
+  end_s: number
+  dur_s: number
+  rel_dur: number
+  polarity: 'dark' | 'light' | 'accent' | string
+  archetype: string
+  transition_in: { type: string; dir?: string | null; td: number }
+  motion: { energy_mean: number; camera_share: number; ease_profile: string }
+  palette?: { bg?: string; fg?: string; accent?: string | null }
+}
+
+export interface BlueprintData {
+  schema?: string
+  video?: string
+  duration?: number
+  n_shots?: number
+  asl?: number
+  theme_mode?: string
+  global_motion_share?: number
+  polarity_arc?: string[]
+  transition_mix?: Record<string, number>
+  motion_grammar?: { dominant_ease?: string; bg_style?: string; drift_strength?: number; calm?: boolean }
+  shots?: BlueprintShot[]
+}
+
+export interface LaunchShot {
+  id: string
+  template: string
+  archetype?: string
+  polarity?: string
+  start: number
+  dur: number
+  in?: string
+  dir?: string
+  td?: number
+  params: Record<string, any>
+}
+
+export interface LaunchStoryboard {
+  size: number[]
+  fps: number
+  duration: number
+  bpm?: number
+  shots: LaunchShot[]
+}
+
+export interface VerificationReport {
+  passed: boolean
+  craft?: {
+    decodable?: boolean
+    width?: number
+    height?: number
+    fps?: number
+    duration?: number
+    dead_air_frac?: number
+    dead_air_ok?: boolean
+    audio?: { has_audio?: boolean; lufs?: number | null }
+  }
+  style_fidelity?: {
+    checked?: boolean
+    style_fidelity_score?: number
+    polarity_arc_match?: number
+    cadence_gap?: number
+    camera_share_gap?: number
+  }
+  originality?: { originality_score?: number; ok?: boolean }
+  brand?: {
+    brand_name?: string | null
+    brand_name_present?: boolean
+    logo_used?: boolean
+    user_assets_used?: number
+    user_assets_total?: number
+    language?: string | null
+    language_match?: boolean
+    ok?: boolean
+  }
+}
+
+export interface LaunchJob {
+  id: string
+  kind: string
+  status: string
+  project_id: string
+  stage?: string | null
+  detail?: string | null
+  error?: string | null
+  eta_s?: number | null
+}
+
+export interface LaunchProjectDetail {
+  project: Record<string, any>
+  job: LaunchJob | null
+  blueprint: BlueprintData | null
+  product: Record<string, any> | null
+  storyboard: LaunchStoryboard | null
+  verification: VerificationReport | null
+  result: Record<string, any> | null
+  artifacts: Record<string, string>
+}
+
+export const createLaunchProject = (form: FormData): Promise<{ project: Record<string, any>; job: LaunchJob }> =>
+  api('/api/launch/projects', { method: 'POST', body: form })
+
+export const getLaunchProject = (projectId: string): Promise<LaunchProjectDetail> =>
+  api(`/api/launch/projects/${enc(projectId)}`)
+
+export const rerenderLaunchProject = (projectId: string, body: Record<string, unknown>): Promise<{ project: Record<string, any>; job: LaunchJob }> =>
+  post(`/api/launch/projects/${enc(projectId)}/rerender`, body)
+
+export const launchArtifactUrl = (projectId: string, name: string) =>
+  `/api/launch/projects/${enc(projectId)}/artifact/${enc(name)}`
+

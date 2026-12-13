@@ -1,0 +1,533 @@
+"""Unified launch verification and 2x2 Reference Style Discrimination Gate (`keepframe.launch-verify/1`)."""
+from __future__ import annotations
+
+import json
+import re
+import shutil
+import subprocess
+from pathlib import Path
+from typing import Any
+
+import cv2
+import numpy as np
+
+from ..log import describe
+from ..verify.launch_style import _clip_profile, compare_profiles
+from .blueprint import extract_blueprint
+from .pipeline import run as run_pipeline
+from .style import distance as style_distance
+
+SCHEMA = "keepframe.launch-verify/1"
+
+
+def _collect_strings(obj: Any) -> list[str]:
+    out: list[str] = []
+    if isinstance(obj, str):
+        s = obj.strip()
+        if s and not s.startswith(("file://", "http://", "https://", "assets/")):
+            out.append(s)
+    elif isinstance(obj, dict):
+        for k, v in obj.items():
+            if k in ("path", "poster", "frames", "logo", "shot", "clip", "ui", "theme", "motion", "icon", "style", "size", "accent"):
+                continue
+            out.extend(_collect_strings(v))
+    elif isinstance(obj, list):
+        for item in obj:
+            out.extend(_collect_strings(item))
+    return out
+
+
+def _tokens(text: str) -> set[str]:
+    return {t.casefold() for t in re.findall(r"[A-Za-z0-9가-힣]{2,}", text or "")}
+
+
+def _probe_audio(video: Path) -> dict[str, Any]:
+    ffprobe = shutil.which("ffprobe")
+    ffmpeg = shutil.which("ffmpeg")
+    if not ffprobe:
+        return {"has_audio": False, "lufs": None, "true_peak_dbtp": None}
+    try:
+        r = subprocess.run(
+            [ffprobe, "-v", "error", "-select_streams", "a:0", "-show_entries", "stream=codec_name", "-of", "json", str(video)],
+            capture_output=True, text=True, timeout=20,
+        )
+        streams = (json.loads(r.stdout or "{}").get("streams") or [])
+        has_audio = len(streams) > 0
+    except Exception:
+        return {"has_audio": False, "lufs": None, "true_peak_dbtp": None}
+    if not has_audio or not ffmpeg:
+        return {"has_audio": has_audio, "lufs": None, "true_peak_dbtp": None}
+    try:
+        r2 = subprocess.run(
+            [ffmpeg, "-i", str(video), "-af", "ebur128=peak=true", "-f", "null", "-"],
+            capture_output=True, text=True, timeout=60,
+        )
+        stderr = r2.stderr or ""
+        m_i = re.findall(r"I:\s*(-?\d+(?:\.\d+)?)\s*LUFS", stderr)
+        m_p = re.findall(r"Peak:\s*(-?\d+(?:\.\d+)?)\s*dBFS", stderr)
+        return {
+            "has_audio": True,
+            "lufs": float(m_i[-1]) if m_i else None,
+            "true_peak_dbtp": float(m_p[-1]) if m_p else None,
+        }
+    except Exception:
+        return {"has_audio": True, "lufs": None, "true_peak_dbtp": None}
+
+
+def _polarity_at(shots: list[dict], total_dur: float, u: float) -> tuple[str, float]:
+    if not shots or total_dur <= 0:
+        return "dark", 0.0
+    t = u * total_dur
+    for s in shots:
+        if s["start_s"] <= t <= s["end_s"] + 1e-6:
+            return s.get("polarity", "dark"), float((s.get("palette") or {}).get("lum_mean", 0.0))
+    last = shots[-1]
+    return last.get("polarity", "dark"), float((last.get("palette") or {}).get("lum_mean", 0.0))
+
+
+def _polarity_arc_similarity(ref_bp: dict, out_bp: dict, k: int = 20) -> dict[str, float]:
+    ref_shots = ref_bp.get("shots") or []
+    out_shots = out_bp.get("shots") or []
+    ref_dur = float(ref_bp.get("duration") or 1.0)
+    out_dur = float(out_bp.get("duration") or 1.0)
+    if not ref_shots or not out_shots:
+        return {"exact": 0.0, "weighted": 0.0}
+    exact_hits = 0.0
+    weighted_hits = 0.0
+    for i in range(k):
+        u = (i + 0.5) / k
+        rp, rlum = _polarity_at(ref_shots, ref_dur, u)
+        op, olum = _polarity_at(out_shots, out_dur, u)
+        if rp == op:
+            exact_hits += 1.0
+            weighted_hits += 1.0
+        elif (rlum < 0.45) == (olum < 0.45):
+            weighted_hits += 0.6
+    return {
+        "exact": round(exact_hits / k, 4),
+        "weighted": round(weighted_hits / k, 4),
+    }
+
+
+def _cadence_gap(ref_bp: dict, out_bp: dict) -> float:
+    r_shots = [max(0.01, float(s.get("dur_s") or 1.0)) for s in (ref_bp.get("shots") or [])]
+    o_shots = [max(0.01, float(s.get("dur_s") or 1.0)) for s in (out_bp.get("shots") or [])]
+    if not r_shots or not o_shots:
+        return 1.0
+    grid = np.linspace(0.0, 1.0, 101)
+    rc = np.interp(grid, np.linspace(0.0, 1.0, len(r_shots) + 1), np.r_[0.0, np.cumsum(r_shots)] / sum(r_shots))
+    oc = np.interp(grid, np.linspace(0.0, 1.0, len(o_shots) + 1), np.r_[0.0, np.cumsum(o_shots)] / sum(o_shots))
+    return round(float(np.abs(rc - oc).mean()), 4)
+
+
+def verify_launch(
+    out_video: Path,
+    *,
+    ref_video: Path | None = None,
+    board: dict | None = None,
+    blueprint: dict | None = None,
+    product: dict | None = None,
+    qc_issues: list | None = None,
+    require_audio: bool = False,
+) -> dict[str, Any]:
+    """Verify craft health, reference style fidelity, originality, and user brand grounding."""
+    out_video = Path(out_video)
+    msgs: list[dict[str, str]] = []
+
+    # 1. Craft health
+    decodable = False
+    dead_air_frac = 1.0
+    width = height = n_frames = 0
+    fps = 0.0
+    duration = 0.0
+
+    if out_video.is_file():
+        cap = cv2.VideoCapture(str(out_video))
+        try:
+            fps = float(cap.get(cv2.CAP_PROP_FPS) or 0.0)
+            width = int(cap.get(cv2.CAP_PROP_FRAME_WIDTH) or 0)
+            height = int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT) or 0)
+            total = int(cap.get(cv2.CAP_PROP_FRAME_COUNT) or 0)
+            sample_n = min(150, max(2, total)) if total > 0 else 150
+            step = max(1, total // sample_n) if total > 0 else 1
+            stds: list[float] = []
+            idx = 0
+            while len(stds) < 150:
+                ok, fr = cap.read()
+                if not ok:
+                    break
+                if idx % step == 0:
+                    g = cv2.cvtColor(fr, cv2.COLOR_BGR2GRAY).astype(np.float32) / 255.0
+                    stds.append(float(g.std()))
+                idx += 1
+            n_frames = idx
+            duration = round(n_frames / fps, 3) if fps > 0 else 0.0
+            if n_frames >= 2 and width > 0 and height > 0 and stds:
+                decodable = True
+                dead_air_frac = round(float(np.mean([s < 0.01 for s in stds])), 4)
+        except Exception as exc:  # noqa: BLE001
+            msgs.append({"code": "verify_decode_failed", "text": describe(exc)})
+        finally:
+            cap.release()
+
+    dead_air_ok = decodable and dead_air_frac <= 0.10
+    crit_codes = {"overlap", "unsafe", "small", "short_read"}
+    qc_critical = sum(1 for item in (qc_issues or []) if isinstance(item, dict) and item.get("code") in crit_codes)
+
+    audio_info = _probe_audio(out_video) if decodable else {"has_audio": False, "lufs": None, "true_peak_dbtp": None}
+    audio_ok = True
+    if require_audio:
+        lufs = audio_info.get("lufs")
+        tp = audio_info.get("true_peak_dbtp")
+        audio_ok = bool(audio_info.get("has_audio")) and (lufs is None or -22.0 <= lufs <= -8.0) and (tp is None or tp <= 0.2)
+
+    craft = {
+        "decodable": decodable,
+        "width": width,
+        "height": height,
+        "fps": round(fps, 3),
+        "frames": n_frames,
+        "duration": duration,
+        "dead_air_frac": dead_air_frac,
+        "dead_air_ok": dead_air_ok,
+        "qc_critical": qc_critical,
+        "audio": audio_info,
+        "audio_ok": audio_ok,
+    }
+
+    # 2. Style fidelity
+    style_fidelity: dict[str, Any] = {"checked": False}
+    ref_bp = blueprint if (blueprint and blueprint.get("shots")) else (
+        extract_blueprint(Path(ref_video)) if ref_video and Path(ref_video).is_file() else None
+    )
+    out_bp = extract_blueprint(out_video) if decodable else None
+
+    if ref_bp and out_bp and not ref_bp.get("error") and not out_bp.get("error"):
+        try:
+            sdist = style_distance(out_bp, ref_bp)
+        except Exception:
+            sdist = {"mean": 1.0}
+        pol_sim = _polarity_arc_similarity(ref_bp, out_bp)
+        c_gap = _cadence_gap(ref_bp, out_bp)
+        cam_gap = round(abs(float(out_bp.get("global_motion_share") or 0.0) - float(ref_bp.get("global_motion_share") or 0.0)), 4)
+
+        pacing: dict[str, Any] = {}
+        if ref_video and Path(ref_video).is_file():
+            try:
+                rp = _clip_profile(Path(ref_video))
+                op = _clip_profile(out_video)
+                pacing = {k: (round(float(v), 4) if v is not None else None) for k, v in compare_profiles(rp, op).items()}
+            except Exception as exc:  # noqa: BLE001
+                msgs.append({"code": "pacing_profile_skipped", "text": describe(exc)})
+
+        score = max(
+            0.0,
+            min(
+                1.0,
+                0.45 * (1.0 - min(1.0, float(sdist.get("mean", 1.0))))
+                + 0.35 * pol_sim["weighted"]
+                + 0.20 * (1.0 - min(1.0, c_gap * 2.5)),
+            ),
+        )
+        style_fidelity = {
+            "checked": True,
+            "style_distance": sdist,
+            "polarity_exact_match": pol_sim["exact"],
+            "polarity_arc_match": pol_sim["weighted"],
+            "cadence_gap": c_gap,
+            "camera_share_gap": cam_gap,
+            "pacing": pacing,
+            "style_fidelity_score": round(score, 4),
+        }
+
+    # 3. Originality & Brand Grounding
+    out_strings = _collect_strings(board.get("shots", []) if board else [])
+    out_text_blob = " ".join(out_strings)
+    out_toks = _tokens(out_text_blob)
+
+    brand_name = ((product or {}).get("name") or "").strip()
+    brand_toks = _tokens(brand_name)
+    ref_texts = list((blueprint or {}).get("ref_texts") or (ref_bp or {}).get("ref_texts") or [])
+    ref_toks = _tokens(" ".join(ref_texts)) - brand_toks
+    if ref_toks and out_toks:
+        overlap = len(out_toks & ref_toks) / max(1, len(out_toks | ref_toks))
+    else:
+        overlap = 0.0
+    originality_score = round(1.0 - overlap, 4)
+    originality_ok = originality_score >= 0.85
+
+    brand_name_present = (not brand_name) or (brand_name.casefold() in out_text_blob.casefold())
+    logo_provided = bool((product or {}).get("logo"))
+    shots_list = (board or {}).get("shots", []) if board else []
+    logo_used = (not logo_provided) or any(
+        s.get("template") == "logo" and bool((s.get("params") or {}).get("logo"))
+        for s in shots_list
+    )
+
+    board_json_str = json.dumps(shots_list, ensure_ascii=False)
+    shot_asset_paths = {str(s.get("asset_path") or "") for s in shots_list if s.get("asset_path")}
+    for s in shots_list:
+        ui_src = (((s.get("params") or {}).get("ui") or {}).get("src") or {}).get("path")
+        if ui_src:
+            shot_asset_paths.add(str(ui_src))
+    user_assets_total = 0
+    user_assets_used = 0
+    if product:
+        uploaded_imgs = [s for s in (product.get("screenshots") or []) if s.get("user_uploaded") and not s.get("from_clip")]
+        uploaded_clips = list(product.get("video_clips") or [])
+        user_assets_total = len(uploaded_imgs) + len(uploaded_clips)
+        for s in uploaded_imgs:
+            spath = str(s.get("path") or "")
+            stem = Path(spath).name
+            if spath in shot_asset_paths or stem in board_json_str or (s.get("spec") and Path(s["spec"]).stem in board_json_str):
+                user_assets_used += 1
+        for cl in uploaded_clips:
+            cposter = str(cl.get("poster") or "")
+            if (cposter and cposter in shot_asset_paths) or (cposter and Path(cposter).name in board_json_str):
+                user_assets_used += 1
+            elif cl.get("frames") and Path(cl["frames"][0]).parent.name in board_json_str:
+                user_assets_used += 1
+
+    lang = (product or {}).get("language") or ((board or {}).get("theme") or {}).get("lang")
+    language_match = True
+    if lang == "ko" and out_strings:
+        language_match = any("\uac00" <= ch <= "\ud7a3" for ch in out_text_blob)
+
+    brand_ok = bool(brand_name_present and logo_used and language_match)
+
+    passed = bool(decodable and dead_air_ok and audio_ok and originality_ok and brand_ok)
+
+    return {
+        "schema": SCHEMA,
+        "passed": passed,
+        "craft": craft,
+        "style_fidelity": style_fidelity,
+        "originality": {
+            "ref_text_overlap": round(overlap, 4),
+            "originality_score": originality_score,
+            "ok": originality_ok,
+        },
+        "brand": {
+            "brand_name": brand_name or None,
+            "brand_name_present": brand_name_present,
+            "logo_provided": logo_provided,
+            "logo_used": logo_used,
+            "user_assets_total": user_assets_total,
+            "user_assets_used": user_assets_used,
+            "language": lang,
+            "language_match": language_match,
+            "ok": brand_ok,
+        },
+        "messages": msgs,
+    }
+
+
+def make_synthetic_references(out_dir: Path) -> tuple[Path, Path]:
+    """Deterministically generate two contrasting SaaS motion-graphics references (calm-dark vs energetic-bright)."""
+    out_dir = Path(out_dir)
+    out_dir.mkdir(parents=True, exist_ok=True)
+    fps = 30
+    w, h = 640, 360
+
+    # 1. Calm dark reference: 3 long shots (4.5s, 4.5s, 3.0s = 12s), dark canvas, fade transitions, low motion
+    calm_path = out_dir / "ref_calm_dark.mp4"
+    wr1 = cv2.VideoWriter(str(calm_path), cv2.VideoWriter_fourcc(*"mp4v"), fps, (w, h))
+    for f in range(360):
+        img = np.full((h, w, 3), (18, 13, 12), np.uint8)  # BGR #0c0d12
+        if f < 135:
+            alpha = min(1.0, f / 24.0)
+            col = tuple(int(c * alpha) for c in (235, 235, 240))
+            dx = int(round((f / 135.0) * 14))
+            cv2.putText(img, "Quiet Architecture", (120 + dx, 185), cv2.FONT_HERSHEY_SIMPLEX, 1.1, col, 2, cv2.LINE_AA)
+        elif f < 270:
+            t = f - 135
+            alpha = min(1.0, t / 24.0)
+            dy = int(round((1.0 - alpha) * 16))
+            panel = np.full((220, 440, 3), (34, 30, 28), np.uint8)
+            cv2.rectangle(panel, (0, 0), (439, 219), (75, 70, 68), 2)
+            for row in range(4):
+                cv2.rectangle(panel, (28, 36 + row * 42), (380 - row * 30, 56 + row * 42), (160, 145, 130), -1)
+            y0 = 70 + dy
+            img[y0:y0 + 220, 100:540] = (panel * alpha + img[y0:y0 + 220, 100:540] * (1 - alpha)).astype(np.uint8)
+        else:
+            t = f - 270
+            alpha = min(1.0, t / 20.0)
+            col = tuple(int(c * alpha) for c in (240, 240, 245))
+            cv2.circle(img, (240, 180), 26, (int(200 * alpha), int(150 * alpha), int(90 * alpha)), -1)
+            cv2.putText(img, "Apex Studio", (285, 190), cv2.FONT_HERSHEY_SIMPLEX, 1.0, col, 2, cv2.LINE_AA)
+        wr1.write(img)
+    wr1.release()
+
+    # 2. Energetic bright/colorful reference: 6 rapid 2.0s shots alternating bright white and vivid accent colors, whip wipes
+    bright_path = out_dir / "ref_energetic_bright.mp4"
+    wr2 = cv2.VideoWriter(str(bright_path), cv2.VideoWriter_fourcc(*"mp4v"), fps, (w, h))
+    palettes = [
+        ((248, 245, 242), (25, 25, 30), "Build Fast"),
+        ((235, 99, 37), (255, 255, 255), "Ship Now"),      # vivid blue BGR
+        ((248, 246, 244), (20, 20, 28), "Zero Friction"),
+        ((40, 120, 248), (255, 255, 255), "Live Sync"),     # vivid orange BGR
+        ((246, 246, 248), (20, 22, 26), "Scale Up"),
+        ((180, 75, 120), (255, 255, 255), "LaunchToday"),
+    ]
+    for f in range(360):
+        si = min(5, f // 60)
+        lt = f % 60
+        bg, fg, label = palettes[si]
+        img = np.full((h, w, 3), bg, np.uint8)
+        # Fast horizontal slide/whip motion during first 15 frames and steady energetic bounce
+        x_off = int(round((1.0 - min(1.0, lt / 10.0)) * 280))
+        box_x = 110 + x_off
+        if si % 2 == 0:
+            cv2.rectangle(img, (box_x, 85), (box_x + 420, 275), fg, 3)
+            cv2.rectangle(img, (box_x + 24, 115), (box_x + 140, 140), (235, 99, 37), -1)
+        else:
+            cv2.circle(img, (w // 2 + x_off, 125), 34, fg, -1)
+        cv2.putText(img, label, (140 + x_off, 215), cv2.FONT_HERSHEY_SIMPLEX, 1.35, fg, 3, cv2.LINE_AA)
+        wr2.write(img)
+    wr2.release()
+
+    return calm_path, bright_path
+
+
+def _synthetic_product_inputs(out_dir: Path) -> dict[str, Any]:
+    in_dir = Path(out_dir) / "inputs"
+    in_dir.mkdir(parents=True, exist_ok=True)
+
+    # Original logo PNG (emerald diamond + ring)
+    logo = np.zeros((256, 256, 4), np.uint8)
+    cv2.circle(logo, (128, 128), 104, (129, 185, 16, 255), -1)   # BGR #10b981
+    pts = np.array([[128, 56], [192, 128], [128, 200], [64, 128]], np.int32)
+    cv2.fillPoly(logo, [pts], (255, 255, 255, 255))
+    logo_path = in_dir / "logo.png"
+    cv2.imwrite(str(logo_path), logo)
+
+    # Original SaaS UI dashboard PNG
+    ui = np.full((720, 1280, 3), (244, 245, 248), np.uint8)
+    cv2.rectangle(ui, (0, 0), (240, 720), (255, 255, 255), -1)
+    cv2.rectangle(ui, (240, 0), (1280, 64), (255, 255, 255), -1)
+    cv2.rectangle(ui, (268, 92), (1240, 340), (255, 255, 255), -1)
+    cv2.rectangle(ui, (268, 92), (1240, 340), (218, 222, 230), 2)
+    for row in range(4):
+        y = 128 + row * 48
+        cv2.rectangle(ui, (300, y), (324, y + 24), (129, 185, 16), -1)
+        cv2.rectangle(ui, (344, y + 4), (720 - row * 40, y + 20), (45, 50, 60), -1)
+        cv2.rectangle(ui, (980, y + 2), (1180, y + 22), (225, 235, 230), -1)
+    cv2.rectangle(ui, (268, 372), (740, 680), (255, 255, 255), -1)
+    cv2.rectangle(ui, (768, 372), (1240, 680), (255, 255, 255), -1)
+    for b in range(5):
+        bh = 60 + b * 36
+        cv2.rectangle(ui, (310 + b * 80, 640 - bh), (360 + b * 80, 640), (129, 185, 16), -1)
+    ui_path = in_dir / "dashboard.png"
+    cv2.imwrite(str(ui_path), ui)
+
+    prompt = (
+        "Product: NexusCloud\n"
+        "Headline: Ship workflows without bottlenecks\n"
+        "Subheadline: Real-time telemetry and instant rollbacks for engineering teams\n"
+        "Color: #10b981\n"
+        "CTA: nexuscloud.dev\n"
+        "- Instant Pipelines: Trigger deploys on every commit with 3x faster builds\n"
+        "- Live Telemetry: Spot latency regressions across regions in seconds\n"
+        "- Safe Rollbacks: Recover any cluster state in one click"
+    )
+    return {"logo": logo_path, "assets": [ui_path], "prompt": prompt}
+
+
+def _composite_dist(out_bp: dict, ref_bp: dict) -> float:
+    sd = float(style_distance(out_bp, ref_bp)["mean"])
+    pol = _polarity_arc_similarity(ref_bp, out_bp)["weighted"]
+    cgap = _cadence_gap(ref_bp, out_bp)
+    return round(sd + 0.40 * (1.0 - pol) + 0.30 * min(1.0, cgap * 2.5), 4)
+
+
+def eval_launch(
+    out_dir: Path,
+    *,
+    ref_a: Path | None = None,
+    ref_b: Path | None = None,
+    gpu: bool = True,
+    samples: int = 2,
+) -> dict[str, Any]:
+    """Run the 2x2 Reference Style Discrimination Gate on calm-dark vs energetic-bright references."""
+    out_dir = Path(out_dir)
+    out_dir.mkdir(parents=True, exist_ok=True)
+    if ref_a is None or ref_b is None:
+        gen_a, gen_b = make_synthetic_references(out_dir / "refs")
+        ref_a = ref_a or gen_a
+        ref_b = ref_b or gen_b
+    ref_a, ref_b = Path(ref_a), Path(ref_b)
+    inp = _synthetic_product_inputs(out_dir)
+
+    res_a = run_pipeline(
+        out_dir / "out_a",
+        ref=ref_a,
+        prompt=inp["prompt"],
+        logo=inp["logo"],
+        assets=inp["assets"],
+        size=(1280, 720),
+        fps=30,
+        duration=10.0,
+        samples=samples,
+        sound=False,
+        gpu=gpu,
+        use_read=False,
+        qc_pass=True,
+        run_verify=True,
+        ocr_ref=True,
+    )
+    res_b = run_pipeline(
+        out_dir / "out_b",
+        ref=ref_b,
+        prompt=inp["prompt"],
+        logo=inp["logo"],
+        assets=inp["assets"],
+        size=(1280, 720),
+        fps=30,
+        duration=10.0,
+        samples=samples,
+        sound=False,
+        gpu=gpu,
+        use_read=False,
+        qc_pass=True,
+        run_verify=True,
+        ocr_ref=True,
+    )
+
+    bp_ref_a = json.loads((out_dir / "out_a" / "blueprint.json").read_text(encoding="utf-8"))
+    bp_ref_b = json.loads((out_dir / "out_b" / "blueprint.json").read_text(encoding="utf-8"))
+    bp_out_a = extract_blueprint(Path(res_a["video"]))
+    bp_out_b = extract_blueprint(Path(res_b["video"]))
+
+    ver_a = json.loads((out_dir / "out_a" / "verification.json").read_text(encoding="utf-8"))
+    ver_b = json.loads((out_dir / "out_b" / "verification.json").read_text(encoding="utf-8"))
+
+    matrix = {
+        "out_a": {"ref_a": _composite_dist(bp_out_a, bp_ref_a), "ref_b": _composite_dist(bp_out_a, bp_ref_b)},
+        "out_b": {"ref_a": _composite_dist(bp_out_b, bp_ref_a), "ref_b": _composite_dist(bp_out_b, bp_ref_b)},
+    }
+    disc_a = matrix["out_a"]["ref_a"] < matrix["out_a"]["ref_b"]
+    disc_b = matrix["out_b"]["ref_b"] < matrix["out_b"]["ref_a"]
+    passed = bool(ver_a["passed"] and ver_b["passed"] and disc_a and disc_b)
+
+    report = {
+        "schema": "keepframe.eval-launch/1",
+        "passed": passed,
+        "discrimination": {"out_a": disc_a, "out_b": disc_b, "score": f"{int(disc_a) + int(disc_b)}/2"},
+        "matrix": matrix,
+        "verifications": {"out_a": ver_a, "out_b": ver_b},
+    }
+    (out_dir / "eval_launch.json").write_text(json.dumps(report, indent=2, ensure_ascii=False), encoding="utf-8")
+
+    md = [
+        "# Synthetic Launch Style Discrimination Gate",
+        "",
+        f"Result: **{'PASS' if passed else 'FAIL'}** · Discrimination: **{int(disc_a) + int(disc_b)}/2**",
+        "",
+        "| Output \\ Reference | Ref A (`calm_dark`) | Ref B (`energetic_bright`) | Closest is own? | Verify |",
+        "|---|---|---|---|---|",
+        f"| `out_a` | {matrix['out_a']['ref_a']:.4f} | {matrix['out_a']['ref_b']:.4f} | {'yes' if disc_a else 'no'} | {'pass' if ver_a['passed'] else 'fail'} |",
+        f"| `out_b` | {matrix['out_b']['ref_a']:.4f} | {matrix['out_b']['ref_b']:.4f} | {'yes' if disc_b else 'no'} | {'pass' if ver_b['passed'] else 'fail'} |",
+        "",
+    ]
+    (out_dir / "summary.md").write_text("\n".join(md), encoding="utf-8")
+    return report

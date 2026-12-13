@@ -23,3 +23,9 @@ def test_build_pages_demo_exports_review_assets(tmp_path):
 
     for asset in ("logo.png", "icon.png", "social-preview.png"):
         assert (out / asset).is_file() and (out / asset).stat().st_size > 100
+
+    demos_html = (out / "demos" / "index.html").read_text(encoding="utf-8")
+    for fname in ("demo-cloudpulse-ko.mp4", "demo-vectorforge-en.mp4", "keepframe-launch.mp4", "keepframe-launch-studio.mp4"):
+        assert (out / "demos" / fname).is_file() and (out / "demos" / fname).stat().st_size > 1000
+        assert fname in demos_html
+    assert "<video controls" in demos_html

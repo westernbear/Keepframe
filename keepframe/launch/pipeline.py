@@ -3,8 +3,10 @@ from __future__ import annotations
 
 import json
 import os
+import shutil
 import time
 from pathlib import Path
+from typing import Callable, Sequence
 
 
 def _msg(out: list, code: str, text: str) -> None:
@@ -28,17 +30,26 @@ def _music_bed(audio, board: dict, events: list[dict]):   # tests only: the pipe
     return np.pad(bed, ((0, max(0, need - len(bed))), (0, 0)))[:need]
 
 
+def _notify(cb: Callable[[str, str | None], None] | None, stage: str, detail: str | None = None) -> None:
+    if cb is not None:
+        cb(stage, detail)
+
+
 def run(out_dir: Path, *, ref: Path | None = None, url: str | None = None, prompt: str = "",
         size=(1920, 1080), fps: int = 30, duration: float | None = None, samples: int = 16,
         sound: bool = True, gpu: bool = True, product: dict | None = None, board: dict | None = None,
         workspace: Path | None = None, reuse: bool = False, render_video: bool = True,
-        use_read: bool = True, qc_pass: bool = True, music: Path | None = None) -> dict:
+        use_read: bool = True, qc_pass: bool = True, music: Path | None = None,
+        logo: Path | None = None, assets: Sequence[Path] = (), brand_color: str | None = None,
+        blueprint_only: bool = False, run_verify: bool = True, ocr_ref: bool = False,
+        progress_cb: Callable[[str, str | None], None] | None = None) -> dict:
     out_dir = Path(out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
     msgs: list[dict] = []
     timing: dict[str, float] = {}
     t = time.time()
 
+    _notify(progress_cb, "ingest", url or "prompt")
     cached = out_dir / "product" / "product.json"
     if product is None and reuse and cached.exists():
         product = json.loads(cached.read_text(encoding="utf-8"))
@@ -46,13 +57,36 @@ def run(out_dir: Path, *, ref: Path | None = None, url: str | None = None, promp
         from .ingest import ingest
         product = ingest(url, prompt, out_dir / "product")
         msgs += product.get("messages", [])
+
+    # Parse multilingual prompt brief & merge into product, then ingest user assets (skip when reusing finalized board)
+    br: dict | None = None
+    skip_prep = bool(board is not None and reuse and cached.exists())
+    if not skip_prep:
+        try:
+            from .brief import merge_brief, parse_brief
+            br = parse_brief(prompt, product)
+            product = merge_brief(product, br, brand_color=brand_color)
+            (out_dir / "product").mkdir(parents=True, exist_ok=True)
+            (out_dir / "product" / "product.json").write_text(json.dumps(product, indent=2, ensure_ascii=False), encoding="utf-8")
+        except Exception as e:  # noqa: BLE001
+            _msg(msgs, "brief_parse_failed", repr(e)[:300])
+
+        if logo is not None or assets:
+            try:
+                from .assets import ingest_user_assets
+                product = ingest_user_assets(product, out_dir / "product", logo=Path(logo) if logo else None,
+                                             assets=[Path(a) for a in assets])
+            except Exception as e:  # noqa: BLE001
+                _msg(msgs, "user_assets_failed", repr(e)[:300])
+
     # screenshots without a DOM spec are rebuilt from pixels (OCR + panels), kept only when the static render matches
-    try:
+    if not skip_prep:
+      try:
         from .uirecreate import fidelity, recreate
         pdir = out_dir / "product"
         changed = False
         for sh in product.get("screenshots") or []:
-            if sh.get("kind") != "ui":
+            if sh.get("kind") != "ui" or sh.get("from_clip") or sh.get("user_uploaded"):
                 continue
             if sh.get("spec"):   # DOM specs: measure how well they rebuild the capture (story drops poor ones)
                 spath = pdir / sh["spec"]
@@ -82,21 +116,36 @@ def run(out_dir: Path, *, ref: Path | None = None, url: str | None = None, promp
                 sh["spec"] = spec_rel; changed = True
         if changed:
             (pdir / "product.json").write_text(json.dumps(product, indent=1, ensure_ascii=False), encoding="utf-8")
-    except Exception as e:  # noqa: BLE001 - screenshots stay usable
+      except Exception as e:  # noqa: BLE001 - screenshots stay usable
         _msg(msgs, "ui_recreate_failed", repr(e)[:300])
     timing["ingest"] = round(time.time() - t, 1); t = time.time()
 
-    style, rd = None, None
-    if ref:
-        from .read import read
-        from .style import measure
-        style = measure(Path(ref))
-        (out_dir / "style.json").write_text(json.dumps(style, indent=1), encoding="utf-8")
+    _notify(progress_cb, "blueprint", Path(ref).name if ref else None)
+    style, rd, bp = None, None, None
+    bp_cached = out_dir / "blueprint.json"
+    if reuse and bp_cached.exists():
+        try:
+            bp = json.loads(bp_cached.read_text(encoding="utf-8"))
+            style = bp
+            rd = bp.get("read")
+        except Exception:  # noqa: BLE001
+            bp = None
+    if ref and bp is None:
+        from .blueprint import extract_blueprint
         ws0 = workspace or (Path(os.environ["KEEPFRAME_WORKSPACE"]) if os.environ.get("KEEPFRAME_WORKSPACE") else None)
-        rd = read(Path(ref), out_dir, ws0) if use_read else {"_source": "off"}
-        (out_dir / "read.json").write_text(json.dumps(rd, indent=1), encoding="utf-8")
+        bp = extract_blueprint(Path(ref), out_dir=out_dir, workspace=ws0, use_vlm=use_read, ocr_ref=ocr_ref)
+        msgs += bp.get("messages", [])
+        style = bp
+        (out_dir / "style.json").write_text(json.dumps(style, indent=1, ensure_ascii=False), encoding="utf-8")
+        rd = bp.get("read") or {"_source": "off"}
+        (out_dir / "read.json").write_text(json.dumps(rd, indent=1, ensure_ascii=False), encoding="utf-8")
     timing["style"] = round(time.time() - t, 1); t = time.time()
 
+    if blueprint_only:
+        return {"blueprint": str(out_dir / "blueprint.json") if bp else None,
+                "data": bp, "messages": msgs, "timing_s": timing}
+
+    _notify(progress_cb, "storyboard", None)
     track, used_sounds = None, []
     if music is None and sound:
         # no user track: find a licensed one on the web (Freesound / Incompetech via sounds.py); never synthesise
@@ -125,7 +174,9 @@ def run(out_dir: Path, *, ref: Path | None = None, url: str | None = None, promp
             style = {**(style or {}), "tempo": {"bpm": track["bpm"], "conf": 1.0}}
     if board is None:
         from .story import board as make_board
-        board = make_board(product, style, size=size, fps=fps, duration=duration, root=out_dir / "product", read=rd)
+        track_bpm = (track or {}).get("bpm") if music else None
+        board = make_board(product, style, size=size, fps=fps, duration=duration,
+                           root=out_dir / "product", read=rd, blueprint=bp, brief=br, bpm=track_bpm)
         from .copy import rewrite
         ws = workspace or (Path(os.environ["KEEPFRAME_WORKSPACE"]) if os.environ.get("KEEPFRAME_WORKSPACE") else None)
         msgs += rewrite(board, product, prompt, ws)
@@ -141,10 +192,12 @@ def run(out_dir: Path, *, ref: Path | None = None, url: str | None = None, promp
                     s["params"]["photo"] = True
     (out_dir / "storyboard.json").write_text(json.dumps(board, indent=1, ensure_ascii=False), encoding="utf-8")
     if not render_video:
-        return {"storyboard": str(out_dir / "storyboard.json"), "messages": msgs}
+        return {"storyboard": str(out_dir / "storyboard.json"),
+                "blueprint": str(out_dir / "blueprint.json") if bp else None, "messages": msgs}
 
     from .compose import compose
     from .render import encode, render
+    _notify(progress_cb, "qc", None)
     qc_log = []
     if qc_pass:
         from . import qc
@@ -157,9 +210,11 @@ def run(out_dir: Path, *, ref: Path | None = None, url: str | None = None, promp
             qc_log.append({"issues": rep["issues"], "repaired": fixed})
             if not fixed:
                 break
+        shutil.rmtree(out_dir / "qc_render", ignore_errors=True)
         (out_dir / "qc.json").write_text(json.dumps(qc_log, indent=1, ensure_ascii=False), encoding="utf-8")
         (out_dir / "storyboard.json").write_text(json.dumps(board, indent=1, ensure_ascii=False), encoding="utf-8")
         timing["qc"] = round(time.time() - t, 1); t = time.time()
+    _notify(progress_cb, "render", None)
     html = compose(board, out_dir / "page.html")
     r = render(html, board["size"], board["fps"], board["duration"], out_dir / "render", samples=samples, gpu=gpu)
     msgs += r["messages"]
@@ -170,6 +225,7 @@ def run(out_dir: Path, *, ref: Path | None = None, url: str | None = None, promp
     events = r["events"]
     (out_dir / "events.json").write_text(json.dumps(events, indent=1), encoding="utf-8")
     if sound:
+        _notify(progress_cb, "sound", None)
         try:
             from . import audio
             from .sounds import pick_for_events, write_credits
@@ -184,9 +240,45 @@ def run(out_dir: Path, *, ref: Path | None = None, url: str | None = None, promp
             write_credits(used_sounds, out_dir)
         except Exception as e:  # noqa: BLE001 - a silent video is still a result
             _msg(msgs, "sound_failed", repr(e))
-    timing["sound"] = round(time.time() - t, 1)
-    result = {"video": str(final), "storyboard": str(out_dir / "storyboard.json"), "messages": msgs,
-              "timing_s": timing, "render_stats": r["stats"],
-              "qc": {"final_issues": qc_log[-1]["issues"] if qc_log else None, "repairs": sum(len(q["repaired"]) for q in qc_log)}}
-    (out_dir / "result.json").write_text(json.dumps(result, indent=1), encoding="utf-8")
+    timing["sound"] = round(time.time() - t, 1); t = time.time()
+
+    _notify(progress_cb, "verify", None)
+    sheet_path: Path | None = None
+    try:
+        from .evaluate import sheet as make_sheet
+        sheet_path = make_sheet(Path(final), out_dir / "contact_sheet.jpg", step_s=max(0.5, board["duration"] / 16.0), cols=4, width=320)
+    except Exception as e:  # noqa: BLE001
+        _msg(msgs, "sheet_failed", repr(e)[:200])
+
+    verification: dict | None = None
+    if run_verify:
+        try:
+            from .verify import verify_launch
+            final_issues = qc_log[-1]["issues"] if qc_log else []
+            verification = verify_launch(
+                Path(final),
+                ref_video=Path(ref) if ref else None,
+                board=board,
+                blueprint=bp,
+                product=product,
+                qc_issues=final_issues,
+                require_audio=False,
+            )
+            (out_dir / "verification.json").write_text(json.dumps(verification, indent=1, ensure_ascii=False), encoding="utf-8")
+        except Exception as e:  # noqa: BLE001
+            _msg(msgs, "verify_failed", repr(e)[:300])
+    timing["verify"] = round(time.time() - t, 1)
+
+    result = {
+        "video": str(final),
+        "storyboard": str(out_dir / "storyboard.json"),
+        "blueprint": str(out_dir / "blueprint.json") if (out_dir / "blueprint.json").exists() else None,
+        "verification": str(out_dir / "verification.json") if (out_dir / "verification.json").exists() else None,
+        "contact_sheet": str(sheet_path) if sheet_path and sheet_path.exists() else None,
+        "messages": msgs,
+        "timing_s": timing,
+        "render_stats": r["stats"],
+        "qc": {"final_issues": qc_log[-1]["issues"] if qc_log else None, "repairs": sum(len(q["repaired"]) for q in qc_log)},
+    }
+    (out_dir / "result.json").write_text(json.dumps(result, indent=1, ensure_ascii=False), encoding="utf-8")
     return result

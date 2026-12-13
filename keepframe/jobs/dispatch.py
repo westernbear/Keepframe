@@ -30,7 +30,101 @@ def run_job(spec: JobSpec) -> dict[str, Any]:
         return _run_render(spec.args)
     if spec.kind == "export":
         return _run_export(spec.args)
+    if spec.kind == "launch":
+        return _run_launch(spec.args)
     raise ValueError(f"unknown job kind {spec.kind!r}")
+
+
+def _run_launch(args: dict[str, Any]) -> dict[str, Any]:
+    import json
+
+    from keepframe.launch.pipeline import run as run_launch_pipeline
+    from keepframe.progress import report_stage
+    from keepframe.web.workspace import write_meta
+
+    workspace = Path(args["workspace"]) if args.get("workspace") else None
+    project_id = args.get("project_id")
+    out_dir = Path(args["out_dir"])
+
+    if workspace is not None and project_id:
+        write_meta(workspace, project_id, status="running", error=None)
+
+    log.info("launch start project=%s out=%s", project_id, out_dir)
+    try:
+        board = None
+        if args.get("board_path") and Path(args["board_path"]).is_file():
+            board = json.loads(Path(args["board_path"]).read_text(encoding="utf-8"))
+
+        size_raw = args.get("size") or [1920, 1080]
+        size = (int(size_raw[0]), int(size_raw[1]))
+        res = run_launch_pipeline(
+            out_dir,
+            ref=Path(args["ref"]) if args.get("ref") else None,
+            url=args.get("url"),
+            prompt=str(args.get("prompt") or ""),
+            size=size,
+            fps=int(args.get("fps") or 30),
+            duration=float(args["duration"]) if args.get("duration") is not None else None,
+            samples=int(args.get("samples") or 8),
+            sound=bool(args.get("sound", True)),
+            gpu=bool(args.get("gpu", True)),
+            board=board,
+            workspace=workspace,
+            reuse=bool(args.get("reuse", False)),
+            logo=Path(args["logo"]) if args.get("logo") else None,
+            assets=[Path(p) for p in (args.get("assets") or [])],
+            music=Path(args["music"]) if args.get("music") else None,
+            brand_color=args.get("brand_color"),
+            ocr_ref=bool(args.get("ocr_ref", False)),
+            run_verify=True,
+            progress_cb=report_stage,
+        )
+        ver_raw = res.get("verification")
+        ver: dict[str, Any] = {}
+        if isinstance(ver_raw, dict):
+            ver = ver_raw
+        elif isinstance(ver_raw, str) and Path(ver_raw).is_file():
+            try:
+                ver = json.loads(Path(ver_raw).read_text(encoding="utf-8"))
+            except (OSError, UnicodeDecodeError, json.JSONDecodeError):
+                ver = {}
+
+        dur_val = (ver.get("craft") or {}).get("duration")
+        if dur_val is None and (out_dir / "storyboard.json").is_file():
+            try:
+                dur_val = json.loads((out_dir / "storyboard.json").read_text(encoding="utf-8")).get("duration")
+            except (OSError, UnicodeDecodeError, json.JSONDecodeError):
+                dur_val = None
+
+        if workspace is not None and project_id:
+            write_meta(
+                workspace,
+                project_id,
+                status="done",
+                job_id=None,
+                error=None,
+                passed=bool(ver.get("passed", True)),
+                style_score=(ver.get("style_fidelity") or {}).get("style_fidelity_score"),
+                duration=dur_val,
+            )
+        log.info("launch done project=%s video=%s", project_id, res.get("video"))
+        return {
+            "project_id": project_id,
+            "video": res.get("video"),
+            "passed": bool(ver.get("passed", True)),
+        }
+    except Exception as e:
+        cancelled = isinstance(e, JobFailed) and e.code == "cancelled"
+        (log.info if cancelled else log.error)("launch failed project=%s: %s", project_id, describe(e))
+        if workspace is not None and project_id:
+            write_meta(
+                workspace,
+                project_id,
+                status="cancelled" if cancelled else "error",
+                job_id=None,
+                error="cancelled" if cancelled else (str(e) if isinstance(e, JobFailed) else "job_failed"),
+            )
+        raise
 
 
 def _run_analyze(args: dict[str, Any]) -> dict[str, Any]:

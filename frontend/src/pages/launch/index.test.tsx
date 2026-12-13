@@ -1,0 +1,157 @@
+import { act } from 'react'
+import { createRoot } from 'react-dom/client'
+import { MemoryRouter, Route, Routes } from 'react-router'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { setLang } from '@/i18n'
+import Launch from './index'
+
+;(globalThis as any).IS_REACT_ACT_ENVIRONMENT = true
+
+let host: HTMLDivElement
+
+async function mountAt(entry: string) {
+  host = document.body.appendChild(document.createElement('div'))
+  const root = createRoot(host)
+  await act(async () => {
+    root.render(
+      <MemoryRouter initialEntries={[entry]}>
+        <Routes>
+          <Route path="/launch" element={<Launch />} />
+        </Routes>
+      </MemoryRouter>,
+    )
+  })
+  return root
+}
+
+function setField(el: HTMLInputElement | HTMLTextAreaElement, value: string) {
+  const proto = el instanceof HTMLTextAreaElement ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype
+  const setter = Object.getOwnPropertyDescriptor(proto, 'value')?.set
+  setter?.call(el, value)
+  el.dispatchEvent(new Event('input', { bubbles: true }))
+  el.dispatchEvent(new Event('change', { bubbles: true }))
+}
+
+afterEach(() => {
+  vi.unstubAllGlobals()
+  vi.restoreAllMocks()
+  localStorage.clear()
+  setLang('ko')
+  document.body.innerHTML = ''
+})
+
+describe('Launch studio page', () => {
+  it('renders Korean default UI, toggles to English, and validates prompt input', async () => {
+    localStorage.setItem('keepframe.lang', 'ko')
+    await mountAt('/launch')
+
+    const title = host.querySelector('[data-launch-title]')!
+    expect(title.textContent).toBe('SaaS 런치 영상 스튜디오')
+
+    const submit = host.querySelector('[data-launch-submit]') as HTMLButtonElement
+    expect(submit.disabled).toBe(true)
+
+    const promptEl = host.querySelector('[data-launch-prompt]') as HTMLTextAreaElement
+    await act(async () => setField(promptEl, '클라우드펄스 — 배포 자동화 SaaS'))
+    expect(submit.disabled).toBe(false)
+
+    const toggle = host.querySelector('[data-lang-toggle]') as HTMLButtonElement
+    await act(async () => toggle.click())
+    expect(title.textContent).toBe('SaaS Launch Video Studio')
+
+    await act(async () => toggle.click())
+    expect(title.textContent).toBe('SaaS 런치 영상 스튜디오')
+  })
+
+  it('loads project blueprint, video player, scorecard, and posts edited shot on rerender', async () => {
+    const pid = 'pui1'
+    const detail = {
+      project: { id: pid, title: '클라우드펄스', kind: 'launch', status: 'done' },
+      job: null,
+      blueprint: {
+        schema: 'keepframe.blueprint/1',
+        n_shots: 2,
+        asl: 3.0,
+        theme_mode: 'dark',
+        global_motion_share: 0.25,
+        motion_grammar: { dominant_ease: 'snappy' },
+        shots: [
+          { index: 0, start_s: 0, end_s: 3, dur_s: 3, rel_dur: 0.5, polarity: 'dark', archetype: 'kinetic_hook', transition_in: { type: 'cut', dir: null, td: 0 }, motion: { energy_mean: 0.01, camera_share: 0.2, ease_profile: 'snappy' } },
+          { index: 1, start_s: 3, end_s: 6, dur_s: 3, rel_dur: 0.5, polarity: 'light', archetype: 'logo_lockup', transition_in: { type: 'whip', dir: 'left', td: 0.25 }, motion: { energy_mean: 0.012, camera_share: 0.2, ease_profile: 'snappy' } },
+        ],
+      },
+      product: { name: '클라우드펄스' },
+      storyboard: {
+        size: [1280, 720],
+        fps: 30,
+        duration: 6.0,
+        shots: [
+          { id: 's1', template: 'title', start: 0, dur: 3.0, params: { text: '병목 없는 배포 자동화' } },
+          { id: 's2', template: 'logo', start: 3.0, dur: 3.0, params: { name: '클라우드펄스', cta: 'cloudpulse.kr' } },
+        ],
+      },
+      verification: {
+        passed: true,
+        craft: { decodable: true, dead_air_frac: 0, audio: { has_audio: false } },
+        style_fidelity: { checked: true, style_fidelity_score: 0.91, polarity_arc_match: 1.0, cadence_gap: 0.01 },
+        originality: { originality_score: 1.0, ok: true },
+        brand: { brand_name: '클라우드펄스', ok: true, language: 'ko', user_assets_used: 1, user_assets_total: 1 },
+      },
+      result: null,
+      artifacts: {
+        'out.mp4': `/api/launch/projects/${pid}/artifact/out.mp4`,
+        'contact_sheet.jpg': `/api/launch/projects/${pid}/artifact/contact_sheet.jpg`,
+      },
+    }
+
+    const calls: { url: string; method: string; body?: any }[] = []
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = String(input)
+        const method = init?.method || 'GET'
+        calls.push({ url, method, body: init?.body ? JSON.parse(String(init.body)) : undefined })
+        if (url.endsWith(`/api/launch/projects/${pid}`) && method === 'GET') {
+          return new Response(JSON.stringify(detail), { status: 200, headers: { 'Content-Type': 'application/json' } })
+        }
+        if (url.endsWith(`/api/launch/projects/${pid}/rerender`) && method === 'POST') {
+          return new Response(
+            JSON.stringify({
+              project: { ...detail.project, status: 'done' },
+              job: { id: 'j2', kind: 'launch', status: 'done', project_id: pid, stage: 'verify' },
+            }),
+            { status: 202, headers: { 'Content-Type': 'application/json' } },
+          )
+        }
+        return new Response('{}', { status: 404, headers: { 'Content-Type': 'application/json' } })
+      }),
+    )
+
+    await mountAt(`/launch?project=${pid}`)
+    // Flush microtasks for fetch + state updates
+    await act(async () => { await Promise.resolve() })
+
+    const video = host.querySelector('[data-launch-player] video') as HTMLVideoElement
+    expect(video).toBeTruthy()
+    expect(video.getAttribute('src')).toContain(`/api/launch/projects/${pid}/artifact/out.mp4`)
+
+    const scorecard = host.querySelector('[data-launch-scorecard]')!
+    expect(scorecard.textContent).toContain('91%')
+    expect(scorecard.textContent).toContain('1 / 1')
+
+    const blueprint = host.querySelector('[data-launch-blueprint]')!
+    expect(blueprint.textContent).toContain('snappy')
+    expect(blueprint.textContent).toContain('whip')
+
+    await act(async () => (host.querySelector('[data-shot-tab="s1"]') as HTMLButtonElement).click())
+    const textInput = host.querySelector('[data-shot-field="text"]') as HTMLInputElement
+    await act(async () => setField(textInput, '수정된 런치 카피'))
+
+    const rerenderBtn = host.querySelector('[data-launch-rerender]') as HTMLButtonElement
+    await act(async () => rerenderBtn.click())
+
+    const postCall = calls.find((c) => c.method === 'POST' && c.url.endsWith('/rerender'))
+    expect(postCall).toBeTruthy()
+    expect(postCall!.body.board.shots[0].params.text).toBe('수정된 런치 카피')
+  })
+})

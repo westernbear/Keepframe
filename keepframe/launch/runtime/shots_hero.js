@@ -340,4 +340,50 @@
     KF.drift(sub, stage, dur, 0.016);
     return sub;
   };
+
+  // ---- 5. ui_clip: live user-uploaded video clip played deterministically in a 3D-tilting browser frame ---
+  KF.SHOTS.ui_clip = (root, p, c) => {
+    showAtZero(root, c);
+    const sub = gsap.timeline();
+    const dur = Math.max(0.8, c.dur || 3);
+    const cam = el("div", "cam center persp", root);
+    el("div", "glow", cam);
+    if (p.headline) {
+      const head = KF.words(cam, p.headline, "h2 above", p.highlight);
+      KF.revealWords(sub, head, 0.04, {dur: 0.55});
+    }
+    const clip = p.clip || {};
+    const frames = Array.isArray(clip.frames) && clip.frames.length ? clip.frames : [clip.poster || ""];
+    const cw = clip.w || 1280, ch = clip.h || 720;
+    const ratio = Math.min(ch / Math.max(1, cw), 0.62);
+    const w = Math.min(W * (PORTRAIT ? 0.90 : 0.70), (H * (p.headline ? 0.64 : 0.78)) / ratio);
+    const b = KF.browser(cam, {path: frames[0], w: cw, h: ch}, w);
+    b.img.style.height = "100%";
+    b.img.style.objectFit = "cover";
+    sub.fromTo(b.win, {rotationX: 28, y: H * 0.32, scale: 0.88, opacity: 0},
+      {rotationX: 6, y: 0, scale: 1, opacity: 1, duration: Math.min(1.0, dur * 0.45), ease: "kfOut"}, 0.04);
+    if (dur > 1.1) {
+      sub.to(b.win, {rotationX: 0, duration: dur - 1.0, ease: "power1.inOut", immediateRender: false}, 1.0);
+    }
+    const st = {idx: 0};
+    sub.fromTo(st, {idx: 0}, {idx: Math.max(0, frames.length - 1), duration: dur, ease: "none"}, 0);
+    let lastShown = frames[0];
+    after.push(() => {
+      const k = clamp(Math.round(st.idx), 0, frames.length - 1);
+      const src = frames[k];
+      if (src && src !== lastShown) {
+        lastShown = src;
+        b.img.src = src;
+      }
+    });
+    if (p.label) {
+      const chip = el("div", "chip", b.view, `<span class="chipdot"></span>${esc(p.label)}`);
+      Object.assign(chip.style, {right: (22 * U) + "px", bottom: (22 * U) + "px", left: "auto"});
+      sub.fromTo(chip, {scale: 0.6, opacity: 0}, {scale: 1, opacity: 1, duration: 0.45, ease: "back.out(1.8)"}, Math.min(dur * 0.35, 0.55));
+      c.ev(Math.min(dur * 0.35, 0.55), "pop", -7, 0.25);
+    }
+    c.ev(0.06, "whoosh", -5, 0);
+    KF.drift(sub, cam, dur, 0.035);
+    return sub;
+  };
 })();

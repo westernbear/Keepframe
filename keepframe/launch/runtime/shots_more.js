@@ -87,7 +87,8 @@
     el("div", "m-flash-div", row);
     const right = el("div", "m-flash-right", row);
     const wrap = el("div", "m-flash-items", right);
-    const maxLen = Math.max(...list.map(s => s.length), 1);
+    const cjk = s => (String(s).match(/[\uac00-\ud7af\u3000-\u9fff]/g) || []).length;
+    const maxLen = Math.max(...list.map(s => (s.length - cjk(s)) + cjk(s) * 1.7), 1);
     const fsU = PORTRAIT
       ? (maxLen <= 12 ? 86 : maxLen <= 18 ? 70 : maxLen <= 26 ? 58 : 46)
       : (maxLen <= 12 ? 108 : maxLen <= 18 ? 92 : maxLen <= 26 ? 76 : 62);
@@ -216,12 +217,14 @@
     const sub = gsap.timeline();
     const cam = el("div", "cam center", root);
     const text = String(p.text || "");
+    const cjkCount = (text.match(/[\uac00-\ud7af\u3000-\u9fff]/g) || []).length;
+    const visualLen = Math.max(1, (text.length - cjkCount) + cjkCount * 1.85);
     const len = Math.max(1, text.length);
     const wrap = el("div", "m-type-wrap", cam);
     const maxFs = (PORTRAIT ? 104 : 148) * U;
-    const fs = Math.min(maxFs, (W * 0.8) / (len * 0.50));   // room for the camera glide inside the 4% safe area
+    const fs = Math.min(maxFs, (W * 0.8) / (visualLen * 0.50));   // room for the camera glide inside the 4% safe area
     wrap.style.fontSize = fs.toFixed(1) + "px";
-    wrap.style.width = Math.min(W * 0.84, fs * len * 0.52).toFixed(1) + "px";
+    wrap.style.width = Math.min(W * 0.84, fs * visualLen * 0.52).toFixed(1) + "px";
     const hlText = String(p.highlight || "").toLowerCase();
     const hlStart = hlText ? text.toLowerCase().indexOf(hlText) : -1;
     const hlWords = hlText.split(/\s+/).filter(Boolean);

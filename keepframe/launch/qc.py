@@ -39,29 +39,36 @@ def layout(html: Path, size, fps: float, duration: float, step_s: float = 0.25) 
     by_shot: dict[str, float] = {}
     for d in dwell.values():
         by_shot[d["shot"]] = max(by_shot.get(d["shot"], 0.0), d["n"] * step_s)
-    nwords = words_needed(html)
+    nwords, ref_paced_shots = words_needed(html)
     for shot, held in by_shot.items():
-        need = max(1.2, min(3.0, 0.35 * nwords.get(shot, 0)))
+        nw = nwords.get(shot, 0)
+        if shot in ref_paced_shots and nw <= 3:
+            need = max(0.55, min(3.0, 0.35 * nw))
+        else:
+            need = max(1.2, min(3.0, 0.35 * nw))
         if held + 1e-6 < need:
             out.append({"code": "short_read", "shot": shot, "held": round(held, 2), "need": round(need, 2)})
     return out
 
 
-def words_needed(html: Path) -> dict[str, int]:
+def words_needed(html: Path) -> tuple[dict[str, int], set[str]]:
     """Words of copy per shot from the board embedded in the page (title/headline/caption/label/sub texts)."""
     import json
     import re
     t = Path(html).read_text(encoding="utf-8")
     m = re.search(r"window.BOARD = (\{.*?\});</script>", t, re.S)
     if not m:
-        return {}
+        return {}, set()
     b = json.loads(m.group(1).replace("<\\/", "</"))
     out = {}
+    ref_paced = set()
     for s in b["shots"]:
         p = s.get("params", {})
         txt = " ".join(str(p.get(k, "")) for k in ("text", "headline", "title", "caption", "label", "sub", "body", "tagline"))
         out[s["id"]] = len(txt.split())
-    return out
+        if s.get("ref_paced"):
+            ref_paced.add(s["id"])
+    return out, ref_paced
 
 
 def dead_air(frames_dir: Path, fps: float, min_s: float = 0.15, edge_frac: float = 0.0015) -> list[dict]:   # studio dead_frac median 0.0006

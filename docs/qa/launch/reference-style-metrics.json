@@ -1,0 +1,476 @@
+{
+  "schema": "keepframe.launch-qa-metrics/1",
+  "synthetic_discrimination_gate": {
+    "passed": true,
+    "discrimination": {
+      "out_a": true,
+      "out_b": true,
+      "score": "2/2"
+    },
+    "matrix": {
+      "out_a": {
+        "ref_a": 0.2284,
+        "ref_b": 0.6371
+      },
+      "out_b": {
+        "ref_a": 0.9802,
+        "ref_b": 0.4452
+      }
+    },
+    "verifications": {
+      "out_a": {
+        "schema": "keepframe.launch-verify/1",
+        "passed": true,
+        "craft": {
+          "decodable": true,
+          "width": 1280,
+          "height": 720,
+          "fps": 30.0,
+          "frames": 299,
+          "duration": 9.967,
+          "dead_air_frac": 0.0,
+          "dead_air_ok": true,
+          "qc_critical": 0,
+          "audio": {
+            "has_audio": false,
+            "lufs": null,
+            "true_peak_dbtp": null
+          },
+          "audio_ok": true
+        },
+        "style_fidelity": {
+          "checked": true,
+          "style_distance": {
+            "asl": 0.125,
+            "cuts_per_s": 0.1263,
+            "motion_mean": 0.8289,
+            "motion_frac": 0.135,
+            "lum_mean": 0.067,
+            "sat_mean": 0.044,
+            "palette_de": 0.1769,
+            "mean": 0.2147
+          },
+          "polarity_exact_match": 1.0,
+          "polarity_arc_match": 1.0,
+          "cadence_gap": 0.0183,
+          "camera_share_gap": 0.2314,
+          "pacing": {
+            "cut_rate_delta_per_minute": 0.7143,
+            "shot_seconds_wasserstein": 0.75,
+            "relative_shot_length_wasserstein": 0.0135,
+            "ordered_cadence_gap": 0.0067,
+            "within_shot_motion_wasserstein": 0.1565
+          },
+          "style_fidelity_score": 0.8942
+        },
+        "originality": {
+          "ref_text_overlap": 0.0,
+          "originality_score": 1.0,
+          "ok": true
+        },
+        "brand": {
+          "brand_name": "NexusCloud",
+          "brand_name_present": true,
+          "logo_provided": true,
+          "logo_used": true,
+          "user_assets_total": 1,
+          "user_assets_used": 1,
+          "language": "en",
+          "language_match": true,
+          "ok": true
+        },
+        "messages": []
+      },
+      "out_b": {
+        "schema": "keepframe.launch-verify/1",
+        "passed": true,
+        "craft": {
+          "decodable": true,
+          "width": 1280,
+          "height": 720,
+          "fps": 30.0,
+          "frames": 299,
+          "duration": 9.967,
+          "dead_air_frac": 0.0067,
+          "dead_air_ok": true,
+          "qc_critical": 0,
+          "audio": {
+            "has_audio": false,
+            "lufs": null,
+            "true_peak_dbtp": null
+          },
+          "audio_ok": true
+        },
+        "style_fidelity": {
+          "checked": true,
+          "style_distance": {
+            "asl": 0.3125,
+            "cuts_per_s": 0.3443,
+            "motion_mean": 0.7652,
+            "motion_frac": 0.272,
+            "lum_mean": 0.054,
+            "sat_mean": 0.116,
+            "palette_de": 0.4785,
+            "mean": 0.3346
+          },
+          "polarity_exact_match": 0.8,
+          "polarity_arc_match": 0.8,
+          "cadence_gap": 0.0408,
+          "camera_share_gap": 0.2197,
+          "pacing": {
+            "cut_rate_delta_per_minute": 2.2727,
+            "shot_seconds_wasserstein": 0.3778,
+            "relative_shot_length_wasserstein": 0.0242,
+            "ordered_cadence_gap": 0.0355,
+            "within_shot_motion_wasserstein": 0.1125
+          },
+          "style_fidelity_score": 0.759
+        },
+        "originality": {
+          "ref_text_overlap": 0.0,
+          "originality_score": 1.0,
+          "ok": true
+        },
+        "brand": {
+          "brand_name": "NexusCloud",
+          "brand_name_present": true,
+          "logo_provided": true,
+          "logo_used": true,
+          "user_assets_total": 1,
+          "user_assets_used": 1,
+          "language": "en",
+          "language_match": true,
+          "ok": true
+        },
+        "messages": []
+      }
+    }
+  },
+  "real_references": {
+    "ko_cloudpulse_on_youmotion": {
+      "reference": "data/workspace/pa5acb448/source.mp4",
+      "output_video": "eval/launch-verify/real_ko/out/launch.mp4",
+      "blueprint_summary": {
+        "schema": "keepframe.blueprint/1",
+        "duration": 18.033,
+        "n_shots": 11,
+        "asl": 6.011,
+        "theme_mode": "dark",
+        "polarity_arc": [
+          "dark",
+          "dark",
+          "dark",
+          "dark",
+          "dark",
+          "dark",
+          "dark",
+          "dark",
+          "dark",
+          "dark",
+          "dark"
+        ],
+        "transition_mix": {
+          "cut": 0.2,
+          "fade": 0.8
+        },
+        "motion_grammar": {
+          "dominant_ease": "cinematic",
+          "ease_out": "M0,0 C0.22,1 0.36,1 1,1",
+          "ease_inout": "M0,0 C0.65,0 0.35,1 1,1",
+          "ease_in": "M0,0 C0.48,0 0.84,0.45 1,1",
+          "drift_strength": 0.93,
+          "grain_amount": 0.0,
+          "bg_style": "mesh",
+          "typography_weight": 800,
+          "calm": true
+        },
+        "global_motion_share": 0.1865,
+        "ref_texts": [
+          "youmotion.com",
+          "YouMotion",
+          "A Coal Temglate",
+          "M YouMotion",
+          "Anime Trarrsition",
+          "Any Need",
+          "AlI Rights Reser"
+        ]
+      },
+      "storyboard_summary": {
+        "duration": 21.8272,
+        "n_shots": 11,
+        "templates": [
+          "kinetic_sentence",
+          "ui_clip",
+          "ui_zoom",
+          "cards_dof",
+          "flash",
+          "ui_zoom",
+          "split",
+          "macro_ui",
+          "network",
+          "stat",
+          "logo"
+        ],
+        "font_heading": "Pretendard",
+        "lang": "ko"
+      },
+      "verification": {
+        "schema": "keepframe.launch-verify/1",
+        "passed": true,
+        "craft": {
+          "decodable": true,
+          "width": 1920,
+          "height": 1080,
+          "fps": 30.0,
+          "frames": 597,
+          "duration": 19.9,
+          "dead_air_frac": 0.0,
+          "dead_air_ok": true,
+          "qc_critical": 1,
+          "audio": {
+            "has_audio": true,
+            "lufs": -15.5,
+            "true_peak_dbtp": -1.1
+          },
+          "audio_ok": true
+        },
+        "style_fidelity": {
+          "checked": true,
+          "style_distance": {
+            "asl": 0.4494,
+            "cuts_per_s": 0.5856,
+            "motion_mean": 0.2312,
+            "motion_frac": 0.032,
+            "lum_mean": 0.041,
+            "sat_mean": 0.232,
+            "palette_de": 0.3056,
+            "mean": 0.2681
+          },
+          "polarity_exact_match": 1.0,
+          "polarity_arc_match": 1.0,
+          "cadence_gap": 0.0392,
+          "camera_share_gap": 0.0116,
+          "pacing": {
+            "cut_rate_delta_per_minute": 9.9815,
+            "shot_seconds_wasserstein": 17.325,
+            "relative_shot_length_wasserstein": 0.75,
+            "ordered_cadence_gap": 0.1013,
+            "within_shot_motion_wasserstein": 0.031
+          },
+          "style_fidelity_score": 0.8598
+        },
+        "originality": {
+          "ref_text_overlap": 0.0,
+          "originality_score": 1.0,
+          "ok": true
+        },
+        "brand": {
+          "brand_name": "클라우드펄스",
+          "brand_name_present": true,
+          "logo_provided": true,
+          "logo_used": true,
+          "user_assets_total": 2,
+          "user_assets_used": 2,
+          "language": "ko",
+          "language_match": true,
+          "ok": true
+        },
+        "messages": []
+      },
+      "qc": {
+        "final_issues": [
+          {
+            "code": "short_read",
+            "shot": "s8",
+            "held": 1.0,
+            "need": 1.4
+          },
+          {
+            "code": "dead_air",
+            "t0": 4.07,
+            "t1": 4.67
+          }
+        ],
+        "repairs": 7
+      },
+      "timing_s": {
+        "ingest": 0.2,
+        "style": 9.8,
+        "qc": 29.5,
+        "render": 40.2,
+        "sound": 6.6,
+        "verify": 20.7
+      },
+      "render_stats": {
+        "frames": 655,
+        "samples": 2213,
+        "blurred": 454,
+        "render_s": 37.5,
+        "workers": 8,
+        "gpu_renderer": "ANGLE (NVIDIA, NVIDIA GeForce RTX 4070 SUPER (0x00002783) Direct3D11 vs_5_0 ps_5_0, D3D11)"
+      }
+    },
+    "en_vectorforge_on_launch_studio": {
+      "reference": "docs/assets/keepframe-launch-studio.mp4",
+      "output_video": "eval/launch-verify/real_en/out/video_silent.mp4",
+      "blueprint_summary": {
+        "schema": "keepframe.blueprint/1",
+        "duration": 19.6,
+        "n_shots": 5,
+        "asl": 19.6,
+        "theme_mode": "dark",
+        "polarity_arc": [
+          "dark",
+          "dark",
+          "dark",
+          "dark",
+          "dark"
+        ],
+        "transition_mix": {
+          "fade": 1.0
+        },
+        "motion_grammar": {
+          "dominant_ease": "cinematic",
+          "ease_out": "M0,0 C0.22,1 0.36,1 1,1",
+          "ease_inout": "M0,0 C0.65,0 0.35,1 1,1",
+          "ease_in": "M0,0 C0.48,0 0.84,0.45 1,1",
+          "drift_strength": 0.35,
+          "grain_amount": 0.0,
+          "bg_style": "mesh",
+          "typography_weight": 600,
+          "calm": true
+        },
+        "global_motion_share": 0.0276,
+        "ref_texts": [
+          "Everymotionclip",
+          "isablackbox.",
+          "48-1p",
+          "Reference in.",
+          "One measured pipeline.",
+          "Edit the content. Keep the craft.",
+          "Launch Day",
+          "Keepframe",
+          "Retereece in. Exitable scene ouf."
+        ]
+      },
+      "storyboard_summary": {
+        "duration": 21.1,
+        "n_shots": 5,
+        "templates": [
+          "kinetic_sentence",
+          "ui_plane",
+          "spotlight",
+          "cards_dof",
+          "logo"
+        ],
+        "font_heading": "Inter",
+        "lang": "en"
+      },
+      "verification": {
+        "schema": "keepframe.launch-verify/1",
+        "passed": true,
+        "craft": {
+          "decodable": true,
+          "width": 1920,
+          "height": 1080,
+          "fps": 30.0,
+          "frames": 597,
+          "duration": 19.9,
+          "dead_air_frac": 0.0,
+          "dead_air_ok": true,
+          "qc_critical": 0,
+          "audio": {
+            "has_audio": false,
+            "lufs": null,
+            "true_peak_dbtp": null
+          },
+          "audio_ok": true
+        },
+        "style_fidelity": {
+          "checked": true,
+          "style_distance": {
+            "asl": 0.0711,
+            "cuts_per_s": 0.0,
+            "motion_mean": 0.7143,
+            "motion_frac": 0.081,
+            "lum_mean": 0.013,
+            "sat_mean": 0.138,
+            "palette_de": 0.0987,
+            "mean": 0.1594
+          },
+          "polarity_exact_match": 1.0,
+          "polarity_arc_match": 1.0,
+          "cadence_gap": 0.0287,
+          "camera_share_gap": 0.0524,
+          "pacing": {
+            "cut_rate_delta_per_minute": 0.0,
+            "shot_seconds_wasserstein": 1.5,
+            "relative_shot_length_wasserstein": 0.0,
+            "ordered_cadence_gap": 0.0,
+            "within_shot_motion_wasserstein": 0.0266
+          },
+          "style_fidelity_score": 0.9139
+        },
+        "originality": {
+          "ref_text_overlap": 0.0,
+          "originality_score": 1.0,
+          "ok": true
+        },
+        "brand": {
+          "brand_name": "VectorForge",
+          "brand_name_present": true,
+          "logo_provided": true,
+          "logo_used": true,
+          "user_assets_total": 1,
+          "user_assets_used": 1,
+          "language": "en",
+          "language_match": true,
+          "ok": true
+        },
+        "messages": []
+      },
+      "qc": {
+        "final_issues": [],
+        "repairs": 2
+      },
+      "timing_s": {
+        "ingest": 0.9,
+        "style": 8.3,
+        "qc": 22.6,
+        "render": 32.8,
+        "sound": 0.0,
+        "verify": 21.1
+      },
+      "render_stats": {
+        "frames": 633,
+        "samples": 2029,
+        "blurred": 263,
+        "render_s": 30.2,
+        "workers": 8,
+        "gpu_renderer": "ANGLE (NVIDIA, NVIDIA GeForce RTX 4070 SUPER (0x00002783) Direct3D11 vs_5_0 ps_5_0, D3D11)"
+      }
+    }
+  },
+  "automated_checks": {
+    "frontend_vitest": {
+      "files": 21,
+      "passed": 121,
+      "failed": 0
+    },
+    "frontend_tsc": "exit_0",
+    "frontend_oxlint": {
+      "errors": 0
+    },
+    "frontend_vite_build": "exit_0",
+    "pytest_non_browser": {
+      "passed": 172,
+      "skipped": 1,
+      "failed": 0,
+      "deselected_browser": 9
+    },
+    "pytest_launch_core_chromium": {
+      "passed": 7,
+      "failed": 0
+    }
+  }
+}

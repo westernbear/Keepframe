@@ -9,11 +9,16 @@ VENDOR = Path(__file__).parents[1] / "compose" / "vendor"
 FONT_FILES = Path(__file__).parents[1] / "fonts" / "files"
 
 
+def _norm_font(name: str) -> str:
+    return "".join(ch for ch in (name or "").lower() if ch.isalnum())
+
+
 def _font_faces(families: list[str]) -> str:
     manifest = json.loads((Path(__file__).parents[1] / "fonts" / "manifest.json").read_text(encoding="utf-8"))
+    wanted = {_norm_font(f) for f in families if f}
     out = []
     for fam in manifest["families"]:
-        if fam["family"] not in families:
+        if _norm_font(fam["family"]) not in wanted:
             continue
         for f in fam["files"]:
             lo, hi = f.get("axes", {}).get("wght", [400, 400])
@@ -21,6 +26,15 @@ def _font_faces(families: list[str]) -> str:
             out.append(f"@font-face{{font-family:'{fam['family']}';src:url('{(FONT_FILES / f['file']).resolve().as_uri()}')"
                        f" format('woff2');font-weight:{lo} {hi};font-style:{style};font-display:block}}")
     return "\n".join(out)
+
+
+def _resolve_family(name: str) -> str:
+    manifest = json.loads((Path(__file__).parents[1] / "fonts" / "manifest.json").read_text(encoding="utf-8"))
+    norm = _norm_font(name)
+    for fam in manifest["families"]:
+        if _norm_font(fam["family"]) == norm:
+            return fam["family"]
+    return name
 
 
 def _rgba(hex_: str, a: float) -> str:
@@ -38,8 +52,13 @@ def compose(board: dict, out_html: Path) -> Path:
     t = board["theme"]
     W, H = board["size"]
     dark = _lum(t["bg"]) < 0.5
-    fams = [t["font_heading"], t["font_body"]]
-    stack = lambda f: f"'{f}', 'Inter', 'Pretendard', system-ui, sans-serif"  # noqa: E731
+    fams = [_resolve_family(t["font_heading"]), _resolve_family(t["font_body"])]
+    board_json = json.dumps(board, ensure_ascii=False).replace("</", "<\\/")
+    has_hangul = any("\uac00" <= ch <= "\ud7a3" for ch in board_json) or t.get("lang") == "ko"
+    extra_fams = ["Inter", "Pretendard", "Fraunces", "Cormorant"]
+    if has_hangul:
+        extra_fams.extend(["Noto Sans KR", "Noto Serif KR"])
+    stack = lambda f: f"'{_resolve_family(f)}', 'Pretendard', 'Inter', 'Noto Sans KR', system-ui, sans-serif"  # noqa: E731
     vals = {
         "TITLE": board.get("product", {}).get("name") or "keepframe launch",
         "ORIENT": "portrait" if H > W else "landscape", "W": W, "H": H, "U": round(min(W, H) / 1080 * (1.3 if H > W else 1), 4),
@@ -53,13 +72,13 @@ def compose(board: dict, out_html: Path) -> Path:
         # glow follows the reference's measured saturation instead of a fixed 0.28
         "BLOB_OPACITY": t.get("blob_opacity", 0.28),
         "GRAIN_W": W // 2, "GRAIN_H": H // 2,
-        "FONTS": _font_faces(fams + ["Inter", "Pretendard", "Fraunces", "Cormorant"]),   # serif emphasis (shots_kinetic.js)
+        "FONTS": _font_faces(fams + extra_fams),   # serif + Hangul emphasis
         "GSAP_JS": (VENDOR / "gsap.min.js").read_text(encoding="utf-8"),
         "CUSTOMEASE_JS": (VENDOR / "CustomEase.min.js").read_text(encoding="utf-8"),
         "RUNTIME_JS": (RUNTIME / "runtime.js").read_text(encoding="utf-8"),
         "EXTRA_JS": "\n".join(f.read_text(encoding="utf-8") for f in sorted(RUNTIME.glob("shots_*.js"))),
         # observed site text is data: the JSON is closed against </script> and rendered through esc() in the runtime
-        "BOARD_JSON": json.dumps(board, ensure_ascii=False).replace("</", "<\\/"),
+        "BOARD_JSON": board_json,
     }
     html = (RUNTIME / "page.html").read_text(encoding="utf-8")
     for k, v in vals.items():

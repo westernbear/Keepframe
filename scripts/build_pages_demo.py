@@ -20,6 +20,130 @@ from keepframe.web.demo import DEMO_ID, DEMO_SCENE, ensure_demo_project  # noqa:
 from keepframe.web.server import ReviewState, review_state_payload  # noqa: E402
 
 
+_DEMO_VIDEOS = (
+    {
+        "id": "cloudpulse",
+        "file": "demo-cloudpulse-ko.mp4",
+        "title": "클라우드펄스 (CloudPulse) — Korean SaaS Launch Demo (with sound)",
+        "meta": "Reference: YouMotion dark neon showcase (18.0s, 11 shots) · User brief (KO) + PNG logo + Korean UI PNG + MP4 clip + -15.5 LUFS mix",
+        "metrics": "Style fidelity 0.8598 · Polarity arc 1.00 · Originality 1.00 · Assets 2/2",
+    },
+    {
+        "id": "vectorforge",
+        "file": "demo-vectorforge-en.mp4",
+        "title": "VectorForge — English SaaS Launch Demo",
+        "meta": "Reference: Keepframe Launch Studio (19.6s, 5 shots) · User brief (EN) + SVG logo + UI PNG",
+        "metrics": "Style fidelity 0.9139 · Polarity arc 1.00 · QC critical 0 · Originality 1.00",
+    },
+    {
+        "id": "launch",
+        "file": "keepframe-launch.mp4",
+        "title": "Keepframe — 35s Product Launch Film (with sound)",
+        "meta": "Generated with keepframe launch from URL + reference motion style + native UI reconstruction + licensed SFX/music",
+        "metrics": "35s · 1280×720 · AAC Stereo",
+    },
+    {
+        "id": "studio",
+        "file": "keepframe-launch-studio.mp4",
+        "title": "Keepframe Studio — 5-Scene Instrument Launch Edit",
+        "meta": "Dark slate Instrument studio reference edit used to validate calm motion-graphics pacing",
+        "metrics": "19.6s · 1920×1080 · 30fps",
+    },
+)
+
+
+def _demos_html(available: list[dict[str, str]]) -> str:
+    cards = []
+    for item in available:
+        vid_id = item["id"]
+        fname = item["file"]
+        cards.append(
+            f'''      <article id="{vid_id}" class="card">
+        <div class="card-head">
+          <div>
+            <h2>{item["title"]}</h2>
+            <p class="meta">{item["meta"]}</p>
+          </div>
+          <a class="dl" href="./{fname}" download>Download MP4</a>
+        </div>
+        <div class="player-wrap">
+          <video controls playsinline preload="metadata" src="./{fname}"></video>
+        </div>
+        <p class="metrics">{item["metrics"]}</p>
+      </article>'''
+        )
+    cards_html = "\n".join(cards)
+    return f"""<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Keepframe — Launch Video Demos</title>
+  <style>
+    :root {{
+      --canvas: #0b0b0c; --surface: #121214; --surface2: #19191c;
+      --hairline: #2c2c31; --ink: #eeeef0; --muted: #9c9ca5; --brand: #ffb020;
+    }}
+    * {{ box-sizing: border-box; }}
+    body {{
+      margin: 0; background: var(--canvas); color: var(--ink);
+      font-family: Inter, -apple-system, BlinkMacSystemFont, "Pretendard", system-ui, sans-serif;
+      line-height: 1.5;
+    }}
+    header {{
+      border-bottom: 1px solid var(--hairline); background: var(--surface);
+      padding: 14px 24px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px;
+    }}
+    .brand {{ display: flex; align-items: center; gap: 10px; font-weight: 600; font-size: 16px; color: var(--ink); text-decoration: none; }}
+    .nav {{ display: flex; gap: 14px; font-size: 13px; }}
+    .nav a {{ color: var(--muted); text-decoration: none; padding: 6px 10px; border: 1px solid var(--hairline); border-radius: 4px; }}
+    .nav a:hover {{ color: var(--ink); border-color: var(--ink); }}
+    main {{ max-width: 1120px; margin: 0 auto; padding: 28px 20px 64px; }}
+    h1 {{ margin: 0 0 8px; font-size: 26px; letter-spacing: -0.02em; }}
+    .lead {{ margin: 0 0 28px; color: var(--muted); font-size: 14px; max-width: 72ch; }}
+    .grid {{ display: grid; gap: 24px; }}
+    .card {{
+      background: var(--surface); border: 1px solid var(--hairline); border-radius: 6px; padding: 18px;
+    }}
+    .card:target {{ border-color: var(--brand); }}
+    .card-head {{ display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 12px; margin-bottom: 12px; }}
+    .card h2 {{ margin: 0 0 4px; font-size: 17px; }}
+    .meta {{ margin: 0; font-size: 13px; color: var(--muted); }}
+    .dl {{
+      color: var(--ink); background: var(--surface2); border: 1px solid var(--hairline); border-radius: 4px;
+      padding: 6px 12px; font-size: 12px; text-decoration: none; white-space: nowrap;
+    }}
+    .dl:hover {{ border-color: var(--brand); color: var(--brand); }}
+    .player-wrap {{ background: #000; border: 1px solid var(--hairline); border-radius: 4px; overflow: hidden; }}
+    video {{ display: block; width: 100%; max-height: 620px; }}
+    .metrics {{
+      margin: 10px 0 0; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; color: var(--brand);
+    }}
+  </style>
+</head>
+<body>
+  <header>
+    <a class="brand" href="../">Keepframe · Launch Video Demos</a>
+    <nav class="nav">
+      <a href="../">Interactive Review Demo</a>
+      <a href="https://github.com/westernbear/Keepframe">GitHub</a>
+    </nav>
+  </header>
+  <main>
+    <h1>Generated SaaS Launch Video Demos</h1>
+    <p class="lead">
+      End-to-end launch videos produced by <code>keepframe launch</code>: extracting shot boundaries, transitions, polarity arcs,
+      and easing curves from professional motion references while rendering original brand visuals and copy.
+    </p>
+    <div class="grid">
+{cards_html}
+    </div>
+  </main>
+</body>
+</html>
+"""
+
+
 def build_demo_site(out_dir: Path) -> Path:
     """Populate <out_dir>/demo-data and brand assets from the built-in synthetic demo."""
     out_dir = Path(out_dir)
@@ -60,6 +184,17 @@ def build_demo_site(out_dir: Path) -> Path:
     social = ROOT / "docs" / "assets" / "github-social-preview.png"
     if social.is_file():
         shutil.copy2(social, out_dir / "social-preview.png")
+
+    demos_dir = out_dir / "demos"
+    demos_dir.mkdir(parents=True, exist_ok=True)
+    assets_dir = ROOT / "docs" / "assets"
+    available: list[dict[str, str]] = []
+    for item in _DEMO_VIDEOS:
+        src = assets_dir / item["file"]
+        if src.is_file():
+            shutil.copy2(src, demos_dir / item["file"])
+            available.append(item)
+    (demos_dir / "index.html").write_text(_demos_html(available), encoding="utf-8")
 
     return out_dir
 

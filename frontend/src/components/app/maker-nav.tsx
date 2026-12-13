@@ -11,6 +11,7 @@ const PRIMARY = [
   { href: '/library', key: 'nav.library' },
   { href: '/new', key: 'nav.new' },
   { href: '/agent', key: 'nav.agent' },
+  { href: '/launch', key: 'nav.launch' },
 ]
 
 export interface NavExtra { href: string; label: string }

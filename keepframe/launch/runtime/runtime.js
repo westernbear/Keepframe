@@ -8,9 +8,10 @@
   const tl = gsap.timeline({paused: true});
   const events = [], after = [];
   gsap.registerPlugin(CustomEase);
-  CustomEase.create("kfOut", "M0,0 C0.16,1 0.3,1 1,1");          // expo-like settle used by most entrances
-  CustomEase.create("kfInOut", "M0,0 C0.7,0 0.2,1 1,1");          // camera moves: slow start, hard brake
-  CustomEase.create("kfIn", "M0,0 C0.6,0 0.9,0.4 1,1");
+  const TM = T.motion || {};
+  CustomEase.create("kfOut", TM.ease_out || "M0,0 C0.16,1 0.3,1 1,1");          // expo-like settle used by most entrances
+  CustomEase.create("kfInOut", TM.ease_inout || "M0,0 C0.7,0 0.2,1 1,1");          // camera moves: slow start, hard brake
+  CustomEase.create("kfIn", TM.ease_in || "M0,0 C0.6,0 0.9,0.4 1,1");
 
   const el = (tag, cls, parent, html) => {
     const n = document.createElement(tag);
@@ -75,10 +76,10 @@
   // camera: every shot drifts so nothing is ever fully static (a constant in professional edits)
   // camera glide: studio films move the whole frame (global motion share median 0.23 over 8 references, ours was
   // 0.03-0.21 with a 3% scale drift only); a slow pan + push per shot, direction alternating shot to shot
-  let glideDir = 1;
+  let glideDir = 1, shotDriftFactor = 1;
   function drift(sub, cam, dur, amt = 0.035, panScale = 1) {
-    const k = T.drift ?? 1;
-    if (k <= 0) return;
+    const k = (T.drift ?? 1) * shotDriftFactor;
+    if (k <= 0.05) return;
     glideDir = -glideDir;
     const pan = W * 0.025 * k * panScale * (PORTRAIT ? 0.6 : 1);   // left-anchored layouts pass a smaller pan
     sub.fromTo(cam, {scale: 1, x: glideDir * pan, y: H * 0.008 * k},
@@ -353,11 +354,11 @@
     if (mark) {
       const a0 = Math.max(0, c.beat0);   // anticipation from the cut to the hit, then a snap on the beat
       // visible from the cut (QC dead air: studio films have ~0 empty frames), growing into the hit
-      sub.fromTo(mark, {scale: 0.5, rotation: -25, opacity: 0.55}, {scale: 0.8, rotation: -8, opacity: 1, duration: Math.max(0.15, hit - a0), ease: "power2.in"}, a0);
+      sub.fromTo(mark, {scale: 0.72, rotation: -18, opacity: 0.85}, {scale: 0.9, rotation: -6, opacity: 1, duration: Math.max(0.15, hit - a0), ease: "power2.in"}, a0);
       sub.to(mark, {scale: 1, rotation: 0, duration: 0.7, ease: "back.out(2.2)", immediateRender: false}, hit);
     }
-    sub.fromTo(chars, {yPercent: 100, opacity: 0}, {yPercent: 0, opacity: 1, duration: 0.6, ease: "kfOut", stagger: 0.03},
-      mark ? hit + 0.15 : Math.max(0, c.beat0));
+    sub.fromTo(chars, {yPercent: 100, opacity: 0}, {yPercent: 0, opacity: 1, duration: 0.55, ease: "kfOut", stagger: 0.03},
+      mark ? Math.min(hit + 0.1, 0.55) : Math.max(0, c.beat0));
     c.ev(hit, "riser", -8); c.ev(hit, "impact", -2); c.ev(hit + 0.2, "shimmer", -12);
     if (p.tagline) { const t = el("div", "sub", cam, esc(p.tagline)); sub.fromTo(t, {opacity: 0, y: 20 * U}, {opacity: 1, y: 0, duration: 0.6, ease: "kfOut"}, hit + 0.55); }
     if (p.cta || B.product.url) {
@@ -374,22 +375,37 @@
   // each returns [time the incoming shot appears, time the outgoing shot disappears]
   const TRANS = {
     cut: (a, b, t) => { ev(t, "tick", -16); return [t, t]; },
-    fade: (a, b, t, d) => { tl.fromTo(b, {opacity: 0}, {opacity: 1, duration: d, ease: "none", immediateRender: false}, t); return [t, t + d]; },
-    whip: (a, b, t, d) => {   // continuous pan: the next shot is already travelling in while the last one leaves
-      if (a) tl.fromTo(a, {x: 0}, {x: -W, duration: d, ease: "power2.in", immediateRender: false}, t);
-      tl.fromTo(b, {x: W}, {x: 0, duration: d * 1.6, ease: "power3.out", immediateRender: false}, t + d * 0.55);
+    fade: (a, b, t, d) => {
+      if (a) tl.fromTo(a, {opacity: 1}, {opacity: 0, duration: d * 0.75, ease: "power1.in", immediateRender: false}, t);
+      tl.fromTo(b, {opacity: 0}, {opacity: 1, duration: d, ease: "power1.out", immediateRender: false}, t);
+      return [t, t + d];
+    },
+    whip: (a, b, t, d, dir) => {   // continuous pan: the next shot is already travelling in while the last one leaves
+      const axis = (dir === "up" || dir === "down") ? "y" : "x";
+      const span = axis === "y" ? H : W;
+      const sign = (dir === "right" || dir === "down") ? 1 : -1;
+      if (a) tl.fromTo(a, {[axis]: 0}, {[axis]: sign * span, duration: d, ease: "power2.in", immediateRender: false}, t);
+      tl.fromTo(b, {[axis]: -sign * span}, {[axis]: 0, duration: d * 1.6, ease: "power3.out", immediateRender: false}, t + d * 0.55);
       ev(t + d * 0.6, "whoosh", -3, 0);
       return [t + d * 0.55, t + d];
     },
-    zoom: (a, b, t, d) => {
-      if (a) tl.fromTo(a, {scale: 1, opacity: 1}, {scale: 1.8, opacity: 0, duration: d, ease: "power3.in", immediateRender: false}, t);
-      tl.fromTo(b, {scale: 0.6, opacity: 0}, {scale: 1, opacity: 1, duration: d * 1.4, ease: "power3.out", immediateRender: false}, t + d * 0.6);
+    zoom: (a, b, t, d, dir) => {
+      const zoomOut = dir === "out";
+      if (a) tl.fromTo(a, {scale: 1, opacity: 1}, {scale: zoomOut ? 0.58 : 1.8, opacity: 0, duration: d, ease: "power3.in", immediateRender: false}, t);
+      tl.fromTo(b, {scale: zoomOut ? 1.5 : 0.6, opacity: 0}, {scale: 1, opacity: 1, duration: d * 1.4, ease: "power3.out", immediateRender: false}, t + d * 0.6);
       ev(t + d * 0.6, "swoosh", -4);
       return [t + d * 0.6, t + d];
     },
-    slide: (a, b, t, d) => {
-      if (a) tl.fromTo(a, {y: 0, opacity: 1}, {y: -H * 0.25, opacity: 0, duration: d, ease: "power3.in", immediateRender: false}, t);
-      tl.fromTo(b, {y: H}, {y: 0, duration: d * 1.5, ease: "power4.out", immediateRender: false}, t + d * 0.3);
+    slide: (a, b, t, d, dir) => {
+      if (dir === "left" || dir === "right") {
+        const s = dir === "right" ? 1 : -1;
+        if (a) tl.fromTo(a, {x: 0, opacity: 1}, {x: s * W * 0.25, opacity: 0, duration: d, ease: "power3.in", immediateRender: false}, t);
+        tl.fromTo(b, {x: -s * W}, {x: 0, duration: d * 1.5, ease: "power4.out", immediateRender: false}, t + d * 0.3);
+      } else {
+        const s = dir === "down" ? 1 : -1;
+        if (a) tl.fromTo(a, {y: 0, opacity: 1}, {y: s * H * 0.25, opacity: 0, duration: d, ease: "power3.in", immediateRender: false}, t);
+        tl.fromTo(b, {y: -s * H}, {y: 0, duration: d * 1.5, ease: "power4.out", immediateRender: false}, t + d * 0.3);
+      }
       ev(t + d * 0.3, "swoosh", -5);
       return [t + d * 0.3, t + d];
     },
@@ -448,7 +464,7 @@
   // ---- build ------------------------------------------------------------------------------------------------
     const sections = B.shots.map((s, i) => {
       const sec = el("section", "shot", stage.querySelector("#shots")); sec.id = s.id;
-      const pal = T.shot_bgs && T.shot_bgs[i % T.shot_bgs.length];   // colourful references: a solid colour per shot
+      const pal = s.theme || (T.shot_bgs && T.shot_bgs[i % T.shot_bgs.length]);   // per-shot or colourful polarity palette
       if (T.photo && (s.params || {}).photo) {   // licensed photo ground (images.py) with a slow push and a scrim
         const ph = el("img", "bgphoto", sec); ph.src = T.photo;
         el("div", "bgscrim", sec);
@@ -456,9 +472,14 @@
         tl.fromTo(ph, {scale: 1.12}, {scale: 1.0, duration: s.dur + 1, ease: "sine.out"}, Math.max(0, s.start - 0.5));
       }
       if (pal) {
-        sec.style.background = pal.bg; sec.style.color = pal.fg;
-        sec.style.setProperty("--fg", pal.fg); sec.style.setProperty("--muted", pal.muted);
-        if (pal.hl) sec.style.setProperty("--primary", pal.hl);   // a highlight in the shot's own colour would vanish
+        if (pal.bg && !pal.transparent_bg) sec.style.background = pal.bg;
+        if (pal.bg) sec.style.setProperty("--bg", pal.bg);
+        if (pal.fg) { sec.style.color = pal.fg; sec.style.setProperty("--fg", pal.fg); sec.style.setProperty("--ink", pal.fg); }
+        if (pal.muted) { sec.style.setProperty("--muted", pal.muted); sec.style.setProperty("--ink-muted", pal.muted); }
+        if (pal.surface) sec.style.setProperty("--surface", pal.surface);
+        if (pal.line) sec.style.setProperty("--line", pal.line);
+        const pcol = pal.primary || pal.hl;
+        if (pcol) { sec.style.setProperty("--primary", pcol); sec.style.setProperty("--brand", pcol); }   // a highlight in the shot's own colour would vanish
       }
       return sec;
     });
@@ -469,18 +490,21 @@
       gsap.set(sections[i], {autoAlpha: 0});
       if (!i) return;
       const td = s.in === "cut" ? 0 : (s.td ?? 0.3);
-      const [show, hide] = (TRANS[s.in] || TRANS.cut)(sections[i - 1], sections[i], s.start - td, td);
+      const [show, hide] = (TRANS[s.in] || TRANS.cut)(sections[i - 1], sections[i], s.start - td, td, s.dir);
       spans[i][0] = show; spans[i - 1][1] = hide;
     });
     sections.forEach((sec, i) => { tl.set(sec, {autoAlpha: 1}, spans[i][0]); tl.set(sec, {autoAlpha: 0}, spans[i][1]); });
     B.shots.forEach((s, i) => {
       const next = B.shots[i + 1], t0 = spans[i][0], lead = Math.max(0, s.lead || 0);
+      const cs = s.motion && Number.isFinite(s.motion.camera_share) ? s.motion.camera_share : null;
+      shotDriftFactor = cs == null ? 1 : Math.max(0.35, Math.min(1.6, cs / 0.22));
       // lead (set by the QC repair): the shot's own timeline is already `lead` seconds in when it appears
-      const c = {t0, beat0: s.start - t0 + lead, beat: B.beat || 0.5, dur: s.start + s.dur - t0 + lead, exit: !!next && (next.in || "cut") === "cut",
+      const c = {t0, beat0: s.start - t0 + lead, beat: B.beat || 0.5, dur: s.start + s.dur - t0 + lead, motion: s.motion || null, exit: !!next && (next.in || "cut") === "cut",
                  ev: (t, k, g, p) => { if (t >= lead) ev(t0 + t - lead, k, g, p, {shot: s.id}); }};
       let sub;
       try { sub = (SHOTS[s.template] || SHOTS.title)(sections[i], s.params || {}, c); }
       catch (e) { console.error(e); sub = gsap.timeline(); window.__messages.push({code: "shot_failed", text: s.id + ": " + e.message}); }
+      shotDriftFactor = 1;
       tl.add(lead > 0 ? sub.pause().tweenFromTo(lead, Math.max(lead + 0.01, sub.duration()), {ease: "none"}) : sub, t0);
     });
     tl.set({}, {}, B.duration);
@@ -524,7 +548,20 @@
       drawGrain(f);
       return true;
     };
+    const clipLoads = [];
+    const clipCache = (window.__clipCache = []);
+    B.shots.forEach(s => {
+      const cl = s.params && s.params.clip;
+      if (cl && Array.isArray(cl.frames)) {
+        cl.frames.forEach(src => {
+          const im = new Image();
+          im.src = src;
+          clipCache.push(im);
+          clipLoads.push(im.decode().catch(() => {}));
+        });
+      }
+    });
     const imgs = [...document.images].map(im => im.decode().catch(() => window.__messages.push({code: "image_failed", text: im.src})));
-    Promise.all([document.fonts.ready, ...imgs]).then(() => { window.__seek(0); window.__ready = true; });
+    Promise.all([document.fonts.ready, ...imgs, ...clipLoads]).then(() => { window.__seek(0); window.__ready = true; });
   };
 })();

@@ -13,6 +13,7 @@ const PAGES = [
   { href: '/', key: 'nav.home' },
   { href: '/library', key: 'nav.library' },
   { href: '/new', key: 'nav.new' },
+  { href: '/launch', key: 'nav.launch' },
   { href: '/agent', key: 'nav.agent' },
   { href: '/admin', key: 'admin.manage' },
 ]

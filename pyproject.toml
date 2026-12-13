@@ -57,6 +57,7 @@ include = ["keepframe*"]
 keepframe = [
   "compose/vendor/*.js",
   "compose/template.html",
+  "launch/runtime/*",
   "web/static/*.png",
   "ae/static/*.zxp",
   "web/static/app/*.html",

@@ -35,6 +35,7 @@ from keepframe.jobs import Job, JobSpec, JobStore
 from keepframe.log import configure, describe, get, scrub_paths
 from keepframe.review import corrections
 from keepframe.web.bodies import LengthError, content_length
+from keepframe.web import launch_api
 from keepframe.web.estimate import consume_token, estimate, probe_video
 from keepframe.web.liveaction import looks_live_action
 from keepframe.web.demo import ensure_demo_project
@@ -255,6 +256,7 @@ PAGES = {  # pages ported to the React SPA serve its index; the rest still serve
     "/": "app/index.html",
     "/library": "app/index.html",
     "/new": "app/index.html",
+    "/launch": "app/index.html",
     "/analyze": "app/index.html",
     "/review": "app/index.html",
     "/agent": "app/index.html",
@@ -590,6 +592,19 @@ class ReviewState:
         threading.Thread(target=work, daemon=True).start()
 
 
+def _resolve_project_video(workspace: Path, pid: str, meta: dict | None = None) -> Path | None:
+    root = project_dir(workspace, pid)
+    for name in ("source.mp4", "reference.mp4"):
+        p = root / name
+        if p.is_file():
+            return p
+    if meta and isinstance(meta.get("reference_file"), str):
+        p = (root / meta["reference_file"]).resolve()
+        if p.parent == root.resolve() and p.is_file():
+            return p
+    return None
+
+
 def _read_frame_jpeg(video: Path, index: int) -> bytes | None:
     cap = cv2.VideoCapture(str(video))
     cap.set(cv2.CAP_PROP_POS_FRAMES, index)
@@ -907,17 +922,17 @@ def make_server(
                 meta = load_meta(workspace, m.group(1))
                 if meta is None:
                     return self._json(404, {"error": "not found"})
-                source = project_dir(workspace, m.group(1)) / "source.mp4"
-                project = {**meta, "video": probe_video(source) if source.is_file() else None}
+                source = _resolve_project_video(workspace, m.group(1), meta)
+                project = {**meta, "video": probe_video(source) if source is not None else None}
                 return self._json(200, {"project": project})
             m = re.fullmatch(r"/api/projects/([^/]+)/filmstrip", u.path)
             if m:
                 pid = m.group(1)
                 meta = load_meta(workspace, pid)
-                if meta is None or meta.get("status") == "rejected" or not (project_dir(workspace, pid) / "source.mp4").is_file():
+                video = _resolve_project_video(workspace, pid, meta)
+                if meta is None or meta.get("status") == "rejected" or video is None:
                     return self._json(404, {"error": "not found"})
                 n = int(parse_qs(u.query).get("n", ["8"])[0])
-                video = project_dir(workspace, pid) / "source.mp4"
                 info = probe_video(video)
                 total = max(1, info["frames"])
                 n = max(1, min(n, total))
@@ -934,8 +949,8 @@ def make_server(
                 meta = load_meta(workspace, pid)
                 if meta is None or meta.get("status") == "rejected":
                     return self._json(404, {"error": "not found"})
-                video = project_dir(workspace, pid) / "source.mp4"
-                jpeg = _read_frame_jpeg(video, int(frame_s)) if video.is_file() else None
+                video = _resolve_project_video(workspace, pid, meta)
+                jpeg = _read_frame_jpeg(video, int(frame_s)) if video is not None else None
                 if jpeg:
                     return self._send(200, jpeg, "image/jpeg")
                 state = review_state(pid, meta.get("scene") or "s1")
@@ -947,6 +962,14 @@ def make_server(
                     if png:
                         return self._send(200, png, "image/png")
                 return self._json(404, {"error": "frame not found"})
+
+            m = re.fullmatch(r"/api/launch/projects/([^/]+)/artifact/([^/]+)", u.path)
+            if m:
+                return launch_api.handle_get_artifact(self, workspace, m.group(1), m.group(2))
+
+            m = re.fullmatch(r"/api/launch/projects/([^/]+)", u.path)
+            if m:
+                return launch_api.handle_get_launch(self, workspace, JOBS, m.group(1))
 
             m = re.fullmatch(r"/api/jobs/([^/]+)", u.path)
             if m:
@@ -1558,6 +1581,13 @@ def make_server(
                 fps = float(data.get("fps", 30))
                 return self._json(200, estimate(mode, frames, fps))
 
+            if u.path == "/api/launch/projects":
+                return launch_api.handle_create_launch(self, workspace, JOBS)
+
+            m = re.fullmatch(r"/api/launch/projects/([^/]+)/rerender", u.path)
+            if m:
+                return launch_api.handle_rerender_launch(self, workspace, JOBS, m.group(1))
+
             if u.path == "/api/projects":
                 ctype = self.headers.get("content-type", "")
                 if "multipart/form-data" not in ctype:
@@ -1988,8 +2018,12 @@ def make_server(
                     return self._json(400, {"error": "invalid_request"})
                 except FileNotFoundError:
                     return self._json(404, {"error": "not found"})
-                job = existing_analyze_job(pid, load_meta(workspace, pid) or {})
-                if job is not None and job.status in ("queued", "running"):
+                meta_del = load_meta(workspace, pid) or {}
+                job = existing_analyze_job(pid, meta_del)
+                launch_job = JOBS.for_project(pid, "launch")
+                if (job is not None and job.status in ("queued", "running")) or (
+                    launch_job is not None and launch_job.status in ("queued", "running")
+                ):
                     return self._json(409, {"error": "job_running"})
                 for key in [k for k in review_states if k[0] == pid]:
                     review_states.pop(key, None)

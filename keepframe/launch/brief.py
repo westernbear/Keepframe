@@ -1,0 +1,260 @@
+"""Multilingual (Korean / English) free-form prompt brief parser and product merger."""
+from __future__ import annotations
+
+import copy
+import re
+from typing import Any
+
+_HANGUL_RE = re.compile(r"[\uac00-\ud7a3]")
+_ALPHA_RE = re.compile(r"[A-Za-z\uac00-\ud7a3]")
+_HEX_RE = re.compile(r"#([0-9a-fA-F]{6}|[0-9a-fA-F]{3})\b")
+
+_KV_MAP = {
+    "name": "name", "product": "name", "brand": "name", "제품": "name", "제품명": "name", "서비스": "name", "서비스명": "name", "브랜드": "name",
+    "headline": "headline", "title": "headline", "슬로건": "headline", "한줄소개": "headline", "헤드라인": "headline", "제목": "headline",
+    "subheadline": "subheadline", "tagline": "subheadline", "subtitle": "subheadline", "부제": "subheadline", "부제목": "subheadline", "서브": "subheadline",
+    "description": "description", "summary": "description", "about": "description", "설명": "description", "소개": "description",
+    "cta": "cta", "행동유도": "cta", "버튼": "cta",
+    "color": "color", "brand_color": "color", "accent": "color", "색상": "color", "컬러": "color", "브랜드컬러": "color",
+    "demo": "demo_prompt", "demo_prompt": "demo_prompt", "데모": "demo_prompt", "예시": "demo_prompt",
+    "features": "features_header", "기능": "features_header", "주요기능": "features_header", "특징": "features_header",
+}
+
+_KO_STAT_RE = re.compile(r"(\d+(?:\.\d+)?)\s*(배|%|만\+?|천\+?|억\+?|초|분|시간|x|×|\+)\s*([가-힣A-Za-z\s-]{2,24})")
+_EN_STAT_RE = re.compile(r"(\d+(?:\.\d+)?)\s*(x|%|×|k\+|m\+|ms|s|min|\+)?\s+([A-Za-z][A-Za-z0-9\s-]{3,36})", re.I)
+
+
+def normalize_hex(value: str | None) -> str | None:
+    if not isinstance(value, str):
+        return None
+    m = _HEX_RE.search(value.strip())
+    if not m:
+        return None
+    h = m.group(1).lower()
+    if len(h) == 3:
+        h = "".join(c * 2 for c in h)
+    return "#" + h
+
+
+def detect_language(text: str) -> str:
+    """Detect Korean vs English from character proportions."""
+    if not text:
+        return "en"
+    hangul = len(_HANGUL_RE.findall(text))
+    alpha = len(_ALPHA_RE.findall(text))
+    if hangul >= 2 and (alpha == 0 or hangul / alpha >= 0.15):
+        return "ko"
+    return "en"
+
+
+def extract_stats(text: str) -> list[dict[str, Any]]:
+    """Extract numeric metrics/stats from English or Korean copy."""
+    if not text:
+        return []
+    out: list[dict[str, Any]] = []
+    seen: set[str] = set()
+    for m in _KO_STAT_RE.finditer(text):
+        val_raw, suf, label = m.group(1), m.group(2), m.group(3).strip(" .,:;·-")
+        label = re.sub(r"(?:\s+(?:와|과|및)|[와과])$", "", label).strip()
+        if not label or not _HANGUL_RE.search(label):
+            continue
+        val: float | int = float(val_raw) if "." in val_raw else int(val_raw)
+        key = f"{val}{suf}:{label.casefold()}"
+        if key not in seen:
+            seen.add(key)
+            out.append({"value": val, "suffix": suf.replace("×", "x"), "label": label[:36]})
+    for m in _EN_STAT_RE.finditer(text):
+        val_raw, suf, label = m.group(1), (m.group(2) or ""), m.group(3).strip(" .,:;·-")
+        if len(label.split()) < 1 or len(label) < 4:
+            continue
+        val = float(val_raw) if "." in val_raw else int(val_raw)
+        key = f"{val}{suf}:{label.casefold()}"
+        if key not in seen:
+            seen.add(key)
+            out.append({"value": val, "suffix": suf.replace("×", "x"), "label": label[:36]})
+    return out[:6]
+
+
+def _split_feature_line(line: str) -> dict[str, str]:
+    for sep in (": ", " — ", " – ", " - "):
+        if sep in line:
+            left, right = line.split(sep, 1)
+            if left.strip() and right.strip():
+                return {"title": left.strip()[:60], "body": right.strip()[:160]}
+    return {"title": line.strip()[:60], "body": ""}
+
+
+def parse_brief(prompt: str, product: dict | None = None) -> dict[str, Any]:
+    """Parse free-form Korean/English prompt text into structured launch-video brief fields."""
+    raw = (prompt or "").strip()
+    existing_text = " ".join(
+        str((product or {}).get(k) or "") for k in ("name", "headline", "subheadline", "description")
+    )
+    lang = detect_language(raw or existing_text)
+
+    fields: dict[str, Any] = {
+        "language": lang,
+        "name": None,
+        "headline": None,
+        "subheadline": None,
+        "description": None,
+        "cta": None,
+        "demo_prompt": None,
+        "features": [],
+        "colors": [],
+        "stats": [],
+        "raw_lines": [],
+    }
+    if not raw:
+        fields["stats"] = extract_stats(existing_text)
+        return fields
+
+    for m in _HEX_RE.finditer(raw):
+        hx = normalize_hex(m.group(0))
+        if hx and hx not in fields["colors"]:
+            fields["colors"].append(hx)
+
+    lines = [ln.strip() for ln in raw.splitlines() if ln.strip()]
+    free_lines: list[str] = []
+    in_features_block = False
+
+    for ln in lines:
+        bullet = re.match(r"^(?:[-*•✓✔]|(?:\d+[.)]))\s+(.+)$", ln)
+        if bullet:
+            item = _split_feature_line(bullet.group(1))
+            if item["title"]:
+                fields["features"].append(item)
+            continue
+
+        kv = re.match(r"^([A-Za-z가-힣_\s]{1,24})\s*[:：]\s*(.*)$", ln)
+        if kv:
+            key_norm = kv.group(1).strip().lower().replace(" ", "_")
+            mapped = _KV_MAP.get(key_norm)
+            val = kv.group(2).strip()
+            if mapped == "features_header":
+                in_features_block = True
+                if val:
+                    for part in re.split(r"[,;/|]", val):
+                        if part.strip():
+                            fields["features"].append(_split_feature_line(part.strip()))
+                continue
+            if mapped == "color":
+                hx = normalize_hex(val)
+                if hx and hx not in fields["colors"]:
+                    fields["colors"].insert(0, hx)
+                continue
+            if mapped and val:
+                fields[mapped] = val
+                in_features_block = False
+                continue
+
+        if in_features_block and len(ln) <= 90:
+            fields["features"].append(_split_feature_line(ln))
+        else:
+            free_lines.append(ln)
+
+    fields["raw_lines"] = free_lines
+    if not fields["name"] and free_lines:
+        first = free_lines[0]
+        # Pattern: "BrandName — Headline text" or "BrandName - Headline text"
+        split_m = re.match(r"^([^\s,—–-]{2,28}(?:\s+[^\s,—–-]{1,20})?)\s*[—–-]\s+(.+)$", first)
+        if split_m:
+            cand_name = split_m.group(1).strip()
+            cand_head = split_m.group(2).strip()
+            if len(cand_name) <= 32:
+                fields["name"] = cand_name
+                if not fields["headline"]:
+                    fields["headline"] = cand_head
+        elif len(first) <= 28 and len(free_lines) > 1 and not (product or {}).get("name"):
+            fields["name"] = first
+            if not fields["headline"]:
+                fields["headline"] = free_lines[1]
+
+    if not fields["headline"] and free_lines:
+        # Take the first free line that wasn't purely the brand name
+        for ln in free_lines:
+            if fields["name"] and ln.casefold() == fields["name"].casefold():
+                continue
+            fields["headline"] = ln[:120]
+            break
+
+    if not fields["subheadline"] and len(free_lines) >= 2:
+        for ln in free_lines:
+            if ln != fields["name"] and ln[:120] != fields["headline"]:
+                fields["subheadline"] = ln[:160]
+                break
+
+    if not fields["description"]:
+        if free_lines:
+            fields["description"] = " ".join(free_lines)[:400]
+        else:
+            synth = [x for x in (fields["subheadline"], *(f.get("body") for f in fields["features"][:2])) if x]
+            if synth:
+                fields["description"] = ". ".join(synth)[:400]
+            elif fields["headline"]:
+                fields["description"] = fields["headline"][:400]
+
+    # Extract stats from full prompt + existing product copy
+    fields["stats"] = extract_stats(raw + "\n" + existing_text)
+
+    if not fields["demo_prompt"]:
+        feat_hint = fields["features"][0]["title"] if fields["features"] else (fields["headline"] or "")
+        nm = fields["name"] or (product or {}).get("name") or ""
+        if lang == "ko":
+            raw_dp = f"{nm}로 {feat_hint} 시작" if nm and feat_hint else (feat_hint or f"{nm} 워크플로우")
+        else:
+            raw_dp = f"Run {feat_hint} · {nm}" if nm and feat_hint else (feat_hint or f"Launch {nm}")
+        if len(raw_dp) > 48:
+            raw_dp = (feat_hint or raw_dp)[:48]
+        fields["demo_prompt"] = raw_dp.strip(" ·")
+
+    return fields
+
+
+def merge_brief(product: dict, brief: dict, *, brand_color: str | None = None) -> dict:
+    """Merge parsed brief fields into `product` without discarding scraped assets/screenshots."""
+    out = copy.deepcopy(product)
+    out["language"] = brief.get("language") or detect_language(
+        " ".join(str(out.get(k) or "") for k in ("name", "headline", "description"))
+    )
+    src = dict(out.get("source") or {})
+
+    for key in ("name", "headline", "subheadline", "description", "cta"):
+        val = brief.get(key)
+        if val:
+            out[key] = val
+            src[key] = "prompt"
+
+    if brief.get("demo_prompt"):
+        out["demo_prompt"] = brief["demo_prompt"]
+
+    if brief.get("features"):
+        existing_feats = list(out.get("features") or [])
+        merged: list[dict] = list(brief["features"])
+        seen = {f["title"].casefold() for f in merged if f.get("title")}
+        for ef in existing_feats:
+            t = (ef.get("title") or "").strip()
+            if t and t.casefold() not in seen:
+                merged.append(ef)
+                seen.add(t.casefold())
+        out["features"] = merged[:8]
+        src["features"] = "prompt"
+
+    if brief.get("stats"):
+        out["stats"] = brief["stats"]
+
+    chosen_color = normalize_hex(brand_color) or (brief.get("colors") or [None])[0]
+    if chosen_color:
+        colors = dict(out.get("colors") or {})
+        colors["primary"] = chosen_color
+        if len(brief.get("colors") or []) > 1 and not colors.get("accent"):
+            colors["accent"] = brief["colors"][1]
+        out["colors"] = colors
+        palette = list(out.get("palette") or [])
+        if chosen_color not in palette:
+            palette.insert(0, chosen_color)
+        out["palette"] = palette[:8]
+        src["colors"] = "prompt"
+
+    out["source"] = src
+    return out

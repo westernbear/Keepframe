@@ -15,6 +15,7 @@ import AdminTenants from './pages/admin/tenants'
 import Agent from './pages/agent'
 import Analyze from './pages/analyze'
 import Ingest from './pages/ingest'
+import Launch from './pages/launch'
 import Library from './pages/library'
 import Review from './pages/review'
 
@@ -45,6 +46,7 @@ export const router = IS_STATIC_DEMO
           { path: '/', element: <Landing /> },
           { path: '/library', element: <Library /> },
           { path: '/new', element: <Ingest /> },
+          { path: '/launch', element: <Launch /> },
           { path: '/analyze', element: <Analyze /> },
           { path: '/review', element: <Review /> },
           { path: '/agent', element: <Agent /> },

@@ -6,8 +6,12 @@ const ROW_GAP_PX = 8;
 const BADGE_CLASS = {
   uploaded: "badge--done",
   analyzing: "badge--active",
+  queued: "badge--active",
+  running: "badge--active",
   review: "badge--active",
   approved: "badge--done",
+  done: "badge--done",
+  cancelled: "badge--done",
   error: "badge--error",
   rejected: "badge--error",
 };
@@ -20,6 +24,7 @@ function statusLabel(status) {
 }
 
 function projectHref(p) {
+  if (p.kind === "launch") return `/launch?project=${encodeURIComponent(p.id)}`;
   if (p.status === "uploaded" || p.status === "error") return `/new?project=${encodeURIComponent(p.id)}`;
   if (p.status === "analyzing") return p.job_id
     ? `/analyze?job=${encodeURIComponent(p.id)}`
@@ -67,7 +72,7 @@ function formatConfidence(c) {
 
 function badgeText(p) {
   if (p.status === "rejected") return p.reason || p.error || statusLabel("rejected");
-  if (p.status === "error") return T("library.failedRetry"); // the row opens the range picker; the cause is in its title
+  if (p.status === "error") return p.kind === "launch" ? statusLabel("error") : T("library.failedRetry"); // non-launch opens range picker
   return statusLabel(p.status);
 }
 

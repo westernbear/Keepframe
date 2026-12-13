@@ -26,8 +26,8 @@
 .k-sentence{font-family:var(--fh);font-weight:var(--hw);color:var(--fg);line-height:1.14;letter-spacing:-.025em;max-width:88%;will-change:filter,opacity}
 .k-word{display:inline-block;will-change:transform,opacity,filter}
 .k-inner{display:inline-block}
-.k-em-serif{font-family:'Fraunces','Cormorant',Georgia,serif;font-style:italic;font-weight:500;font-size:1.16em;letter-spacing:-.01em;padding-right:.04em}
-.k-em-script{font-family:'Fraunces','Cormorant',Georgia,serif;font-style:italic;font-weight:560;font-size:1.22em;color:var(--primary);transform:rotate(-3deg);padding-right:.05em}
+.k-em-serif{font-family:'Fraunces','Cormorant','Noto Serif KR',Georgia,serif;font-style:italic;font-weight:500;font-size:1.16em;letter-spacing:-.01em;padding-right:.04em}
+.k-em-script{font-family:'Fraunces','Cormorant','Noto Serif KR',Georgia,serif;font-style:italic;font-weight:560;font-size:1.22em;color:var(--primary);transform:rotate(-3deg);padding-right:.05em}
 .k-em-color{background:linear-gradient(92deg,var(--primary) 0%,var(--accent) 100%);-webkit-background-clip:text;background-clip:text;color:transparent;font-size:1.07em}
 .k-em-weight{font-weight:850;font-size:1.09em;letter-spacing:-.04em}
 .k-accent{display:inline-flex;align-items:center;justify-content:center;vertical-align:baseline;margin-left:.28em;width:1.15em;height:1.15em;border-radius:50%;
@@ -106,8 +106,12 @@
       const wordsArr = line.split(/\s+/).filter(Boolean);
       const emWord = emph[li] != null && String(emph[li]).trim() ? strip(emph[li]) : "";
       const emIdx = emWord ? wordsArr.findIndex(w => strip(w) === emWord) : -1;
-      // weighted length: the emphasis word renders ~1.15em, spaces ~0.32em
-      const units = wordsArr.reduce((a, w, i) => a + w.length * (i === emIdx ? 1.18 : 1), 0) + Math.max(0, wordsArr.length - 1) * 0.32;
+      // weighted length: CJK/Hangul glyphs are ~1.75x wider than average Latin glyphs; emphasis word ~1.18x
+      const units = wordsArr.reduce((a, w, i) => {
+        const cjk = (w.match(/[\uac00-\ud7af\u3000-\u9fff]/g) || []).length;
+        const wl = (w.length - cjk) + cjk * 1.75;
+        return a + wl * (i === emIdx ? 1.18 : 1);
+      }, 0) + Math.max(0, wordsArr.length - 1) * 0.32;
       let fs;
       if (huge) {
         const base = PORTRAIT ? W * 0.40 : H * 0.34;

@@ -124,6 +124,17 @@ def main(argv: list[str] | None = None) -> int:
     la.add_argument("--workspace", default=None, help="workspace whose LLM settings write the copy"); la.add_argument("--reuse", action="store_true", help="reuse product/product.json in --out")
     la.add_argument("--board-only", action="store_true", help="stop after storyboard.json")
     la.add_argument("--music", default=None, help="your licensed music track; the edit follows its beats")
+    la.add_argument("--logo", default=None, help="user brand logo PNG/JPG/SVG")
+    la.add_argument("--asset", action="append", default=[], help="user product UI image or demo video clip (repeatable)")
+    la.add_argument("--brand-color", default=None, help="primary brand hex color override (e.g. #10b981)")
+    la.add_argument("--blueprint-only", action="store_true", help="stop after extracting reference blueprint.json")
+    la.add_argument("--no-verify", action="store_true", help="skip post-render verification")
+    la.add_argument("--ocr-ref", action="store_true", help="run OCR on reference frames for originality check")
+    el = sub.add_parser("eval-launch", help="synthetic 2x2 reference-style launch video discrimination gate")
+    el.add_argument("--out", required=True)
+    el.add_argument("--ref-a", default=None)
+    el.add_argument("--ref-b", default=None)
+    el.add_argument("--cpu", action="store_true")
     a = ap.parse_args(argv)
 
     if a.cmd == "launch":
@@ -132,8 +143,18 @@ def main(argv: list[str] | None = None) -> int:
         print(json.dumps(run(Path(a.out), ref=Path(a.ref) if a.ref else None, url=a.url, prompt=a.prompt, size=(w, h), fps=a.fps,
                              duration=a.duration, samples=a.samples, sound=not a.no_sound, gpu=not a.cpu,
                              workspace=Path(a.workspace) if a.workspace else None, reuse=a.reuse, render_video=not a.board_only,
-                             music=Path(a.music) if a.music else None), indent=1))
+                             music=Path(a.music) if a.music else None, logo=Path(a.logo) if a.logo else None,
+                             assets=[Path(x) for x in a.asset], brand_color=a.brand_color,
+                             blueprint_only=a.blueprint_only, run_verify=not a.no_verify,
+                             ocr_ref=a.ocr_ref), indent=1, ensure_ascii=False))
         return 0
+    if a.cmd == "eval-launch":
+        from .launch.verify import eval_launch
+        res = eval_launch(Path(a.out), ref_a=Path(a.ref_a) if a.ref_a else None,
+                          ref_b=Path(a.ref_b) if a.ref_b else None, gpu=not a.cpu)
+        print(json.dumps({"passed": res["passed"], "discrimination": res["discrimination"],
+                          "matrix": res["matrix"]}, indent=2))
+        return 0 if res["passed"] else 1
     if a.cmd == "fonts":
         from .fonts import FontRegistry
         reg = FontRegistry.for_project(a.root)

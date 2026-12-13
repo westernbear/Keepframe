@@ -29,6 +29,7 @@ SLOTS = {
     "flash": {"label": 10, "items": 22},
     "device3d": {"title": 40, "highlight": 16}, "spotlight": {"label": 26, "body": 70}, "layers": {},
     "ui_native": {"label": 26, "type": 40},
+    "ui_clip": {"headline": 40, "label": 26, "highlight": 16},
     "kinetic_sentence": {"lines": 44, "emphasis": 16}, "macro_ui": {"text": 40}, "orbs": {"text": 40},
     "network": {"nodes": 18, "caption": 60},
 }
@@ -50,6 +51,7 @@ PURPOSE = {
     "orbs": "a calm one-line statement of the product's promise", "network": "who it connects: 'nodes' are 3-6 roles or "
                "tools from the product text, 'caption' one line about them",
     "ui_native": "the real product UI rebuilt and used: 'type' is what the user types into its input, 'label' names the feature", "spotlight": "one UI detail lit up, with a callout label and one line",
+    "ui_clip": "live product video clip in a browser frame: 'headline' states what is shown, 'label' names the active workflow",
 }
 
 
@@ -88,6 +90,8 @@ def _facts(product: dict, prompt: str) -> str:
 
 def request(board: dict, product: dict, prompt: str = "") -> list[dict]:
     want = {}
+    lang = (board.get("theme") or {}).get("lang") or product.get("language") or "en"
+    lang_rule = "Write ALL output copy in natural Korean (한국어), keeping product names intact if Latin." if lang == "ko" else "Write ALL output copy in crisp English."
     for s in board["shots"]:
         slots = SLOTS.get(s["template"])
         if not slots:
@@ -104,6 +108,7 @@ def request(board: dict, product: dict, prompt: str = "") -> list[dict]:
            "text slots so they read as punchy launch-video copy: short, concrete, parallel phrasing, no clichés, no "
            "emojis. Use ONLY facts in <product>; never invent numbers, customers, prices or features. Keep every "
            "string within its character limit. 'highlight' must be one word that appears in that shot's text. "
+           f"{lang_rule} "
            "For 'prompt' shots, 'text' is a realistic request a user would type into the product, and 'results' are "
            "items the product returns, taken from the product's features (no invented records, names or numbers). "
            "Follow the user_prompt's intent "
@@ -116,7 +121,7 @@ def request(board: dict, product: dict, prompt: str = "") -> list[dict]:
 
 def _grounded(text: str, source: str) -> bool:
     """At least half of the content words appear in the product's own text (no invented features or numbers)."""
-    words = [w for w in re.findall(r"[A-Za-z][A-Za-z']+|\d+", text.lower()) if w not in STOP and len(w) > 2]
+    words = [w for w in re.findall(r"[A-Za-z][A-Za-z']+|[가-힣]{2,}|\d+", text.lower()) if w not in STOP and len(w) >= 2]
     if not words:
         return True
     src = source.lower()

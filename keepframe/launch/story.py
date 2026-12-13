@@ -14,8 +14,9 @@ import numpy as np
 
 from .copy import phrase
 
-FONTS = {"Inter", "Geist", "Manrope", "DMSans", "Figtree", "PlusJakartaSans", "SpaceGrotesk", "Sora", "Outfit",
-         "Poppins", "Montserrat", "BricolageGrotesque", "Pretendard"}
+FONTS = {"Inter", "Geist", "Manrope", "DMSans", "DM Sans", "Figtree", "PlusJakartaSans", "Plus Jakarta Sans",
+         "SpaceGrotesk", "Space Grotesk", "Sora", "Outfit", "Poppins", "Montserrat",
+         "BricolageGrotesque", "Bricolage Grotesque", "Pretendard", "Noto Sans KR", "Noto Serif KR"}
 VERBS = {"plan", "build", "ship", "track", "write", "design", "create", "launch", "share", "automate", "search", "find",
          "edit", "review", "deploy", "test", "sync", "connect", "collaborate", "chat", "ask", "organize", "analyze",
          "measure", "learn", "manage", "sell", "grow", "code", "debug", "draw", "publish", "schedule", "record", "focus"}
@@ -91,7 +92,7 @@ def crops(img_path: Path, n: int = 3) -> list[list[float]]:
     return out
 
 
-FAMILY = {"geometric_sans": "Outfit", "grotesk": "Inter", "mono": "SpaceGrotesk", "serif": "Fraunces", "display": "BricolageGrotesque"}
+FAMILY = {"geometric_sans": "Outfit", "grotesk": "Inter", "mono": "Space Grotesk", "serif": "Fraunces", "display": "Bricolage Grotesque"}
 WEIGHT = {"light": 300, "regular": 500, "medium": 600, "bold": 700, "black": 800}
 TRANS_OF = {"cut": "cut", "whip": "whip", "zoom": "zoom", "fade": "fade", "slide": "slide", "iris": "iris", "panel": "panel",
             "morph": "zoom"}
@@ -166,10 +167,11 @@ def _icon(text: str) -> str:
 def _stat(product: dict):
     for s in [product.get("headline"), product.get("subheadline"), product.get("description"),
               *[f.get("body") for f in product.get("features") or []]]:
-        m = re.search(r"(\d+(?:\.\d+)?)\s*(x|%|×|k\+|m\+|\+)?\s+([A-Za-z][^.,;]{6,40})", s or "")
+        m = re.search(r"(\d+(?:\.\d+)?)\s*(x|%|×|k\+|m\+|배|만\+|천\+|\+)?\s*([A-Za-z가-힣][A-Za-z가-힣\s-]{2,32})", s or "")
         if m:
+            lbl = re.sub(r"(?:\s+(?:와|과|및)|[와과])$", "", m.group(3).strip(" .,:;·-"))
             return {"value": float(m.group(1)) if "." in m.group(1) else int(m.group(1)),
-                    "suffix": (m.group(2) or "").replace("×", "x"), "label": m.group(3).strip()}
+                    "suffix": (m.group(2) or "").replace("×", "x"), "label": lbl}
     return None
 
 
@@ -208,7 +210,12 @@ def prompt_text(product: dict) -> str:
 
 
 def board(product: dict, style: dict | None = None, *, size=(1920, 1080), fps: int = 30,
-          duration: float | None = None, root: Path | None = None, read: dict | None = None) -> dict:
+          duration: float | None = None, root: Path | None = None, read: dict | None = None,
+          blueprint: dict | None = None, brief: dict | None = None, bpm: float | None = None) -> dict:
+    if blueprint and blueprint.get("shots"):
+        from .director import direct
+        return direct(product, blueprint, size=size, fps=fps, duration=duration, root=root,
+                      read=read, brief=brief, bpm=bpm)
     root = Path(root or ".")
     read = read or {}
     motifs = set(read.get("motifs") or [])
@@ -252,7 +259,7 @@ def board(product: dict, style: dict | None = None, *, size=(1920, 1080), fps: i
             "device3d": 1, "layers": 2, "spotlight": 2, "orbit": 3, "ui_native": 0.5,
             "kinetic_sentence": 0, "macro_ui": 1.5, "network": 2.5, "orbs": 3}   # rebuilt UI outranks screenshots
     head = product.get("headline") or name
-    hl = max(re.findall(r"[A-Za-z]+", head) or [name], key=len)
+    hl = max(re.findall(r"[A-Za-z0-9가-힣]+", head) or [name], key=len)
     if motifs & {"narrative_text", "mixed_type"}:
         # studio hooks are a short story told in kinetic type (Researchly, Codex): problem lines, then the turn;
         # the LLM rewrites these lines, the heuristic splits the page's own description

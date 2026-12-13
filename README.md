@@ -41,13 +41,22 @@ Open the [local sample](http://127.0.0.1:8765/demo) or [upload a clip](http://12
 
 ## Launch videos
 
-`keepframe launch` measures the reference's pacing and visual style, captures your product page, and produces a soundtrack and MP4. Install [FFmpeg and Chromium](docs/installation.md#python) for rendering outside Docker.
+`keepframe launch` extracts a shot-level motion & style blueprint (cuts, transitions & directions, dark/light/accent polarity arc, easing curves) from a professional reference clip, combines it with your free-form Korean/English prompt, service URL, and product assets (logo PNG/SVG, UI screenshots, demo MP4 clips, music), and renders a verified 1080p launch video. Install [FFmpeg and Chromium](docs/installation.md#python) for rendering outside Docker, or use the web studio at [http://127.0.0.1:8765/launch](http://127.0.0.1:8765/launch).
 
 ```bash
-keepframe launch --ref ref.mp4 --url https://example.com --out ./launch --duration 20
+keepframe launch --ref ref.mp4 --url https://example.com --prompt "Product features & metrics..." --logo logo.svg --asset ui.png --out ./launch
 ```
 
-[Watch the 35-second launch film](docs/assets/keepframe-launch.mp4) · [Watch the 5-scene studio edit](docs/assets/keepframe-launch-studio.mp4) · [CLI options](docs/cli.md#launch-video-generation)
+### Reference-to-Launch Demo Gallery
+
+> Note: GitHub strips inline HTML `<video>` tags referencing repository `.mp4` paths, so clicking any animated preview below opens Keepframe's HTML5 `<video controls>` browser player directly instead of downloading a raw file.
+
+| CloudPulse · 클라우드펄스 (Korean SaaS · with sound) | VectorForge (English SaaS · quiet Studio style) |
+|---|---|
+| [![CloudPulse Korean SaaS launch demo animated preview](docs/assets/demo-cloudpulse-ko.gif)](https://westernbear.github.io/Keepframe/demos/#cloudpulse) | [![VectorForge English SaaS launch demo animated preview](docs/assets/demo-vectorforge-en.gif)](https://westernbear.github.io/Keepframe/demos/#vectorforge) |
+| **Reference:** `YouMotion` showcase (`18.0s`, 11 shots) · **Inputs:** Korean prompt + PNG logo + Korean UI PNG + demo MP4 clip · [▶ Watch with sound in browser player](https://westernbear.github.io/Keepframe/demos/#cloudpulse) ([MP4](docs/assets/demo-cloudpulse-ko.mp4)) | **Reference:** `keepframe-launch-studio.mp4` (`19.6s`, 5 shots) · **Inputs:** English prompt + SVG logo + dashboard UI PNG · [▶ Watch in browser player](https://westernbear.github.io/Keepframe/demos/#vectorforge) ([MP4](docs/assets/demo-vectorforge-en.mp4)) |
+
+More generated films: [▶ Watch the 35-second launch film](https://westernbear.github.io/Keepframe/demos/#launch) ([MP4](docs/assets/keepframe-launch.mp4)) · [▶ Watch the 5-scene studio edit](https://westernbear.github.io/Keepframe/demos/#studio) ([MP4](docs/assets/keepframe-launch-studio.mp4)) · [Verification report](docs/qa/launch/reference-style-verification.md) · [CLI options](docs/cli.md#launch-video-generation)
 
 ## After Effects
 
