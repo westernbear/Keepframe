@@ -4,7 +4,7 @@
 
 The base package requires Python 3.11+. Use Python 3.12 for the OCR extra. For clip analysis and MP4 output, install [FFmpeg](https://ffmpeg.org/) and put `ffmpeg` and `ffprobe` on your `PATH`. Install Chromium for browser rendering.
 
-Once the package is published, use `uvx keepframe serve --workspace ./data/workspace --no-admin` to open the built-in sample. For running `keepframe launch` and other rendering commands, install the package and Chromium in the same virtual environment.
+Use the [source checkout](#from-a-source-checkout-linux) for a fresh install. After a PyPI release is available, you can use `uvx keepframe serve --workspace ./data/workspace --no-admin` to open the built-in sample. For rendering, install Keepframe and Chromium in the same virtual environment.
 
 ```bash
 python -m pip install "keepframe[ocr]"
@@ -43,6 +43,8 @@ python -c "import torch; from rapidocr_onnxruntime import RapidOCR; print('ocr o
 ## Docker & Docker Compose
 
 ### Prebuilt GHCR image
+
+Use this command only after the public GHCR image is available. Until then, build from the source checkout with Docker Compose.
 
 ```bash
 docker run --rm -p 127.0.0.1:8765:8765 -v "$PWD/data/workspace:/data/workspace" ghcr.io/westernbear/keepframe:latest serve --workspace /data/workspace --host 0.0.0.0 --no-admin
