@@ -29,15 +29,27 @@ Keepframe rebuilt this reference as editable layers. The edit changes **New** to
 
 ## Quickstart
 
-Open the [browser demo](https://westernbear.github.io/Keepframe/) to scrub the timeline and inspect detected layers. For the full app on Linux, install the [release image](https://github.com/westernbear/Keepframe/pkgs/container/keepframe) or the [Python package](https://pypi.org/project/keepframe/) once published.
+### Try it in your browser (no install)
+
+Open the [read-only demo](https://westernbear.github.io/Keepframe/). Move the timeline one frame at a time, then select the **New** text track to inspect its measured position and appearance. The browser demo uses a fixed sample; editing and exports run locally.
+
+### Run the full app on Linux
+
+Install Git, Python 3.12, and FFmpeg (including `ffprobe`), then run:
 
 ```bash
-docker run --rm -p 127.0.0.1:8765:8765 -v "$PWD/data/workspace:/data/workspace" ghcr.io/westernbear/keepframe:latest serve --workspace /data/workspace --host 0.0.0.0 --no-admin
-# Or, with Python 3.11+ and uv:
-uvx keepframe serve --workspace ./data/workspace --no-admin
+git clone https://github.com/westernbear/Keepframe.git
+cd Keepframe
+python3.12 -m venv .venv
+source .venv/bin/activate
+python -m pip install '.[ocr]'
+python -m playwright install chromium
+keepframe serve --workspace ./data/workspace --no-admin
 ```
 
-Open the [local sample](http://127.0.0.1:8765/demo) or [upload a clip](http://127.0.0.1:8765/new). The UI picks English or Korean from the browser and has a language toggle. See the [installation guide](docs/installation.md) for the source checkout, OCR, FFmpeg, Chromium, and GPU support.
+Open the [local sample](http://127.0.0.1:8765/demo) or [upload a clip](http://127.0.0.1:8765/new). The sample does not require an LLM API key. To reproduce the **New → Now** edit and MP4 export, follow the [worked example](docs/example.md).
+
+See the [installation guide](docs/installation.md) for Docker builds, optional GPU support, and prerequisites. This quickstart uses a source checkout rather than requiring a published package or container image.
 
 ## Launch videos
 
