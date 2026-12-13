@@ -4,7 +4,7 @@
 FROM scottyhardy/docker-wine@sha256:0952273fae7eada20bd4b8393fcc133082d0ad57cef45d88d524dc6b2d985f18 AS zxp
 ADD --chmod=755 --checksum=sha256:6e9d0ce79dd1f766da65acc2130a4388c0b7619a6bcdda71c2eafcccbe118a72 \
   https://raw.githubusercontent.com/Adobe-CEP/CEP-Resources/ab5e4e3e53a42fad08e1225a22a991bb1ffe73f6/ZXPSignCMD/4.1.103/win32/ZXPSignCmd.exe /opt/ZXPSignCmd.exe
-ARG KEEPFRAME_VERSION=0.1.0
+ARG KEEPFRAME_VERSION=0.1.1
 ENV WINEDEBUG=-all WINEPREFIX=/tmp/wine
 COPY extension /src/extension
 COPY scripts/zxp/stamp.py /src/stamp.py
@@ -18,11 +18,6 @@ RUN set -eu; mkdir -p /stage /out; \
 
 # rapidocr-onnxruntime needs Python <= 3.12
 FROM python:3.12-slim-bookworm AS base
-
-ARG KEEPFRAME_VERSION=0.1.0
-LABEL org.opencontainers.image.title="Keepframe" \
-      org.opencontainers.image.description="Local Keepframe maker (and optional admin) server" \
-      org.opencontainers.image.version="${KEEPFRAME_VERSION}"
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
@@ -54,7 +49,7 @@ RUN set -eux; \
     rm -rf /var/lib/apt/lists/*
 
 WORKDIR /app
-COPY LICENSE pyproject.toml ./
+COPY LICENSE README.md THIRD_PARTY_NOTICES.md pyproject.toml ./
 COPY keepframe ./keepframe
 COPY --from=zxp /out/keepframe.zxp ./keepframe/ae/static/keepframe.zxp
 
@@ -63,6 +58,13 @@ RUN pip install --no-cache-dir ".[ocr,llm]" \
     && mkdir -p /data/workspace
 
 WORKDIR /data/workspace
+ARG KEEPFRAME_VERSION=0.1.1
+LABEL org.opencontainers.image.title="Keepframe" \
+      org.opencontainers.image.description="Local Keepframe maker (and optional admin) server" \
+      org.opencontainers.image.version="${KEEPFRAME_VERSION}" \
+      org.opencontainers.image.source="https://github.com/westernbear/Keepframe" \
+      org.opencontainers.image.licenses="MIT" \
+      org.opencontainers.image.url="https://westernbear.github.io/Keepframe/"
 EXPOSE 8765 1455
 ENTRYPOINT ["keepframe"]
 CMD ["serve", "--workspace", "/data/workspace", "--host", "0.0.0.0", "--port", "8765"]

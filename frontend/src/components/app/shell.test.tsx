@@ -14,9 +14,10 @@ const mount = async (ui: React.ReactNode) => {
   await act(async () => root.render(<MemoryRouter>{ui}</MemoryRouter>))
   return root
 }
-afterEach(() => { document.body.innerHTML = '' })
+afterEach(() => { document.body.innerHTML = ''; localStorage.clear() })
 
 it('confirmAction resolves true only on the confirm button, false on cancel', async () => {
+  localStorage.setItem('keepframe.lang', 'ko')
   await mount(<ConfirmHost />)
   let first: Promise<boolean>
   await act(async () => { first = confirmAction({ title: 'Suspend Acme?', danger: true }) })

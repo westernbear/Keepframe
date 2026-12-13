@@ -14,6 +14,7 @@ from keepframe.log import describe, get
 from keepframe.session.chatgpt_oauth import FLOW, clear_litellm_auth, preserve_chatgpt_tokens
 from keepframe.session.models import catalog_public, list_models
 from keepframe.session.provider import ProviderConfig
+from keepframe.web.server import render_spa_html
 
 if TYPE_CHECKING:
     from keepframe.admin.auth import MemoryAuth
@@ -104,7 +105,13 @@ class AdminRoutes:
                 handler.send_header("content-length", "0")
                 handler.end_headers()
                 return True
-            handler._send(200, p.read_bytes(), "text/html; charset=utf-8", cache="no-cache, must-revalidate")
+            handler._send(
+                200,
+                render_spa_html(p, handler.headers.get("Accept-Language")),
+                "text/html; charset=utf-8",
+                cache="no-cache, must-revalidate",
+                headers=(("Vary", "Accept-Language"),),
+            )
             return True
 
         if path == "/admin/api/policy":

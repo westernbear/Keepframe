@@ -7,18 +7,34 @@ const STRINGS: Record<Lang, Record<string, string>> = { ko, en }
 const KEY = 'keepframe.lang'
 const listeners = new Set<() => void>()
 
+export function detectBrowserLang(): Lang {
+  if (typeof document !== 'undefined') {
+    const serverLang = document.documentElement.dataset.defaultLang
+    if (serverLang === 'ko' || serverLang === 'en') return serverLang
+  }
+  if (typeof navigator !== 'undefined') {
+    const candidates = navigator.languages?.length ? navigator.languages : [navigator.language]
+    for (const raw of candidates) {
+      const tag = (raw || '').trim().toLowerCase()
+      if (tag === 'ko' || tag.startsWith('ko-')) return 'ko'
+      if (tag === 'en' || tag.startsWith('en-')) return 'en'
+    }
+  }
+  return 'en'
+}
+
 export function currentLang(): Lang {
   try {
-    return localStorage.getItem(KEY) === 'en' ? 'en' : 'ko'
-  } catch {
-    return 'ko'
-  }
+    const saved = localStorage.getItem(KEY)
+    if (saved === 'ko' || saved === 'en') return saved
+  } catch { /* private mode: fall through to browser/server detection */ }
+  return detectBrowserLang()
 }
 
 if (typeof document !== 'undefined') document.documentElement.lang = currentLang() // the saved language, from the first paint
 
 export function T(key: string): string {
-  return STRINGS[currentLang()][key] || STRINGS.ko[key] || key
+  return STRINGS[currentLang()][key] || STRINGS.en[key] || STRINGS.ko[key] || key
 }
 
 export function Tf(key: string, vars?: Record<string, unknown>): string {

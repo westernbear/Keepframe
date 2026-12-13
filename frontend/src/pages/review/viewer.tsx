@@ -4,6 +4,7 @@ import { Button } from '@/components/app/button'
 import Slider from '@/components/smoothui/slider'
 import Switch from '@/components/smoothui/switch'
 import { useI18n } from '@/i18n'
+import { IS_STATIC_DEMO } from '@/lib/static-demo'
 import { imageRect, placeLabel, regionPath, scenePoint, timecode } from '@/lib/review-geom'
 import { objectColor } from './colors'
 import type { ReviewCore, ReviewView } from './core'
@@ -47,12 +48,12 @@ export function Viewer({ view, core }: { view: ReviewView; core: ReviewCore }) {
           </div>
           <output id="opacity-value" className="w-10 shrink-0 text-right text-caption text-ink-muted tabular-nums">{Math.round(view.overlayOpacity * 100)}%</output>
         </div>
-        <Button tone={view.editRegion ? 'primary' : 'secondary'} size="sm" id="region-mode" aria-pressed={view.editRegion}
+        {!IS_STATIC_DEMO && <Button tone={view.editRegion ? 'primary' : 'secondary'} size="sm" id="region-mode" aria-pressed={view.editRegion}
           disabled={!view.selectedId || !st || st.version.id !== st.project.versions.at(-1)?.id}
           title={st && st.version.id !== st.project.versions.at(-1)?.id ? T('review.latestOnly') : ''}
           onClick={() => core.setRegionMode(!view.editRegion)}>
           {T('review.regionMode')}
-        </Button>
+        </Button>}
       </div>
       <p id="overlay-status" className="analysis-status m-0 min-h-5 text-caption text-ink-muted" role="status">
         {T(view.overlayEnabled ? view.statusKey : 'review.layerHidden')}

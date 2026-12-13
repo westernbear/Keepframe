@@ -1,6 +1,7 @@
 import { motion } from 'motion/react'
 import { Link, useLocation } from 'react-router'
 import { useI18n } from '@/i18n'
+import { IS_STATIC_DEMO } from '@/lib/static-demo'
 import { cn } from '@/lib/utils'
 import { CommandTrigger } from './command-menu'
 import { LangToggle } from './lang-toggle'
@@ -19,6 +20,20 @@ export function MakerNav({ extra = [], actions }: { extra?: NavExtra[]; actions?
   const { T } = useI18n()
   const { pathname } = useLocation()
   const link = 'relative inline-flex h-11 shrink-0 items-center rounded-md px-2.5 text-body-sm font-medium transition-colors sm:h-9 sm:px-3.5'
+  if (IS_STATIC_DEMO) {
+    return (
+      <nav className="header__nav maker-nav flex min-w-0 items-center gap-1 max-sm:contents" aria-label={T('nav.primary')}>
+        <div className="-mx-1 flex min-w-0 items-center gap-0.5 overflow-x-auto px-1 [scrollbar-width:none] max-sm:order-last max-sm:w-full">
+          <a href="https://github.com/westernbear/Keepframe" target="_blank" rel="noreferrer" className={cn(link, 'text-ink-muted hover:text-ink')}>{T('demo.github')}</a>
+          <a href="https://github.com/westernbear/Keepframe#quickstart" target="_blank" rel="noreferrer" className={cn(link, 'text-ink-muted hover:text-ink')}>{T('demo.quickstart')}</a>
+        </div>
+        <div className="flex items-center gap-1 max-sm:ml-auto">
+          {actions}
+          <LangToggle />
+        </div>
+      </nav>
+    )
+  }
   // Phones: the nav dissolves into the header (display: contents) so utilities sit beside the brand and the links get a row.
   return (
     <nav className="header__nav maker-nav flex min-w-0 items-center gap-1 max-sm:contents" aria-label={T('nav.primary')}>

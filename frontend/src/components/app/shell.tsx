@@ -1,5 +1,6 @@
 import { Outlet } from 'react-router'
 import Toaster from '@/components/smoothui/toast'
+import { IS_STATIC_DEMO } from '@/lib/static-demo'
 import { CommandMenu } from './command-menu'
 import { ConfirmHost } from './confirm'
 
@@ -9,7 +10,7 @@ export function AppShell() {
     <Toaster>
       <Outlet />
       <ConfirmHost />
-      <CommandMenu />
+      {!IS_STATIC_DEMO && <CommandMenu />}
     </Toaster>
   )
 }

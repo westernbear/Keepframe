@@ -10,7 +10,7 @@ The reconstruction approximates the appearance of the original. The verifier che
 
 ## Reproduce the example
 
-From the repository root, activate the environment from the [quickstart](../README.md#quickstart). Run these commands on Linux with the OCR extra installed. Captions and GPU refinement are disabled for this walkthrough. Use a fresh output directory so the analysis starts at version `v1`.
+From the repository root, activate the environment from the [source installation guide](installation.md#from-a-source-checkout-linux). Run these commands on Linux with the OCR extra installed. Captions and GPU refinement are disabled for this walkthrough. Use a fresh output directory so the analysis starts at version `v1`.
 
 ```bash
 work="$(mktemp -d)"

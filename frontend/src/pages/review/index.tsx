@@ -4,6 +4,7 @@ import { Button } from '@/components/app/button'
 import { WorkflowStepper } from '@/components/app/workflow-stepper'
 import { useI18n } from '@/i18n'
 import { approveLabelKey, clampProgress, sceneBadge, sceneMeta, sceneOptionLabel, versionLabel } from '@/lib/inspector'
+import { IS_STATIC_DEMO } from '@/lib/static-demo'
 import { cn } from '@/lib/utils'
 import { createReviewCore, initialView, type ReviewView } from './core'
 import { Inspector } from './inspector'
@@ -20,14 +21,14 @@ export default function Review() {
   const scenes = st?.project.scenes || []
   const pct = clampProgress(view.loading?.pct ?? 100)
 
-  useEffect(() => { document.title = `${T('nav.review')} · Keepframe` }, [T])
+  useEffect(() => { document.title = `${T(IS_STATIC_DEMO ? 'demo.title' : 'nav.review')} · Keepframe` }, [T])
   useEffect(() => {
     core.boot()
     document.addEventListener('keydown', core.onKey)
     return () => { document.removeEventListener('keydown', core.onKey); core.dispose() }
   }, [core])
 
-  const approve = (
+  const approve = IS_STATIC_DEMO ? undefined : (
     <Button tone="primary" size="sm" id="review-approve" hidden={!st} disabled={view.approveBusy} loading={view.approveBusy} onClick={core.approve}>
       {T(approveLabelKey(st?.status))}
     </Button>
@@ -48,8 +49,19 @@ export default function Review() {
   return (
     <div className="min-h-dvh">
       <AppHeader context={context} actions={approve}>
-        <WorkflowStepper stage={st ? 'review' : null} projectName={st ? view.projectTitle || view.projectId || undefined : undefined} projectStatus={st?.status || ''} />
-        {view.projectId === 'demo' && <p id="demo-note" className="job-banner m-0 border-t border-hairline-soft px-4 py-2 text-center text-caption text-ink-muted md:px-6">{T('review.demoNote')}</p>}
+        {!IS_STATIC_DEMO && <WorkflowStepper stage={st ? 'review' : null} projectName={st ? view.projectTitle || view.projectId || undefined : undefined} projectStatus={st?.status || ''} />}
+        {view.projectId === 'demo' && (
+          <p id="demo-note" className="job-banner m-0 border-t border-hairline-soft px-4 py-2 text-center text-caption text-ink-muted md:px-6">
+            {IS_STATIC_DEMO ? (
+              <>
+                {T('demo.banner')}{' '}
+                <a href="https://github.com/westernbear/Keepframe#quickstart" target="_blank" rel="noreferrer" className="font-medium text-brand underline underline-offset-4 hover:text-ink">
+                  {T('demo.runLocally')}
+                </a>
+              </>
+            ) : T('review.demoNote')}
+          </p>
+        )}
       </AppHeader>
 
       <main

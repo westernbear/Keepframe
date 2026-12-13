@@ -23,6 +23,7 @@ describe('agent chat', () => {
   // Ported from tests/test_edit_background_facts.py::test_background_attachment_summary_is_never_a_chat_bubble
   // (the bubble itself is a React text node: covered by the phase-4 browser tests)
   it('never shows the background-attachment summary as a chat reply', () => {
+    localStorage.setItem('keepframe.lang', 'ko')
     const summary = '배경 이미지를 첨부로 바꿉니다. 트랙은 유지합니다.'
     const picture = { targets: [{ property: 'background', value: 'attachment' }] }
     const colour = { targets: [{ property: 'background', value: '#1a2a6c' }] }
@@ -124,6 +125,7 @@ describe('agent chat', () => {
   })
 
   it('tool cards hide mask base64, translate status and skip messages the reply already says', () => {
+    localStorage.setItem('keepframe.lang', 'ko')
     const mask = 'iVBORw0KGgoAAAA'
     const logged = JSON.stringify(toolCallLogArgs('correct', { op: 'mask', args: { object_id: 'e1', mask_png_base64: mask } }))
     expect(logged).not.toContain(mask)

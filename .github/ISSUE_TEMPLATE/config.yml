@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Documentation & Troubleshooting
+    url: https://github.com/westernbear/Keepframe/blob/master/docs/README.md
+    about: Check installation, CLI reference, After Effects setup, and troubleshooting notes.
+  - name: Support Guide
+    url: https://github.com/westernbear/Keepframe/blob/master/SUPPORT.md
+    about: Learn what information to include when asking questions or reporting issues.

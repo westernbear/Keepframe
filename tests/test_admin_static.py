@@ -74,7 +74,7 @@ def test_admin_navigation_is_reachable_and_dense_data_scrolls_on_mobile(tmp_path
     try:
         with sync_playwright() as playwright:
             browser = playwright.chromium.launch(args=["--no-sandbox"], chromium_sandbox=False)
-            page = browser.new_page(viewport={"width": 375, "height": 812})
+            page = browser.new_page(viewport={"width": 375, "height": 812}, locale="ko-KR")
             page.context.add_cookies([{"name": "keepframe_admin", "value": session_id, "url": base}])
             page.goto(base + "/admin")
             assert page.get_by_label("이메일").is_visible()

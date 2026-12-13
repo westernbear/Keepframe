@@ -1,6 +1,30 @@
 [project]
 name = "keepframe"
-version = "0.1.0"
+version = "0.1.1"
+description = "Generate SaaS launch videos from a product URL and reference clip, or turn 2D motion graphics and UI screen recordings into editable After Effects compositions and MP4s."
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE", "THIRD_PARTY_NOTICES.md"]
+authors = [{ name = "westernbear" }]
+keywords = [
+  "motion-graphics",
+  "after-effects",
+  "video-editing",
+  "saas-launch-video",
+  "ui-animation",
+  "gsap",
+  "playwright",
+  "ffmpeg",
+]
+classifiers = [
+  "Development Status :: 3 - Alpha",
+  "Intended Audience :: Developers",
+  "Operating System :: POSIX :: Linux",
+  "Programming Language :: Python :: 3",
+  "Programming Language :: Python :: 3.11",
+  "Programming Language :: Python :: 3.12",
+  "Topic :: Multimedia :: Video",
+]
 requires-python = ">=3.11"
 dependencies = [
   "pydantic>=2.12",   # Field(exclude_if=...)
@@ -19,8 +43,13 @@ llm = ["litellm>=1.84"]   # first with _skip_mcp_handler (keepframe/session/llm.
 dev = ["pytest>=8"]
 [project.scripts]
 keepframe = "keepframe.cli:main"
+[project.urls]
+Homepage = "https://westernbear.github.io/Keepframe/"
+Repository = "https://github.com/westernbear/Keepframe"
+Documentation = "https://github.com/westernbear/Keepframe/tree/master/docs"
+Issues = "https://github.com/westernbear/Keepframe/issues"
 [build-system]
-requires = ["setuptools>=68"]
+requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"
 [tool.setuptools.packages.find]
 include = ["keepframe*"]

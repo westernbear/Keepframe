@@ -16,16 +16,16 @@ x-keepframe-environment: &keepframe-environment
   CHATGPT_CALLBACK_BIND: "0.0.0.0"
 
 x-keepframe: &keepframe
-  image: ${KEEPFRAME_IMAGE:-westernbear/keepframe}:${KEEPFRAME_TAG:-0.1.0}
+  image: ${KEEPFRAME_IMAGE:-ghcr.io/westernbear/keepframe}:${KEEPFRAME_TAG:-latest}
   build:
     context: .
     dockerfile: Dockerfile
     target: runtime
     args:
-      KEEPFRAME_VERSION: ${KEEPFRAME_TAG:-0.1.0}
+      KEEPFRAME_VERSION: ${KEEPFRAME_VERSION:-0.1.1}
     tags:
-      - ${KEEPFRAME_IMAGE:-westernbear/keepframe}:${KEEPFRAME_TAG:-0.1.0}
-      - ${KEEPFRAME_IMAGE:-westernbear/keepframe}:latest
+      - ${KEEPFRAME_IMAGE:-ghcr.io/westernbear/keepframe}:${KEEPFRAME_TAG:-latest}
+      - ${KEEPFRAME_IMAGE:-ghcr.io/westernbear/keepframe}:latest
   restart: unless-stopped
   # A local LLM on this machine (Ollama, LM Studio, vLLM) is http://host.docker.internal:<port>, not 127.0.0.1
   extra_hosts:

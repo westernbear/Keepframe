@@ -11,3 +11,6 @@ data/
 .env
 eval/
 keepframe/ae/static/keepframe.zxp
+dist/
+build/
+site/

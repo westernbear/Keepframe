@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it } from 'vitest'
 import { T, Tf } from '@/i18n'
 import ko from '@/i18n/ko.json'
 import en from '@/i18n/en.json'
@@ -8,6 +8,8 @@ import {
 } from './inspector'
 
 const versions = [{ id: 'v1' }]
+
+afterEach(() => localStorage.clear())
 
 describe('inspector', () => {
   // Ported from tests/test_ir_spin.py::test_inspector_pending_3d_badge_is_bilingual_and_only_for_candidates
@@ -75,6 +77,7 @@ describe('inspector', () => {
   })
 
   it('scene meta uses i18n for the transition and link count', () => {
+    localStorage.setItem('keepframe.lang', 'ko')
     const scenes = [{ id: 's1', frames: [0, 9], transition_out: { transition: 'cut' } }, { id: 's2', frames: [10, 19] }]
     const links = [{ from: { scene: 's1' }, to: { scene: 's2' } }, { from: { scene: 's3' } }]
     expect(sceneMeta(scenes, links, 's1')).toBe(Tf('review.sceneMeta', { range: '0–9', transition: 'cut', links: 1 }))

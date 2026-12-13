@@ -66,7 +66,7 @@ def test_library_routes_uploaded_and_analyzing_projects(tmp_path):
     try:
         with sync_playwright() as p:
             browser = p.chromium.launch()
-            page = browser.new_page(viewport={"width": 1280, "height": 800})
+            page = browser.new_page(viewport={"width": 1280, "height": 800}, locale="ko-KR")
             page.route("**/api/analyze", lambda route: route.fulfill(status=202, content_type="application/json", body=json.dumps({"job": {"id": "j123", "status": "queued"}})))
             page.goto(base + "/library")
             page.get_by_text("Uploaded", exact=True).click()
@@ -111,7 +111,7 @@ def test_library_routes_all_project_statuses(tmp_path):
     try:
         with sync_playwright() as p:
             browser = p.chromium.launch()
-            page = browser.new_page(viewport={"width": 1280, "height": 800})
+            page = browser.new_page(viewport={"width": 1280, "height": 800}, locale="ko-KR")
             routes = [
                 ("Uploaded", f"/new?project={uploaded['id']}"),
                 ("Analyzing job", f"/analyze?job={job['id']}"),
@@ -199,7 +199,7 @@ def test_ingest_submits_the_latest_displayed_estimate_snapshot(tmp_path):
         with sync_playwright() as p:
             errors = []
             browser = p.chromium.launch()
-            page = browser.new_page(viewport={"width": 1280, "height": 800})
+            page = browser.new_page(viewport={"width": 1280, "height": 800}, locale="ko-KR")
             page.on("pageerror", lambda exc: errors.append(str(exc)))
             page.add_init_script("""
                 const nativeFetch = window.fetch.bind(window);
@@ -318,7 +318,7 @@ def test_library_delete_asks_first_and_removes_the_row(tmp_path):
     try:
         with sync_playwright() as p:
             browser = p.chromium.launch()
-            page = browser.new_page()
+            page = browser.new_page(locale="ko-KR")
             page.goto(base + "/library")
             page.wait_for_selector("#project-list .row")
             page.locator(f'[data-delete="{gone["id"]}"]').click()

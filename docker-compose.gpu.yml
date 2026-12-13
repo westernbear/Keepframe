@@ -6,16 +6,16 @@
 
 services:
   web:
-    image: ${KEEPFRAME_IMAGE:-westernbear/keepframe}:${KEEPFRAME_TAG:-0.1.0}-gpu
+    image: ${KEEPFRAME_IMAGE:-ghcr.io/westernbear/keepframe}:${KEEPFRAME_TAG:-latest}-gpu
     build:
       context: .
       dockerfile: Dockerfile
       target: gpu
       args:
-        KEEPFRAME_VERSION: ${KEEPFRAME_TAG:-0.1.0}
+        KEEPFRAME_VERSION: ${KEEPFRAME_VERSION:-0.1.1}
         TORCH_CUDA: ${TORCH_CUDA:-cu124}
       tags:
-        - ${KEEPFRAME_IMAGE:-westernbear/keepframe}:${KEEPFRAME_TAG:-0.1.0}-gpu
+        - ${KEEPFRAME_IMAGE:-ghcr.io/westernbear/keepframe}:${KEEPFRAME_TAG:-latest}-gpu
     gpus: all
     environment:
       KEEPFRAME_JOB_RUNNER: ${KEEPFRAME_JOB_RUNNER:-thread}

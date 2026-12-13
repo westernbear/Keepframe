@@ -6,6 +6,7 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc -b && vite build",
+    "build:pages": "VITE_STATIC_DEMO=1 tsc -b && VITE_STATIC_DEMO=1 vite build",
     "test": "vitest run",
     "typecheck": "tsc -b",
     "lint": "oxlint"

@@ -195,3 +195,40 @@ def test_delete_project_checks_origin_id_and_running_jobs(tmp_path, monkeypatch)
         assert _send(srv, "POST", f"/api/jobs/{job.id}/cancel") == (409, {"error": "not_running"})
     finally:
         srv.shutdown()
+
+
+def test_accept_language_detection_on_spa_and_admin_pages(tmp_path):
+    from keepframe.admin.auth import MemoryAuth
+    from keepframe.admin.memory import MemoryAdmin
+    from keepframe.web.server import detect_lang
+
+    assert detect_lang(None) == "en"
+    assert detect_lang("") == "en"
+    assert detect_lang("ko-KR,ko;q=0.9,en-US;q=0.8") == "ko"
+    assert detect_lang("en-US,en;q=0.9") == "en"
+    assert detect_lang("ja-JP,ja;q=0.9") == "en"
+    assert detect_lang("en-US;q=0.8,ko-KR;q=0.9") == "ko"
+    assert detect_lang("ko;q=0") == "en"
+    assert detect_lang("ko;q=0, en;q=0.5") == "en"
+
+    srv = start(
+        tmp_path,
+        admin=True,
+        admin_svc=MemoryAdmin(),
+        admin_auth=MemoryAuth({"operator@example.test": "safe-test-password"}),
+    )
+    base = f"http://127.0.0.1:{srv.server_address[1]}"
+    try:
+        for path in ("/", "/admin/login"):
+            for header, expected in (
+                ("ko-KR,ko;q=0.9,en-US;q=0.8", "ko"),
+                ("en-US,en;q=0.9", "en"),
+                ("ja-JP,ja;q=0.9", "en"),
+            ):
+                req = Request(base + path, headers={"Accept-Language": header})
+                with urlopen(req) as r:
+                    html = r.read().decode("utf-8")
+                    assert r.headers.get("Vary") == "Accept-Language"
+                    assert f'<html lang="{expected}" data-default-lang="{expected}"' in html
+    finally:
+        srv.shutdown()

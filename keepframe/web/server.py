@@ -210,6 +210,47 @@ def existing_analyze_job(project_id: str, meta: dict) -> Job | None:
     return JOBS.find(jid) if jid else None
 
 STATIC = Path(__file__).parent / "static"
+_SUPPORTED_LANGS = {"ko", "en"}
+
+
+def detect_lang(accept_language: str | None) -> str:
+    """Pick 'ko' or 'en' from an HTTP Accept-Language header, defaulting to 'en'."""
+    if not accept_language:
+        return "en"
+    candidates: list[tuple[float, int, str]] = []
+    for idx, raw in enumerate(accept_language.split(",")):
+        parts = [p.strip() for p in raw.split(";") if p.strip()]
+        if not parts:
+            continue
+        base = parts[0].lower().split("-", 1)[0]
+        if base not in _SUPPORTED_LANGS:
+            continue
+        q = 1.0
+        valid_q = True
+        for param in parts[1:]:
+            if param.lower().startswith("q="):
+                try:
+                    q = float(param[2:].strip())
+                except ValueError:
+                    valid_q = False
+                break
+        if not valid_q or not 0.0 < q <= 1.0:
+            continue
+        candidates.append((q, -idx, base))
+    if not candidates:
+        return "en"
+    candidates.sort(reverse=True)
+    return candidates[0][2]
+
+
+def render_spa_html(path: Path, accept_language: str | None) -> bytes:
+    """Inject the Accept-Language detected default language into the SPA shell HTML."""
+    lang = detect_lang(accept_language)
+    html = path.read_text(encoding="utf-8")
+    html = html.replace('<html lang="en"', f'<html lang="{lang}" data-default-lang="{lang}"', 1)
+    return html.encode("utf-8")
+
+
 PAGES = {  # pages ported to the React SPA serve its index; the rest still serve their legacy HTML
     "/": "app/index.html",
     "/library": "app/index.html",
@@ -823,7 +864,13 @@ def make_server(
                 p = STATIC / PAGES[u.path]
                 if not p.exists():
                     return self._json(404, {"error": f"{PAGES[u.path]} missing"})
-                return self._send(200, p.read_bytes(), "text/html; charset=utf-8", cache="no-cache, must-revalidate")
+                return self._send(
+                    200,
+                    render_spa_html(p, self.headers.get("Accept-Language")),
+                    "text/html; charset=utf-8",
+                    cache="no-cache, must-revalidate",
+                    headers=(("Vary", "Accept-Language"),),
+                )
             if u.path.startswith("/static/"):
                 rel = u.path[len("/static/") :]
                 if ".." in rel:
@@ -1221,7 +1268,13 @@ def make_server(
 
             shell = STATIC / "app/index.html"
             if not u.path.startswith(("/api/", "/static/")) and shell.is_file():   # a page URL: the SPA shows its not-found page
-                return self._send(404, shell.read_bytes(), "text/html; charset=utf-8", cache="no-cache, must-revalidate")
+                return self._send(
+                    404,
+                    render_spa_html(shell, self.headers.get("Accept-Language")),
+                    "text/html; charset=utf-8",
+                    cache="no-cache, must-revalidate",
+                    headers=(("Vary", "Accept-Language"),),
+                )
             return self._json(404, {"error": "not found"})
 
         def _upload_font(self, project_id: str, query: str) -> None:
