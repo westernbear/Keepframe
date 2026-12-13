@@ -252,6 +252,30 @@ def _named(pred: str) -> set[str]:
     return {m[1] if (m := re.fullmatch(r"m_(.+)_\d+", a)) else a for a in args if isinstance(a, str)}
 
 
+def _drop_text_fragment_members(scene: Scene, out: Scene, dropped: set[str]) -> None:
+    """Drop a group retext's pieces (R21): the surviving member (already retexted in `out`) is centred on the
+    pieces' union box at the frame showing the most of them — its x/y tracks shifted, not rebuilt — then the
+    pieces leave `out`, groups shrink to their survivors (an empty or one-member group goes) and constraints
+    naming a dropped id are pruned. `scene` is the pre-edit scene the pieces' geometry is measured on."""
+    for g in scene.groups:
+        keep = [m for m in g.members if m not in dropped]
+        if g.reason != "text_fragments" or not keep or len(keep) == len(g.members):
+            continue
+        el, first, pieces = out.element(keep[0]), scene.element(keep[0]), [scene.element(m) for m in g.members]
+        shown = lambda f: [p for p in pieces if p.visible[0] <= f <= p.visible[1]]
+        # the IR keeps no cf: the earliest frame of the first member's range that shows the most pieces
+        f = max(range(first.visible[0], first.visible[1] + 1), key=lambda f: (len(shown(f)), -f))
+        u = np.array([element_bbox(p, f) for p in shown(f)])
+        a = element_bbox(first.model_copy(update={"canonical": el.canonical}), f)   # the new text where the piece was
+        for prop, i in (("x", 0), ("y", 1)):   # the centres' difference; the track is shifted, not rebuilt
+            for k in el.tracks[prop].keys if prop in el.tracks else []:
+                k.v += float(u[:, i].min() + u[:, i + 2].max() - a[i] - a[i + 2]) / 2
+    out.elements = [e for e in out.elements if e.id not in dropped]
+    out.groups = [g for g in (g.model_copy(update={"members": [m for m in g.members if m not in dropped]}) for g in out.groups)
+                  if len(g.members) > 1]
+    out.constraints = [c for c in out.constraints if not dropped & _named(c.pred)]   # facts about pieces now gone
+
+
 def _pick(attachment, value: str | None):
     """The attachment a target names: 'attachment:N' is the Nth of a list; anything else (or one file) the first."""
     if not isinstance(attachment, (list, tuple)):
@@ -356,23 +380,7 @@ def apply_edit(scene: Scene, scene_dir: Path, items: list, choices: dict[str, st
             el.canonical.video_rate = 1.0
         el.provenance = "manual"
     if dropped:   # a group retext: the first text member draws the whole title, centred on the pieces' union box (R21)
-        for g in scene.groups:
-            keep = [m for m in g.members if m not in dropped]
-            if g.reason != "text_fragments" or not keep or len(keep) == len(g.members):
-                continue
-            el, first, pieces = out.element(keep[0]), scene.element(keep[0]), [scene.element(m) for m in g.members]
-            shown = lambda f: [p for p in pieces if p.visible[0] <= f <= p.visible[1]]
-            # the IR keeps no cf: the earliest frame of the first member's range that shows the most pieces
-            f = max(range(first.visible[0], first.visible[1] + 1), key=lambda f: (len(shown(f)), -f))
-            u = np.array([element_bbox(p, f) for p in shown(f)])
-            a = element_bbox(first.model_copy(update={"canonical": el.canonical}), f)   # the new text where the piece was
-            for prop, i in (("x", 0), ("y", 1)):   # the centres' difference; the track is shifted, not rebuilt
-                for k in el.tracks[prop].keys if prop in el.tracks else []:
-                    k.v += float(u[:, i].min() + u[:, i + 2].max() - a[i] - a[i + 2]) / 2
-        out.elements = [e for e in out.elements if e.id not in dropped]
-        out.groups = [g for g in (g.model_copy(update={"members": [m for m in g.members if m not in dropped]}) for g in out.groups)
-                      if len(g.members) > 1]
-        out.constraints = [c for c in out.constraints if not dropped & _named(c.pred)]   # facts about pieces now gone
+        _drop_text_fragment_members(scene, out, dropped)
     return out
 
 

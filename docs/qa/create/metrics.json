@@ -1,0 +1,112 @@
+{
+  "passed": true,
+  "platform": "Windows-11-10.0.26300-SP0",
+  "python": "3.12.11",
+  "rows": [
+    {
+      "seed": 1,
+      "gates": {
+        "structure": true,
+        "timing": true,
+        "typography": true,
+        "palette": true,
+        "originality": true,
+        "replacements": true,
+        "logo": true,
+        "render": true
+      },
+      "metrics": {
+        "palette_distance": 0.6974435982811642,
+        "ease_hist_l1": 0.0,
+        "duration_distance": 0.0,
+        "stagger_distance": 0.0,
+        "motion_mix_l1": 0.0,
+        "typography_match": 1.0,
+        "structure": {
+          "fps_match": true,
+          "frames_match": true,
+          "counts_match": true,
+          "entrances_match": true
+        },
+        "originality_text_overlap": 0.0
+      },
+      "report": {
+        "scene_id": "created",
+        "replaced": 2,
+        "recolor": 0,
+        "logo_replaced": true,
+        "skipped": []
+      }
+    },
+    {
+      "seed": 2,
+      "gates": {
+        "structure": true,
+        "timing": true,
+        "typography": true,
+        "palette": true,
+        "originality": true,
+        "replacements": true,
+        "logo": true,
+        "render": true
+      },
+      "metrics": {
+        "palette_distance": 0.5264096504047225,
+        "ease_hist_l1": 0.0,
+        "duration_distance": 0.0,
+        "stagger_distance": 0.0,
+        "motion_mix_l1": 0.0,
+        "typography_match": 1.0,
+        "structure": {
+          "fps_match": true,
+          "frames_match": true,
+          "counts_match": true,
+          "entrances_match": true
+        },
+        "originality_text_overlap": 0.0
+      },
+      "report": {
+        "scene_id": "created",
+        "replaced": 2,
+        "recolor": 0,
+        "logo_replaced": true,
+        "skipped": []
+      }
+    },
+    {
+      "seed": 3,
+      "gates": {
+        "structure": true,
+        "timing": true,
+        "typography": true,
+        "palette": true,
+        "originality": true,
+        "replacements": true,
+        "logo": true,
+        "render": true
+      },
+      "metrics": {
+        "palette_distance": 0.3459227873907233,
+        "ease_hist_l1": 0.0,
+        "duration_distance": 0.0,
+        "stagger_distance": 0.0,
+        "motion_mix_l1": 0.0,
+        "typography_match": 1.0,
+        "structure": {
+          "fps_match": true,
+          "frames_match": true,
+          "counts_match": true,
+          "entrances_match": true
+        },
+        "originality_text_overlap": 0.0
+      },
+      "report": {
+        "scene_id": "created",
+        "replaced": 2,
+        "recolor": 0,
+        "logo_replaced": true,
+        "skipped": []
+      }
+    }
+  ]
+}

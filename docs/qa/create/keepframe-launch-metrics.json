@@ -1,0 +1,417 @@
+{
+  "machine": "Windows-11-10.0.26300-SP0",
+  "python": "3.12.11",
+  "base_commit": "1a9833a",
+  "reference": {
+    "reel_id": "ig1",
+    "url": "https://www.instagram.com/reel/DdZPXX6tQgH/",
+    "size": [
+      1916,
+      1080
+    ],
+    "fps": 30.0,
+    "total_frames": 3691,
+    "analyzed_scene": "s2 (124f, 107 elements: 41 text, 66 sprite)"
+  },
+  "v0_baseline": {
+    "polish_after_autofix": {
+      "by_severity": {
+        "critical": 37,
+        "high": 835,
+        "medium": 20,
+        "info": 0
+      },
+      "by_code": {
+        "rest_overlap": 22,
+        "linear_spatial": 15,
+        "stagger_total": 1,
+        "duration_band": 829,
+        "easing_class": 5,
+        "simultaneous_movers": 1,
+        "text_hold": 19
+      },
+      "total": 892
+    },
+    "verify": {
+      "schema_ok": true,
+      "keep_pass_rate": 1.0,
+      "keep_total": 3522,
+      "layer_probe_complete": true,
+      "layer_max_err_px": 0.05981072420502187,
+      "passed": true
+    },
+    "report": {
+      "scene_id": "created",
+      "replaced": 38,
+      "groups_merged": 3,
+      "recolor": 0,
+      "logo_replaced": false,
+      "skipped": [
+        "no_logo_element"
+      ],
+      "fit": [
+        "fit:wrap:e3",
+        "fit:shrink:e8",
+        "fit:shrink:e9",
+        "fit:overflow:e9",
+        "fit:wrap:e13",
+        "fit:overflow:e13",
+        "fit:wrap:e15",
+        "fit:shrink:e17",
+        "fit:overflow:e17",
+        "fit:shrink:e18",
+        "fit:overflow:e18",
+        "fit:shrink:e20",
+        "fit:shrink:e21",
+        "fit:shrink:e22",
+        "fit:wrap:e23",
+        "fit:wrap:e24",
+        "fit:overflow:e24",
+        "fit:wrap:e25",
+        "fit:overflow:e25",
+        "fit:wrap:e26",
+        "fit:wrap:e27",
+        "fit:overflow:e27",
+        "fit:shrink:e28",
+        "fit:overflow:e28",
+        "fit:wrap:e30",
+        "fit:overflow:e30",
+        "fit:wrap:e37",
+        "fit:wrap:e39",
+        "fit:overflow:e39",
+        "fit:shrink:e41",
+        "fit:overflow:e41",
+        "fit:shrink:e44",
+        "fit:overflow:e44",
+        "fit:wrap:e45",
+        "fit:wrap:e49",
+        "fit:overflow:e49",
+        "fit:wrap:e50",
+        "fit:overflow:e50",
+        "fit:wrap:e51",
+        "fit:wrap:e53",
+        "fit:wrap:e54",
+        "fit:wrap:e55",
+        "fit:wrap:e64",
+        "fit:wrap:e74",
+        "fit:overflow:e74",
+        "fit:shrink:e76",
+        "fit:overflow:e76",
+        "fit:wrap:e79",
+        "fit:overflow:e79",
+        "fit:wrap:e80",
+        "fit:overflow:e80",
+        "fit:wrap:e81",
+        "fit:overflow:e81",
+        "fit:shrink:e82",
+        "fit:overflow:e82",
+        "fit:wrap:e86",
+        "fit:overflow:e86",
+        "fit:overlap:e1+e3",
+        "fit:overlap:e13+e53",
+        "fit:overlap:e17+e18",
+        "fit:overlap:e20+e21",
+        "fit:overlap:e20+e22",
+        "fit:overlap:e26+e27",
+        "fit:overlap:e26+e55",
+        "fit:overlap:e27+e55",
+        "fit:overlap:e28+e30",
+        "fit:overlap:e28+e80"
+      ],
+      "colour": [
+        "colour:unknown_bg:e30",
+        "colour:unknown_bg:e80"
+      ]
+    },
+    "style_metrics": {
+      "palette_distance": 0.640535485867846,
+      "ease_hist_l1": 0.17555492406302295,
+      "duration_distance": 0.0,
+      "stagger_distance": 0.006573824451410667,
+      "motion_mix_l1": 0.013156256484747858,
+      "typography_match": 0.7777777777777778,
+      "structure": {
+        "fps_match": true,
+        "frames_match": true,
+        "counts_match": false,
+        "entrances_match": false
+      },
+      "originality_text_overlap": 0.06636155606407322
+    }
+  },
+  "v1_direct_improved": {
+    "polish_after_autofix": {
+      "by_severity": {
+        "critical": 43,
+        "high": 641,
+        "medium": 20
+      },
+      "by_code": {
+        "rest_overlap": 18,
+        "text_clipped": 11,
+        "linear_spatial": 14,
+        "stagger_total": 1,
+        "duration_band": 630,
+        "text_contrast": 5,
+        "easing_class": 4,
+        "duplicate_copy": 1,
+        "simultaneous_movers": 1,
+        "text_hold": 19
+      },
+      "total": 704
+    },
+    "verify": {
+      "schema_ok": true,
+      "keep_pass_rate": 0.697427652733119,
+      "keep_total": 3110,
+      "layer_probe_complete": true,
+      "layer_max_err_px": 0.041170578082528664,
+      "passed": false
+    },
+    "report": {
+      "scene_id": "created",
+      "replaced": 36,
+      "groups_merged": 3,
+      "recolor": 0,
+      "logo_replaced": false,
+      "skipped": [
+        "noise:e30",
+        "noise:e80",
+        "no_logo_element"
+      ],
+      "fit": [
+        "fit:wrap:e3",
+        "fit:shrink:e8",
+        "fit:wrap:e9",
+        "fit:overflow:e9",
+        "fit:wrap:e13",
+        "fit:overflow:e13",
+        "fit:wrap:e15",
+        "fit:shrink:e17",
+        "fit:overflow:e17",
+        "fit:wrap:e20",
+        "fit:wrap:e21",
+        "fit:wrap:e22",
+        "fit:overflow:e22",
+        "fit:wrap:e23",
+        "fit:wrap:e24",
+        "fit:overflow:e24",
+        "fit:wrap:e25",
+        "fit:overflow:e25",
+        "fit:wrap:e26",
+        "fit:overflow:e26",
+        "fit:wrap:e27",
+        "fit:overflow:e27",
+        "fit:shrink:e37",
+        "fit:wrap:e39",
+        "fit:overflow:e39",
+        "fit:wrap:e41",
+        "fit:overflow:e41",
+        "fit:shrink:e44",
+        "fit:overflow:e44",
+        "fit:wrap:e45",
+        "fit:wrap:e49",
+        "fit:overflow:e49",
+        "fit:wrap:e50",
+        "fit:overflow:e50",
+        "fit:wrap:e51",
+        "fit:wrap:e53",
+        "fit:wrap:e54",
+        "fit:wrap:e55",
+        "fit:shrink:e64",
+        "fit:wrap:e74",
+        "fit:overflow:e74",
+        "fit:shrink:e79",
+        "fit:overflow:e79",
+        "fit:wrap:e81",
+        "fit:overflow:e81",
+        "fit:wrap:e82",
+        "fit:overflow:e82",
+        "fit:shrink:e86",
+        "fit:overflow:e86",
+        "fit:overlap:e1+e3",
+        "fit:overlap:e13+e15",
+        "fit:overlap:e13+e53",
+        "fit:overlap:e17+e18",
+        "fit:overlap:e20+e21",
+        "fit:overlap:e20+e22",
+        "fit:overlap:e21+e22",
+        "fit:overlap:e26+e27",
+        "fit:overlap:e26+e55",
+        "fit:overlap:e27+e55"
+      ],
+      "colour": [
+        "colour:applied:e13",
+        "colour:applied:e64",
+        "colour:applied:e79",
+        "colour:applied:e81",
+        "colour:applied:e83"
+      ],
+      "sanitized": 29,
+      "fonts_unified": 39,
+      "plate_cleaned": true,
+      "dropped_noise": 28
+    },
+    "style_metrics": {
+      "palette_distance": 3.4906401298468874,
+      "ease_hist_l1": 0.21163502755664426,
+      "duration_distance": 0.011392187500000001,
+      "stagger_distance": 0.02693300492610839,
+      "motion_mix_l1": 0.16587055170766657,
+      "typography_match": 0.0,
+      "structure": {
+        "fps_match": true,
+        "frames_match": true,
+        "counts_match": false,
+        "entrances_match": false
+      },
+      "originality_text_overlap": 0.09318497913769123
+    }
+  },
+  "v3_studio_final": {
+    "duration_s": 19.6,
+    "total_frames_stitched": 588,
+    "size": [
+      1920,
+      1080
+    ],
+    "fps": 30.0,
+    "render_project": {
+      "passed": true,
+      "scenes": [
+        {
+          "scene": "s1",
+          "version": "v1",
+          "frames": 90,
+          "fps": 30.0,
+          "passed": true,
+          "keep_pass_rate": 1.0,
+          "layer_probe_complete": true,
+          "layer_max_err_px": 0.47679983337911835
+        },
+        {
+          "scene": "s2",
+          "version": "v1",
+          "frames": 132,
+          "fps": 30.0,
+          "passed": true,
+          "keep_pass_rate": 1.0,
+          "layer_probe_complete": true,
+          "layer_max_err_px": 0.006680815578192778
+        },
+        {
+          "scene": "s3",
+          "version": "v1",
+          "frames": 120,
+          "fps": 30.0,
+          "passed": true,
+          "keep_pass_rate": 1.0,
+          "layer_probe_complete": true,
+          "layer_max_err_px": 0.48867100108850536
+        },
+        {
+          "scene": "s4",
+          "version": "v1",
+          "frames": 132,
+          "fps": 30.0,
+          "passed": true,
+          "keep_pass_rate": 1.0,
+          "layer_probe_complete": true,
+          "layer_max_err_px": 0.006020597289534635
+        },
+        {
+          "scene": "s5",
+          "version": "v1",
+          "frames": 132,
+          "fps": 30.0,
+          "passed": true,
+          "keep_pass_rate": 1.0,
+          "layer_probe_complete": true,
+          "layer_max_err_px": 0.005959562133170948
+        }
+      ],
+      "mp4": "E:\\ProjectStorage\\Python\\Keepframe\\eval\\keepframe-launch\\v3-studio\\render\\render.mp4"
+    },
+    "scenes": {
+      "s1": {
+        "frames": 90,
+        "elements": 5,
+        "polish_total": 0,
+        "ease_hist": {
+          "out_quad": 0.3333333333333333,
+          "in_quad": 0.3333333333333333,
+          "out_cubic": 0.25,
+          "in_out_cubic": 0.08333333333333333
+        },
+        "motion_mix": {
+          "translation": 0.3333333333333333,
+          "opacity": 0.6666666666666666
+        },
+        "originality_text_overlap": 0.025
+      },
+      "s2": {
+        "frames": 132,
+        "elements": 11,
+        "polish_total": 0,
+        "ease_hist": {
+          "out_quad": 0.4,
+          "in_quad": 0.4,
+          "out_cubic": 0.2
+        },
+        "motion_mix": {
+          "translation": 0.2,
+          "opacity": 0.8
+        },
+        "originality_text_overlap": 0.05142857142857143
+      },
+      "s3": {
+        "frames": 120,
+        "elements": 8,
+        "polish_total": 0,
+        "ease_hist": {
+          "out_quad": 0.3333333333333333,
+          "in_quad": 0.3333333333333333,
+          "out_cubic": 0.2857142857142857,
+          "in_out_cubic": 0.047619047619047616
+        },
+        "motion_mix": {
+          "translation": 0.3333333333333333,
+          "opacity": 0.6666666666666666
+        },
+        "originality_text_overlap": 0.0273972602739726
+      },
+      "s4": {
+        "frames": 132,
+        "elements": 7,
+        "polish_total": 0,
+        "ease_hist": {
+          "out_quad": 0.3684210526315789,
+          "in_quad": 0.3684210526315789,
+          "out_cubic": 0.2631578947368421
+        },
+        "motion_mix": {
+          "opacity": 0.7368421052631579,
+          "translation": 0.2631578947368421
+        },
+        "originality_text_overlap": 0.015503875968992248
+      },
+      "s5": {
+        "frames": 132,
+        "elements": 5,
+        "polish_total": 0,
+        "ease_hist": {
+          "out_quad": 0.3076923076923077,
+          "in_quad": 0.3076923076923077,
+          "out_cubic": 0.38461538461538464
+        },
+        "motion_mix": {
+          "scale": 0.08333333333333333,
+          "opacity": 0.6666666666666666,
+          "translation": 0.25
+        },
+        "originality_text_overlap": 0.021108179419525065
+      }
+    },
+    "overall_originality_text_overlap": 0.05709342560553633
+  }
+}

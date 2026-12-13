@@ -198,7 +198,7 @@ def compose(scene: Scene, scene_dir: Path, out_html: Path, *, fonts: FontRegistr
         elements = (f'<video class="bg-video" muted playsinline preload="auto" data-start="0"{_rate(scene.background.video_rate)} '
                     f'src="{clip}"></video>\n') + elements
     scene_json = _script_json(scene.model_dump(by_alias=True))
-    page = TEMPLATE.read_text()
+    page = TEMPLATE.read_text(encoding="utf-8")   # template.html is UTF-8; cp949 machines otherwise fail
     bgd = scene.background
     if bgd.kind == "gradient":
         bg = gradient_css(gradient_at(bgd, 0), *scene.size)
@@ -219,15 +219,15 @@ def compose(scene: Scene, scene_dir: Path, out_html: Path, *, fonts: FontRegistr
         "{{BG}}": bg,
         "{{PERSPECTIVE}}": f"perspective:{perspective_px(scene.size):.4f}px;" if tilted else "",
         "{{PAGEBG}}": bgd.value if bgd.kind == "color" else "#000",
-        "{{GSAP_JS}}": (VENDOR / "gsap.min.js").read_text(),
-        "{{CUSTOMEASE_JS}}": (VENDOR / "CustomEase.min.js").read_text(),
-        "{{THREE_JS}}": (VENDOR / "three-0.128.0.min.js").read_text(),
-        "{{GLTFLOADER_JS}}": (VENDOR / "GLTFLoader-0.128.0.js").read_text(),
+        "{{GSAP_JS}}": (VENDOR / "gsap.min.js").read_text(encoding="utf-8"),
+        "{{CUSTOMEASE_JS}}": (VENDOR / "CustomEase.min.js").read_text(encoding="utf-8"),
+        "{{THREE_JS}}": (VENDOR / "three-0.128.0.min.js").read_text(encoding="utf-8"),
+        "{{GLTFLOADER_JS}}": (VENDOR / "GLTFLoader-0.128.0.js").read_text(encoding="utf-8"),
         "{{FONTS}}": _fonts_block(scene, scene_dir, fonts, font_wait),
         "{{ELEMENTS}}": elements,
         "{{SCENE_JSON}}": scene_json,
     }.items():
         page = page.replace(k, v)
     out_html.parent.mkdir(parents=True, exist_ok=True)
-    out_html.write_text(page)
+    out_html.write_text(page, encoding="utf-8")
     return out_html

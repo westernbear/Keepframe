@@ -1,0 +1,20 @@
+{
+  "note": "Real-clip E2E, recorded from the keepframe create stdout on 2026-12-12 (CLI prints metrics; it does not write this file). Scene mk544/s1; brand = live stripe.com fetch via brand-fetch --browser-fallback. ig1/s2 numbers are in the README table (its overlap 0.434 reflects pool exhaustion on a 41-slot scene — the --llm path is the fix, see Known limits).",
+  "clip": "mk544 (Mixkit 544, 1920x1080 @59.94, frames 0-119, analyzed with KEEPFRAME_DEVICE=cuda)",
+  "scene": "s1",
+  "elements": 62,
+  "texts": 17,
+  "brand": {"name": "Stripe", "n_colors": 5, "logo": {"source": "json_ld", "file": "logo.png"}, "codes": []},
+  "report": {"scene_id": "created", "replaced": 17, "recolor": 0, "logo_replaced": false, "skipped": ["no_logo_element"]},
+  "metrics": {
+    "palette_distance": 0.0357349728451373,
+    "ease_hist_l1": 0.0,
+    "duration_distance": 0.0,
+    "stagger_distance": 0.0,
+    "motion_mix_l1": 0.0,
+    "typography_match": 1.0,
+    "structure": {"fps_match": true, "frames_match": true, "counts_match": true, "entrances_match": true},
+    "originality_text_overlap": 0.012711864406779662
+  },
+  "render": "numpy compositor, frames [0, 48, 96], shapes (1080, 1920, 3)"
+}

@@ -229,6 +229,12 @@ that `keepframe.zxp` over `keepframe/ae/static/keepframe.zxp` inside the contain
 | `synth` | Synthetic scene |
 | `gate-m1` / `gate-m2` | Synthetic gates |
 | `gate-m2-real` | Real-clip evaluation; `--max-frames` defaults to 150 |
+| `style-extract` | Scene to style DNA JSON |
+| `style-diff` | Compare two style DNA files |
+| `brand-fetch` | Site to brand.json; `--browser-fallback` when static finds nothing |
+| `create` | Reference scene + brand to a new project; `--brand-accent`, `--no-fit`, `--review` |
+| `polish` | Deterministic quality checks; `--out` writes the autofixed scene |
+| `eval-create` | Synthetic creation gate |
 
 ## Docker
 

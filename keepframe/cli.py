@@ -81,6 +81,35 @@ def main(argv: list[str] | None = None) -> int:
     rt.add_argument("--out", required=True); rt.add_argument("--kinds", nargs="+", default=None); rt.add_argument("--seeds", type=int, default=1)
     rt.add_argument("--first-seed", type=int, default=1, help="seeds first-seed .. first-seed + seeds - 1")
     rt.add_argument("--reuse", action="store_true"); rt.add_argument("--gold", action="append", default=[], metavar="NAME=CLIP,ROOT")
+    se = sub.add_parser("style-extract", help="extract a scene's style DNA")
+    se.add_argument("--scene", required=True); se.add_argument("--dir", default=None)
+    se.add_argument("--out", required=True)
+    sd = sub.add_parser("style-diff", help="compare two style DNA JSONs")
+    sd.add_argument("--a", required=True); sd.add_argument("--b", required=True)
+    sd.add_argument("--ref-scene", default=None); sd.add_argument("--new-scene", default=None)
+    bf = sub.add_parser("brand-fetch", help="fetch a site's brand identity")
+    bf.add_argument("--url", required=True); bf.add_argument("--out", required=True)
+    bf.add_argument("--browser-fallback", action="store_true")
+    cr = sub.add_parser("create", help="create a project from a reference scene and a brand")
+    cr.add_argument("--scene", required=True); cr.add_argument("--brand", required=True)
+    cr.add_argument("--out", required=True); cr.add_argument("--brand-dir", default=None)
+    cr.add_argument("--prompt", default=""); cr.add_argument("--plan", default=None)
+    cr.add_argument("--llm", action="store_true")
+    cr.add_argument("--brand-accent", action="store_true", help="apply the brand's accent colour")
+    cr.add_argument("--no-fit", action="store_true", help="skip the text fit pass")
+    cr.add_argument("--clean", action="store_true",
+                    help="sanitize distorted text tracks, unify brand fonts, clean plate, and drop low-conf noise")
+    cr.add_argument("--review", action="store_true", help="VLM rubric review of the created scene")
+    rp = sub.add_parser("render-project", help="compose, render, verify, and optionally stitch every scene in project.json")
+    rp.add_argument("--project", required=True)
+    rp.add_argument("--out", required=True)
+    rp.add_argument("--mp4", action="store_true")
+    rp.add_argument("--transition", choices=["cut", "fade"], default="fade")
+    rp.add_argument("--transition-s", type=float, default=0.25)
+    po = sub.add_parser("polish", help="deterministic quality checks on a scene")
+    po.add_argument("--scene", required=True); po.add_argument("--out", default=None)
+    ec = sub.add_parser("eval-create", help="synthetic creation gate")
+    ec.add_argument("--out", required=True); ec.add_argument("--seeds", type=int, default=3)
     sv = sub.add_parser("serve"); sv.add_argument("--workspace", required=True); sv.add_argument("--port", type=int, default=8765)
     sv.add_argument("--host", default="127.0.0.1")
     sv.add_argument("--admin", action=argparse.BooleanOptionalAction, default=True)
@@ -133,7 +162,7 @@ def main(argv: list[str] | None = None) -> int:
         from .kfscript.emit import emit_page, view
         sp = Path(a.scene); scene = load_scene(sp)
         page = emit_page(scene, sp.parent, Path(a.out))
-        out = {"page": str(page), "page_chars": len(page.read_text())}
+        out = {"page": str(page), "page_chars": len(page.read_text(encoding="utf-8"))}
         if a.view:
             text = view(scene, sp.parent); Path(a.view).write_text(text); out["view_chars"] = len(text)
         if a.check:   # against the project's source frames (scenes/<id>/scene.vN.json → project root, scene id)
@@ -239,6 +268,222 @@ def main(argv: list[str] | None = None) -> int:
             rt.error("--gold takes NAME=CLIP,ROOT")
         m = eval_roundtrip(Path(a.out), tuple(a.kinds or KINDS), a.seeds, a.reuse, a.gold, a.first_seed)
         print(Path(a.out) / "summary.md"); return 0 if m["passed"] else 1
+    if a.cmd == "style-extract":
+        from .style.extract import extract_style
+        sp = Path(a.scene)
+        dna = extract_style(load_scene(sp), Path(a.dir) if a.dir else sp.parent)
+        out = Path(a.out)
+        out.parent.mkdir(parents=True, exist_ok=True)
+        out.write_text(json.dumps(dna.model_dump(by_alias=True), indent=2), encoding="utf-8")
+        print(out); return 0
+    if a.cmd == "style-diff":
+        from .style.metrics import compare
+        from .style.schema import StyleDNA
+        ref = StyleDNA.model_validate(json.loads(Path(a.a).read_text(encoding="utf-8")))
+        new = StyleDNA.model_validate(json.loads(Path(a.b).read_text(encoding="utf-8")))
+        ref_texts = [el.canonical.text for el in load_scene(Path(a.ref_scene)).elements
+                     if el.kind == "text"] if a.ref_scene else None
+        new_texts = [el.canonical.text for el in load_scene(Path(a.new_scene)).elements
+                     if el.kind == "text"] if a.new_scene else None
+        print(json.dumps(compare(ref, new, ref_texts=ref_texts, new_texts=new_texts), indent=2))
+        return 0
+    if a.cmd == "brand-fetch":
+        from .brand.browser import browser_extract, merge
+        from .brand.fetch import fetch_brand
+        from .brand.schema import save as save_brand
+        out = Path(a.out)
+        try:
+            brand = fetch_brand(a.url, out)
+        except ValueError as exc:
+            print(exc); return 2
+        empty = lambda b: not b.name and not b.colors and b.logo.source == "none"
+        incomplete = lambda b: not b.name or not b.colors or b.logo.source == "none"
+        if a.browser_fallback and incomplete(brand):
+            found = browser_extract(a.url, out)
+            if found is not None:
+                brand = merge(brand, found)
+        save_brand(brand, out)
+        print(json.dumps({"name": brand.name, "n_colors": len(brand.colors),
+                          "logo": {"source": brand.logo.source, "file": brand.logo.file},
+                          "codes": brand.codes}))
+        return 1 if empty(brand) else 0
+    if a.cmd == "create":
+        from .brand.schema import Brand
+        from .creation.apply import create_scene
+        from .creation.plan import _slots, build_plan
+        from .creation.schema import ContentPlan, save_plan
+        from .ir.store import init_project
+        from .session.llm import NullClient, make_llm
+        from .style.extract import extract_style
+        from .style.metrics import compare
+        sp = Path(a.scene)
+        ref = load_scene(sp)
+        ref_dir = sp.parent
+        brand = Brand.model_validate(json.loads(Path(a.brand).read_text(encoding="utf-8")))
+        brand_dir = Path(a.brand_dir) if a.brand_dir else Path(a.brand).parent
+        llm = None
+        if a.llm:
+            llm = make_llm()
+            if isinstance(llm, NullClient):
+                llm = None
+        if a.plan:
+            plan = ContentPlan.model_validate(json.loads(Path(a.plan).read_text(encoding="utf-8")))
+        else:
+            plan = build_plan(ref, brand, a.prompt, llm)
+        out_root = Path(a.out)
+        if (out_root / "project.json").exists():   # blocker fix: never touch an existing project
+            print(f"refusing to overwrite an existing project: {out_root}", file=sys.stderr)
+            return 2
+        out_root.mkdir(parents=True, exist_ok=True)
+        try:   # exclusive reservation marker: a concurrent create into the same root fails here
+            (out_root / ".creating").open("x").close()
+        except FileExistsError:
+            print(f"another creation is already writing {out_root}", file=sys.stderr)
+            return 2
+        if (out_root / "project.json").exists():
+            # review follow-up: the losing side of the marker race can finish between our checks;
+            # re-check under the reservation before writing anything
+            (out_root / ".creating").unlink(missing_ok=True)
+            print(f"refusing to overwrite an existing project: {out_root}", file=sys.stderr)
+            return 2
+        created_dir = out_root / "scenes" / "created"
+        try:
+            created, report = create_scene(ref, ref_dir, brand, plan, created_dir, brand_dir=brand_dir,
+                                           fit=not a.no_fit, brand_accent=a.brand_accent,
+                                           sanitize_tracks=a.clean, brand_fonts=a.clean,
+                                           clean_plate=a.clean, drop_noise=a.clean)
+            init_project(out_root, source={"created_from": str(sp), "brand_url": brand.url, "prompt": a.prompt},
+                         scene=created, note="created from reference style")
+        except Exception:
+            (out_root / ".creating").unlink(missing_ok=True)   # reservation released; project.json absent = not a project
+            raise
+        (out_root / ".creating").unlink(missing_ok=True)
+        ref_dna = extract_style(ref, ref_dir)
+        new_dna = extract_style(created, created_dir)
+        m = compare(ref_dna, new_dna,
+                    ref_texts=[el.canonical.text for el in ref.elements if el.kind == "text"],
+                    new_texts=[el.canonical.text for el in created.elements if el.kind == "text"])
+        for name, dna in (("style.ref.json", ref_dna), ("style.json", new_dna)):
+            (out_root / name).write_text(json.dumps(dna.model_dump(by_alias=True), indent=2), encoding="utf-8")
+        slot_total = len(_slots(ref))   # group-aware: fragments count once (review #4)
+        failed_applies = sum(1 for code in report["skipped"] if code.startswith("apply_failed"))
+        complete = (slot_total > 0 and report["replaced"] >= slot_total
+                    and failed_applies == 0 and "unfilled" not in plan.notes)
+        coverage = {"slots": slot_total, "replaced": report["replaced"], "failed": failed_applies,
+                    "complete": complete}
+        print(json.dumps({"report": report, "metrics": m, "coverage": coverage,
+                          "plan_notes": plan.notes, "project": str(out_root)}, indent=2))
+        save_plan(plan, out_root / "plan.json")   # the applied plan is persisted for inspection
+        if a.review:
+            from .polish.review import rubric_review
+            from .session.llm import vision_llm
+            reviewer = vision_llm()
+            result = rubric_review(created, created_dir, reviewer)
+            if result is None:
+                print(json.dumps({"review": None, **({"codes": ["review:no_vision"]} if reviewer is None else {})}))
+            else:
+                print(json.dumps(result, ensure_ascii=False))
+        return 0
+    if a.cmd == "polish":
+        from .polish.check import autofix, check_scene
+        sp = Path(a.scene)
+        scene = load_scene(sp)
+        findings = check_scene(scene)
+        print(json.dumps([f.model_dump() for f in findings], indent=2, ensure_ascii=False))
+        if a.out:
+            out = Path(a.out)
+            if out.resolve() == sp.resolve():
+                print("--out must differ from --scene", file=sys.stderr)
+                return 2
+            fixed, fixes = autofix(scene)
+            out.parent.mkdir(parents=True, exist_ok=True)
+            out.write_text(json.dumps(fixed.model_dump(by_alias=True), indent=2, ensure_ascii=False),
+                           encoding="utf-8")
+            print(json.dumps({"autofix": fixes}, ensure_ascii=False))   # conflicts were discarded here (review #8)
+        return 1 if any(f.severity == "critical" for f in findings) else 0
+    if a.cmd == "render-project":
+        import shutil, subprocess
+        from .ir.store import current_scene, load_project
+        proj_root, out_dir = Path(a.project), Path(a.out)
+        proj = load_project(proj_root)
+        out_dir.mkdir(parents=True, exist_ok=True)
+        scene_rows: list[dict] = []
+        clip_paths: list[Path] = []
+        clip_durs: list[float] = []
+        all_passed = True
+        for ref_item in proj.scenes:
+            sc, ver = current_scene(proj_root, ref_item.id)
+            sdir = (proj_root / ver.scene_file).parent
+            sc_out = out_dir / ref_item.id
+            sc_out.mkdir(parents=True, exist_ok=True)
+            html_path = compose(sc, sdir, sc_out / "comp.html")
+            res = render(html_path, sc, sc_out / "frames", mp4=bool(a.mp4), probe=True)
+            rep = verify(sc, sdir, render_result=res)
+            (sc_out / "verify.json").write_text(rep.model_dump_json(indent=2), encoding="utf-8")
+            all_passed = all_passed and rep.passed
+            scene_rows.append({
+                "scene": ref_item.id,
+                "version": ver.id,
+                "frames": sc.frames,
+                "fps": sc.fps,
+                "passed": rep.passed,
+                "keep_pass_rate": rep.keep_pass_rate,
+                "layer_probe_complete": rep.layer_probe_complete,
+                "layer_max_err_px": rep.layer_max_err_px,
+            })
+            if a.mp4 and res.mp4 is not None:
+                clip_paths.append(res.mp4)
+                clip_durs.append(sc.frames / sc.fps)
+        mp4_out = None
+        if a.mp4 and clip_paths:
+            if shutil.which("ffmpeg") is None:
+                raise RuntimeError("ffmpeg not found on PATH")
+            mp4_out = out_dir / "render.mp4"
+            if len(clip_paths) == 1:
+                shutil.copyfile(clip_paths[0], mp4_out)
+            elif a.transition == "cut" or a.transition_s <= 0:
+                concat_list = out_dir / "concat.txt"
+                concat_list.write_text(
+                    "\n".join(f"file '{p.resolve().as_posix()}'" for p in clip_paths) + "\n",
+                    encoding="utf-8",
+                )
+                subprocess.run([
+                    "ffmpeg", "-y", "-loglevel", "error", "-f", "concat", "-safe", "0",
+                    "-i", str(concat_list), "-c:v", "libx264", "-pix_fmt", "yuv420p", "-crf", "16",
+                    "-movflags", "+faststart", str(mp4_out),
+                ], check=True)
+            else:
+                fade_s = min(float(a.transition_s), 0.4 * min(clip_durs))
+                fps_val = float(scene_rows[0]["fps"]) if scene_rows else 30.0
+                cmd = ["ffmpeg", "-y", "-loglevel", "error"]
+                for p in clip_paths:
+                    cmd.extend(["-i", str(p)])
+                filters: list[str] = [
+                    f"[{i}:v]settb=AVTB,fps={fps_val:g},format=yuv420p[s{i}]"
+                    for i in range(len(clip_paths))
+                ]
+                prev = "[s0]"
+                elapsed = clip_durs[0]
+                for i in range(1, len(clip_paths)):
+                    offset = max(0.0, elapsed - fade_s)
+                    out_lbl = "[vout]" if i == len(clip_paths) - 1 else f"[v{i}]"
+                    filters.append(f"{prev}[s{i}]xfade=transition=fade:duration={fade_s:.4f}:offset={offset:.4f}{out_lbl}")
+                    prev = out_lbl
+                    elapsed = offset + clip_durs[i]
+                cmd.extend([
+                    "-filter_complex", ";".join(filters), "-map", "[vout]",
+                    "-c:v", "libx264", "-pix_fmt", "yuv420p", "-crf", "16",
+                    "-movflags", "+faststart", str(mp4_out),
+                ])
+                subprocess.run(cmd, check=True)
+        summary = {"passed": all_passed, "scenes": scene_rows, "mp4": str(mp4_out) if mp4_out else None}
+        (out_dir / "render_project.json").write_text(json.dumps(summary, indent=2), encoding="utf-8")
+        print(json.dumps(summary, indent=2))
+        return 0 if all_passed else 1
+    if a.cmd == "eval-create":
+        from .qa.create import eval_create
+        res = eval_create(Path(a.out), seeds=a.seeds)
+        print(Path(a.out) / "summary.md"); return 0 if res["passed"] else 1
     if a.cmd == "serve":
         from .web.server import JOBS, make_server
         configure()

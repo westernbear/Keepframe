@@ -1,4 +1,6 @@
 
+import time
+
 import pytest
 
 
@@ -6,6 +8,32 @@ import pytest
 def tmp_scene_dir(tmp_path_factory):
     """A fresh dir under pytest's basetemp, which pytest prunes (mkdtemp in /tmp leaked ~255 MB a session)."""
     return tmp_path_factory.mktemp("scene")
+
+
+def _reset_tolerant_urlopen(request, *args, **kwargs):
+    """Windows flake mitigation (see docs/qa/create/README.md): localhost requests to the
+    in-process test servers intermittently die with ConnectionResetError under load (burst
+    traffic, ephemeral-port churn under xdist, AV interference). The server logs no error —
+    the reset happens before/without a handler response. ONLY idempotent reads (GET/HEAD) are
+    retried, so a reset can never replay a state-changing request (review #22); tests that
+    monkeypatch urlopen themselves run after this and are unaffected."""
+    import urllib.request
+
+    if request.get_method() not in ("GET", "HEAD"):
+        return urllib.request._original_urlopen(request, *args, **kwargs)
+    for attempt in range(3):
+        try:
+            return urllib.request._original_urlopen(request, *args, **kwargs)
+        except ConnectionResetError:
+            if attempt == 2:
+                raise
+            time.sleep(0.05 * (attempt + 1))
+
+
+if not hasattr(__import__("urllib.request", fromlist=["_original_urlopen"]), "_original_urlopen"):
+    import urllib.request
+    urllib.request._original_urlopen = urllib.request.urlopen
+    urllib.request.urlopen = _reset_tolerant_urlopen
 
 
 @pytest.fixture(autouse=True, scope="session")

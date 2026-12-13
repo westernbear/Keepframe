@@ -14,7 +14,8 @@ def stamp(stage, repo):
         raise ValueError("stage must be outside the source repository")
 
     def git(*args):
-        return subprocess.check_output(["git", "-C", str(repo), *args], text=True).strip()
+        # git writes UTF-8; text=True alone decodes with the locale (cp949 machines fail)
+        return subprocess.check_output(["git", "-C", str(repo), *args], text=True, encoding="utf-8").strip()
 
     # The source version (bumped when the AE spec gains kinds or fields) is the placeholder a build replaces.
     source = re.search(r"const EXTENSION_VERSION = '(([0-9]+)\.[0-9]+\.[0-9]+)';", (stage / "js/core.js").read_text(encoding="utf-8"))
