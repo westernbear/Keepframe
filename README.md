@@ -12,6 +12,10 @@ Keepframe turns flat **2D motion graphics and UI screen recordings** into editab
 
 Keepframe's own launch video (35 s, with sound), generated with `keepframe launch`: the reference's style is measured, the copy is written from the product page, and the UI is rebuilt natively inside the video. [Watch the full video](docs/assets/keepframe-launch.mp4). See [Launch videos](#launch-videos).
 
+<a href="docs/assets/keepframe-launch-studio.mp4"><img src="docs/assets/keepframe-launch-studio-teaser.gif" alt="Keepframe 5-scene launch video — click to watch the full 19.6 s MP4" width="100%"></a>
+
+Keepframe's 5-scene launch video (19.6 s, 1080p, editable `keepframe.scene/1` project), built from the same Instagram Reel reference (`DdZPXX6tQgH`) and rendered with `keepframe render-project`: vector UI panels, locked `content_only` motion verification (5/5 scenes pass, worst layer error 0.49 px), and zero deterministic polish findings. [Watch the full video](docs/assets/keepframe-launch-studio.mp4) · [Visual review & metrics](docs/qa/create/keepframe-launch-review.md).
+
 ![Keepframe review screen with detection boxes, appearance tracks, and the selected object's measurements](docs/qa/reference-analysis/desktop.png)
 
 ## Quickstart
@@ -229,10 +233,13 @@ that `keepframe.zxp` over `keepframe/ae/static/keepframe.zxp` inside the contain
 | `synth` | Synthetic scene |
 | `gate-m1` / `gate-m2` | Synthetic gates |
 | `gate-m2-real` | Real-clip evaluation; `--max-frames` defaults to 150 |
+| `score` | Print a scene as a Motion Score (`keepframe.score/2`) |
+| `launch` | Reference + prompt + product URL to a launch video with sound |
 | `style-extract` | Scene to style DNA JSON |
 | `style-diff` | Compare two style DNA files |
-| `brand-fetch` | Site to brand.json; `--browser-fallback` when static finds nothing |
-| `create` | Reference scene + brand to a new project; `--brand-accent`, `--no-fit`, `--review` |
+| `brand-fetch` | Site to `brand.json`; `--browser-fallback` when static finds nothing |
+| `create` | Reference scene + brand to a new project; `--brand-accent`, `--no-fit`, `--clean`, `--review` |
+| `render-project` | Compose, render, verify, and stitch every scene in `project.json` |
 | `polish` | Deterministic quality checks; `--out` writes the autofixed scene |
 | `eval-create` | Synthetic creation gate |
 
