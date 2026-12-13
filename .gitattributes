@@ -1,1 +1,6 @@
 scripts/check_launch_video.sh text eol=lf
+frontend/index.html text eol=lf
+keepframe/web/static/app/index.html text eol=lf
+keepframe/web/static/app/assets/*.js text eol=lf
+keepframe/web/static/app/assets/*.css text eol=lf
+
