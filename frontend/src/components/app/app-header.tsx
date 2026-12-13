@@ -1,10 +1,19 @@
 import { Link } from 'react-router'
 import { useI18n } from '@/i18n'
+import { IS_STATIC_DEMO } from '@/lib/static-demo'
 import { cn } from '@/lib/utils'
 import { MakerNav, type NavExtra } from './maker-nav'
 
 export function Brand() {
   const { T } = useI18n()
+  if (IS_STATIC_DEMO) {
+    return (
+      <a href="https://github.com/westernbear/Keepframe" target="_blank" rel="noreferrer" className="header__brand flex shrink-0 items-center gap-2.5 font-display text-[17px] font-semibold tracking-[-0.02em]" aria-label="Keepframe">
+        <img className="header__logo size-7 rounded-md" src="./logo.png" width={28} height={28} alt="" />
+        <span>{T('app.name')}</span>
+      </a>
+    )
+  }
   return (
     <Link to="/" className="header__brand flex shrink-0 items-center gap-2.5 font-display text-[17px] font-semibold tracking-[-0.02em]" aria-label="Keepframe">
       <img className="header__logo size-7 rounded-md" src="/static/logo.png" width={28} height={28} alt="" />

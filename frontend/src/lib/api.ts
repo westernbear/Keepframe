@@ -1,4 +1,5 @@
-import { errorText } from '@/i18n'
+import { T, errorText } from '@/i18n'
+import { IS_STATIC_DEMO } from '@/lib/static-demo'
 
 const ADMIN_LOGIN_PATH = '/admin/login'
 
@@ -28,7 +29,16 @@ async function readJsonOrNull(res: Response) {
   return res.json().catch(() => ({}))
 }
 
+async function staticJson(path: string, signal?: AbortSignal): Promise<any> {
+  const res = await fetch(path, { signal })
+  if (!res.ok) throw new ApiError(res.statusText || 'Not found', res.status, null)
+  return res.json()
+}
+
 export async function api(path: string, opts: RequestInit = {}): Promise<any> {
+  if (IS_STATIC_DEMO) {
+    throw new ApiError(T('demo.readOnly'), 403, { error: 'read_only_demo' })
+  }
   const isForm = opts.body instanceof FormData
   const res = await fetch(path, {
     headers: isForm ? { ...(opts.headers || {}) } : { 'Content-Type': 'application/json', ...(opts.headers || {}) },
@@ -80,10 +90,13 @@ export function uploadFont(projectId: string, file: File) {
   return api(path, { method: 'POST', headers: { 'Content-Type': 'application/octet-stream' }, body: file })
 }
 
-export const fetchReviewState = (project: string, scene: string, v?: string | null) => api(withQuery('/api/state', { project, scene, v }))
+export const fetchReviewState = (project: string, scene: string, v?: string | null) =>
+  IS_STATIC_DEMO ? staticJson('./demo-data/state.json') : api(withQuery('/api/state', { project, scene, v }))
 export const fetchReviewJob = (project: string, scene: string) => api(withQuery('/api/job', { project, scene }))
 export const fetchAnalysisOverlay = (project: string, scene: string, frame: number, v: string | null | undefined, signal?: AbortSignal) =>
-  api(withQuery('/api/analysis-overlay', { project, scene, frame, v }), { signal })
+  IS_STATIC_DEMO
+    ? staticJson(`./demo-data/overlay-${frame}.json`, signal)
+    : api(withQuery('/api/analysis-overlay', { project, scene, frame, v }), { signal })
 export const fetchBboxes = (project: string, scene: string, frame: number, v?: string | null) =>
   api(withQuery('/api/bboxes', { project, scene, frame, v }))
 
@@ -109,8 +122,9 @@ export const approveRenderPlan = (planId: string, body: unknown) => post(`/api/r
 export const nativeArtifactUrl = (planId: string, kind: string, project: string) =>
   withQuery(`/api/native/artifacts/${enc(planId)}/${enc(kind)}`, { project })
 export const lottieArtifactUrl = (planId: string, project: string) => withQuery(`/api/lottie/artifacts/${enc(planId)}/animation`, { project })
-export const postCorrect = (project: string, scene: string, op: string, args: unknown) => post('/api/correct', { project, scene, op, args })
+export const postCorrect = (project: string, scene: string, op: string, args: unknown) =>
+  post('/api/correct', { project, scene, op, args })
 export const reviewFrameUrl = (kind: string, frame: number, project: string, scene: string, v?: string | null) =>
-  withQuery(`/frame/${kind}/${frame}`, { project, scene, v })
+  IS_STATIC_DEMO ? `./demo-data/frame-${frame}.png` : withQuery(`/frame/${kind}/${frame}`, { project, scene, v })
 export const reviewAssetUrl = (name: string, project: string, scene: string) =>
   `/assets/${enc(name)}?project=${enc(project)}&scene=${enc(scene)}`

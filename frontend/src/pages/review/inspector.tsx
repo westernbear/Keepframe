@@ -9,6 +9,7 @@ import { KEEP_PRESETS, bboxArgs, constraintChecked, keepLabel, maskArgs, presetD
 import { readFileAsBase64 } from '@/lib/files'
 import { elementLabel, fontCorrection, fontPicker, isLatestVersion, matchesElementFilter, objectDetail } from '@/lib/inspector'
 import { CONSTRAINT_STEP } from '@/lib/review-geom'
+import { IS_STATIC_DEMO } from '@/lib/static-demo'
 import { cn } from '@/lib/utils'
 import { objectColor } from './colors'
 import type { ReviewCore, ReviewView, Tool } from './core'
@@ -54,7 +55,7 @@ function ObjectDetail({ view, core }: { view: ReviewView; core: ReviewCore }) {
       {d.pending3d && (
         <div className="flex flex-wrap items-center gap-2">
           <Badge variant="outline" className="badge badge--active border-brand/40 text-brand-soft" data-i18n="review.pending3d">{T('review.pending3d')}</Badge>
-          <Button tone="secondary" size="sm" data-i18n="review.generate3d" disabled={d.pending3d.disabled} title={d.pending3d.title} onClick={() => core.previewReference3d(item.id)}>{T('review.generate3d')}</Button>
+          {!IS_STATIC_DEMO && <Button tone="secondary" size="sm" data-i18n="review.generate3d" disabled={d.pending3d.disabled} title={d.pending3d.title} onClick={() => core.previewReference3d(item.id)}>{T('review.generate3d')}</Button>}
         </div>
       )}
     </section>
@@ -155,7 +156,7 @@ export function Inspector({ view, core }: { view: ReviewView; core: ReviewCore }
             <p className="m-0 text-caption text-ink-muted">{!constraints.length ? T('review.keepNone') : Tf('review.keepHint', { n: constraints.filter((c: any) => constraintChecked(c, view.keepPending)).length, total: constraints.length })}</p>
           </div>
           <div id="constraints-panel" className="flex flex-col gap-3" hidden={!constraints.length}>
-            <div className="keep-presets flex flex-wrap gap-1.5">
+            {!IS_STATIC_DEMO && <div className="keep-presets flex flex-wrap gap-1.5">
               {KEEP_PRESETS.map((p) => (
                 <Button key={p} tone="secondary" size="xs" disabled={view.jobRunning} onClick={async () => {
                   const { on, off } = presetDiff(p, constraints, view.keepPending)
@@ -167,13 +168,13 @@ export function Inspector({ view, core }: { view: ReviewView; core: ReviewCore }
                   if (ok) core.saveKeep(p)
                 }}>{T(`review.keepPreset.${p}`)}</Button>
               ))}
-            </div>
+            </div>}
             <div className="flex flex-col">
               {constraints.slice(0, constraintLimit).map((c: any) => {
                 const label = keepLabel(c.pred)
                 return (
                   <label key={c.pred} className="constraint-row flex min-h-10 items-center gap-2.5 text-caption" title={c.pred}>
-                    <Checkbox checked={constraintChecked(c, view.keepPending)} onCheckedChange={(on) => core.setKeep(c.pred, on)} />
+                    <Checkbox checked={constraintChecked(c, view.keepPending)} disabled={IS_STATIC_DEMO} onCheckedChange={(on) => core.setKeep(c.pred, on)} />
                     <span className="min-w-0 break-words">
                       {label ? Tf(label.key, label.vars) : <span className="break-all font-mono">{c.pred}</span>}
                     </span>
@@ -191,14 +192,14 @@ export function Inspector({ view, core }: { view: ReviewView; core: ReviewCore }
       )}
       <Button tone="primary" id="keep-save" hidden={!keepDirty} disabled={!keepDirty || view.jobRunning} onClick={() => core.saveKeep()}>{T('review.keepSave')}</Button>
 
-      {item && fontPicker(item) && (
+      {!IS_STATIC_DEMO && item && fontPicker(item) && (
         <fieldset className="m-0 min-w-0 rounded-xl border-0 bg-surface-1 p-3.5 ring-1 ring-inset ring-hairline" disabled={formsDisabled}>
           <FontCandidates key={`${item.id}-${view.versionId}`} item={item} core={core} />
         </fieldset>
       )}
       {!(item && fontPicker(item)) && <div id="font-candidates" hidden />}
 
-      {st && (
+      {!IS_STATIC_DEMO && st && (
         <TabsRoot value={view.tool} onValueChange={(v) => core.patch({ tool: v as Tool })} className="rounded-xl bg-surface-1 ring-1 ring-inset ring-hairline">
           <TabsList variant="underline" className="overflow-x-auto px-1 [scrollbar-width:none]">
             {TOOLS.map(([k, label]) => <TabsTab key={k} value={k} className="px-2.5 py-2.5 text-caption">{T(label)}</TabsTab>)}

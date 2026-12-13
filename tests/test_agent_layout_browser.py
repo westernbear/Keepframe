@@ -58,7 +58,7 @@ def agent_page(tmp_path):
     try:
         with sync_playwright() as p:
             browser = p.chromium.launch(args=["--no-sandbox"])
-            page = browser.new_page(viewport={"width": 1440, "height": 900})
+            page = browser.new_page(viewport={"width": 1440, "height": 900}, locale="ko-KR")
             page.set_default_timeout(3000)
             errors = []
             page.on("pageerror", lambda error: errors.append(str(error)))

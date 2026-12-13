@@ -1,0 +1,33 @@
+name: Good first issue
+description: Scoped starter task suitable for new contributors (1–2 hours)
+title: "[Good First Issue] "
+labels: ["good first issue"]
+body:
+  - type: textarea
+    id: scope
+    attributes:
+      label: Scope
+      description: Clear, self-contained summary of the task and why it helps.
+    validations:
+      required: true
+  - type: textarea
+    id: files
+    attributes:
+      label: Files to touch
+      description: Relevant modules, templates, or frontend components.
+    validations:
+      required: true
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: Acceptance criteria
+      description: Concrete outcomes expected in the pull request.
+    validations:
+      required: true
+  - type: textarea
+    id: verification
+    attributes:
+      label: How to verify
+      description: Exact pytest / Vitest / CLI checks to run before opening the PR.
+    validations:
+      required: true

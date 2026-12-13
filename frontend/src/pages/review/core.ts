@@ -8,6 +8,7 @@ import {
 } from '@/lib/api'
 import { editBody, editResultView, formatVerifyPair, keepChanges, reference3dIntent } from '@/lib/corrections'
 import { readFileAsDataUrl } from '@/lib/files'
+import { IS_STATIC_DEMO, STATIC_DEMO_PROJECT, STATIC_DEMO_SCENE } from '@/lib/static-demo'
 import { agentUrl, isApproved, isLatestVersion, nextSelection, nextUnapprovedScene, reviewUrl } from '@/lib/inspector'
 import { createFrameTransport, createPreviewCache, frameStep, seekDelayMs } from '@/lib/playback'
 import {
@@ -51,9 +52,10 @@ const EMPTY_EDIT: EditView = { prompt: '', file: null, summary: '', conflicts: [
 
 export function initialView(search: string): ReviewView {
   const params = new URLSearchParams(search)
-  const projectId = params.get('project')
+  const projectId = IS_STATIC_DEMO ? STATIC_DEMO_PROJECT : params.get('project')
+  const sceneId = IS_STATIC_DEMO ? STATIC_DEMO_SCENE : params.get('scene') || DEFAULT_SCENE_ID
   return {
-    projectId, projectTitle: '', sceneId: params.get('scene') || DEFAULT_SCENE_ID, versionId: params.get('v') || null,
+    projectId, projectTitle: '', sceneId, versionId: params.get('v') || null,
     st: null, loading: projectId ? { pct: LOADING_PCT_START, msg: T('review.loading') } : null, banner: null,
     frame: 0, shownFrame: -1, shownVersion: null, playing: false, frameLoading: false, frameError: false,
     selectedId: null, overlay: null, overlayEnabled: true, overlayOpacity: 0.25, statusKey: 'review.overlayLoading',
@@ -193,7 +195,9 @@ export function createReviewCore(start: ReviewView, patch: (p: Patch) => void) {
       if (request !== live.stateReq) return
       live.st = state
       live.versionId = state.version.id
-      history.replaceState(history.state, '', reviewUrl(live.projectId!, live.sceneId, live.versionId!))
+      if (!IS_STATIC_DEMO) {
+        history.replaceState(history.state, '', reviewUrl(live.projectId!, live.sceneId, live.versionId!))
+      }
       const historical = !isLatestVersion(live.versionId, state.project.versions)
       patch((view) => ({
         st: state, versionId: live.versionId, sceneId: live.sceneId,
@@ -377,6 +381,7 @@ export function createReviewCore(start: ReviewView, patch: (p: Patch) => void) {
   async function boot() {
     if (!live.projectId) return
     await refreshState(live.versionId)
+    if (IS_STATIC_DEMO) return
     fetchProjects().then(({ projects }) => {
       const row = (projects || []).find((p: any) => p.id === live.projectId)
       if (row?.title) patch({ projectTitle: row.title })

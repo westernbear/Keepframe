@@ -35,6 +35,7 @@ it('upserts plans by id without mutating the list', () => {
 })
 
 it('derives the render card and its controls', () => {
+  localStorage.setItem('keepframe.lang', 'ko')
   const awaiting = { plan, state: { status: 'awaiting_approval', revision: 3 } }
   expect(renderCardView(awaiting)).toEqual({
     hasPlan: true, status: 'awaiting_approval', statusText: 'awaiting_approval (v2)', statusTitle: 'awaiting_approval, r3',

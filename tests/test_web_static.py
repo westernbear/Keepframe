@@ -223,12 +223,14 @@ def test_solid_generation_copy_is_bilingual():
 
 def test_final_ae_upgrade_and_live_check_docs_match_slice_one():
     readme = (ROOT / "README.md").read_text()
+    after_effects = (ROOT / "docs/after-effects.md").read_text()
     guide = (ROOT / "docs/qa/ae-extension/live-check.md").read_text()
-    assert "Scripts/ScriptUI Panels/keepframe_panel.jsx" in readme
-    assert "KEEPFRAME_AE_RELAY_*" in readme and "no longer used" in readme
-    assert "Docker images build and sign the ZXP themselves" in readme
-    assert "scripts/build_zxp.sh" in readme and "keepframe/ae/static/keepframe.zxp" in readme
-    assert "source checkout" in readme
+    assert "(docs/after-effects.md)" in readme
+    assert "Scripts/ScriptUI Panels/keepframe_panel.jsx" in after_effects
+    assert "KEEPFRAME_AE_RELAY_*" in after_effects and "no longer used" in after_effects
+    assert "Docker images build and sign the ZXP themselves" in after_effects
+    assert "scripts/build_zxp.sh" in after_effects and "keepframe/ae/static/keepframe.zxp" in after_effects
+    assert "source checkout" in after_effects
     assert "results are not filled in yet" not in guide
     assert "Results are recorded in [README.md](README.md)" in guide
     assert "```powershell" in guide and '$env:USERPROFILE\\Downloads\\keepframe.zxp' in guide

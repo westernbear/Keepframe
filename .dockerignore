@@ -7,6 +7,10 @@
 .impeccable
 .stitch
 *.egg-info
+frontend
+build
+dist
+site
 __pycache__
 **/__pycache__
 out
@@ -21,3 +25,5 @@ scripts
 !scripts/zxp/stamp.py
 DESIGN.md
 *.md
+!README.md
+!THIRD_PARTY_NOTICES.md

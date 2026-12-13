@@ -32,7 +32,7 @@ def ae_page(tmp_path):
     try:
         with sync_playwright() as p:
             browser = p.chromium.launch(args=["--no-sandbox"], chromium_sandbox=False)
-            page = browser.new_page(viewport={"width": 1280, "height": 1000})
+            page = browser.new_page(viewport={"width": 1280, "height": 1000}, locale="ko-KR")
             page.set_default_timeout(6000)
             page.add_init_script("localStorage.removeItem('keepframe.lang')")
             errors = []

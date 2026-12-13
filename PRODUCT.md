@@ -15,7 +15,7 @@ Two audiences, both confirmed (2026-10-19):
 - **Non-specialist marketers and creators** who do not use After Effects and want the same reference reworked with
   their own text, colours, fonts or textures, delivered as MP4.
 
-Korean is the default language; English is a header toggle.
+The initial UI language follows the browser's `Accept-Language` header (Korean for Korean browsers, English otherwise), with an explicit English/Korean toggle in the header.
 
 ## Product Purpose
 

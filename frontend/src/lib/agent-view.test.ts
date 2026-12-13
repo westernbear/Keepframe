@@ -4,6 +4,7 @@ import { confidenceLabel, fontFileError, fontMeta, fontUploadErrorKey, sceneOpti
 afterEach(() => localStorage.clear())
 
 it('formats scene options, confidence and font metadata', () => {
+  localStorage.setItem('keepframe.lang', 'ko')
   expect(sceneOptionLabel({ id: 's2', frames: [10, 40] })).toBe('s2 · 10–40')
   expect(sceneOptionLabel({ id: 's2', frames: [10, 40], transition_out: {} })).toBe('s2 · 10–40 · unknown')
   expect(confidenceLabel({ confidence: 0.876 })).toBe('88%')

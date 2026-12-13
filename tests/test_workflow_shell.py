@@ -111,7 +111,7 @@ def test_workflow_stepper_tracks_page_and_review_failure_state(tmp_path):
     try:
         with sync_playwright() as p:
             browser = p.chromium.launch(args=["--no-sandbox"], chromium_sandbox=False)
-            page = browser.new_page(viewport={"width": 375, "height": 800})
+            page = browser.new_page(viewport={"width": 375, "height": 800}, locale="ko-KR")
             page.add_init_script("localStorage.removeItem('keepframe.lang')")
             analyze_posts = []
             page.route("**/api/analyze", lambda route: (analyze_posts.append(route.request.url), route.fulfill(status=404, content_type="application/json", body=json.dumps({"error": "not found"}))))
