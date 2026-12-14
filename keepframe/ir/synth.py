@@ -113,8 +113,6 @@ def make_synthetic_scene(scene_root: Path, seed: int, n_elements: int = 4, frame
                  background=Background(kind="color", value="#101418"), elements=elements)
 
 
-# --- reference scenes with exact ground truth (Stage A eval) ---------------------------------------------
-
 SAMPLE_TEXTS = ("Summer Sale", "A Weekend Away", "Big Launch", "New Arrivals", "Grand Opening", "Fresh Picks", "City Lights",
                 "Open Studio", "Up to 50% off", "This Friday only", "Limited edition", "Join us today", "Night Market",
                 "Coming Soon", "Best of 2026", "Free Shipping", "Motion Design", "Hello Autumn", "Keepframe Studio",

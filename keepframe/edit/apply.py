@@ -10,7 +10,7 @@ from pathlib import Path
 import cv2
 import numpy as np
 
-from ..ir.colour import rgb8_to_hex
+from ..ir.colour import hex_to_rgb8, rgb8_to_hex
 from ..ir.schema import Background, Element, FontGuess, GlyphReveal, Scene, TextStyle
 from ..ir.synth import make_text_texture
 from ..ir.tracks import element_bbox
@@ -20,7 +20,7 @@ from ..fonts.registry import FontRegistry
 from ..fonts.upload import pin_face
 from ..log import get, scrub_paths
 from ..verify.predicates import parse_pred
-from .intent import attachment_index
+from .targets import attachment_index, group_items
 from .retime import apply_timing
 from .svgraster import rasterize_svg
 from .tint import tint_background
@@ -39,13 +39,6 @@ def measure_text(text: str, size_px: float, family: str = "sans-serif") -> tuple
     thick = max(1, int(round(scale * 2)))
     (tw, th), base = cv2.getTextSize(text, cv2.FONT_HERSHEY_SIMPLEX, scale, thick)
     return tw + 4, th + base + 4
-
-
-def _rgb(hexs: str) -> tuple[int, int, int]:
-    h = hexs.lstrip("#")
-    if len(h) == 3:
-        h = "".join(c * 2 for c in h)
-    return int(h[0:2], 16), int(h[2:4], 16), int(h[4:6], 16)
 
 
 def _shrink(size: float, fits) -> float:
@@ -210,39 +203,6 @@ def _next_model(scene_dir: Path, eid: str) -> Path:
     return path
 
 
-def _group_items(scene: Scene, items: list) -> tuple[list, set[str]]:
-    """D16: an item on a member of a `text_fragments` group acts on the group (once per group and property): text goes
-    to its first text member (the text items on the group, joined by a space in their members' x order) and the other
-    members are dropped; colour goes to every member, font to every text member, timing to every member about the
-    group's first frame (each member's delay takes its start's offset). Other items, and items on a group with a
-    member gone or no text member left, stay as they are. Returns the items and the ids a group retext drops."""
-    present = {e.id: e for e in scene.elements}
-    group_of = {m: g for g in scene.groups if g.reason == "text_fragments" for m in g.members}
-    out, dropped, seen = [], set(), set()
-    for t in items:
-        g = group_of.get(t.element)
-        els = [present.get(m) for m in g.members] if g is not None else []
-        texts = [e.id for e in els if e is not None and e.kind == "text"]
-        if g is None or t.property not in ("text", "color", "font", "timing") or None in els or not texts:
-            out.append(t)
-            continue
-        if (g.id, t.property) in seen:
-            continue
-        seen.add((g.id, t.property))
-        if t.property == "text":
-            words = sorted((u for u in items if u.property == "text" and group_of.get(u.element) is g),
-                           key=lambda u: element_bbox(present[u.element], present[u.element].visible[0])[0])
-            out.append(t.model_copy(update={"element": texts[0], "value": " ".join(u.value.strip() for u in words)}))
-            dropped |= set(g.members) - {texts[0]}
-        elif t.property == "timing":
-            start, speed = min(e.visible[0] for e in els), t.speed or 1.0
-            out += [t.model_copy(update={"element": e.id, "delay": (t.delay or 0) + (e.visible[0] - start) * (1 / speed - 1) / scene.fps})
-                    for e in els]
-        else:
-            out += [t.model_copy(update={"element": m}) for m in (texts if t.property == "font" else g.members)]
-    return out, dropped
-
-
 def _named(pred: str) -> set[str]:
     """The element ids a predicate names: its bare ids (layout) and the ids inside its motion ids (`m_<id>_<n>`)."""
     try:
@@ -293,7 +253,7 @@ def apply_edit(scene: Scene, scene_dir: Path, items: list, choices: dict[str, st
     fonts = fonts or FontRegistry()
     out = scene.model_copy(deep=True)
     choice_of = choices or {}
-    items, dropped = _group_items(out, items)
+    items, dropped = group_items(out, items)
     for t in items:
         if t.property == "timing":
             apply_timing(out, [t], choice_of)
@@ -460,7 +420,7 @@ def _apply_styled_text(el: Element, scene_dir: Path, text: str, overflow: str | 
     width = need_w if overflow == "expand_box" or need_w > c.width else c.width
     height = float(round(_line_h(c) * len(lines)))   # keeps the line height
     c.font = font
-    _write_styled(el, scene_dir, lines, font, _rgb(c.color or "#ffffff"), fonts, (width, height))
+    _write_styled(el, scene_dir, lines, font, hex_to_rgb8(c.color or "#ffffff"), fonts, (width, height))
     c.text = "\n".join(lines)   # the composer draws live text: keep the wrap it was rendered with
     c.width, c.height = width, height
     return True
@@ -478,7 +438,7 @@ def _apply_text(el: Element, scene_dir: Path, text: str, overflow: str | None, f
             el.canonical.style = TextStyle()
         return
     font = el.canonical.font or FontGuess()
-    color = _rgb(el.canonical.color or "#ffffff")
+    color = hex_to_rgb8(el.canonical.color or "#ffffff")
     size = edit_size(font.size_px, _line_h(el.canonical))   # R40
     lines = None
     if overflow == "wrap":
@@ -501,7 +461,7 @@ def _apply_text(el: Element, scene_dir: Path, text: str, overflow: str | None, f
 def _apply_color(el: Element, scene_dir: Path, hexs: str, fonts: FontRegistry | None = None) -> None:
     fonts = fonts or FontRegistry()
     el.canonical.color = hexs
-    color = _rgb(hexs)
+    color = hex_to_rgb8(hexs)
     c = el.canonical
     if el.kind == "text" and c.text and _styled(el, fonts, scene_dir):
         if c.style is not None and c.style.fill is not None:

@@ -678,7 +678,7 @@ def texture_v2(raw, canon_binary, frames, plate, *, others_at=None, pad: int = P
     plate = as_plate(plate)
     samples = gather_samples(raw, canon_binary, frames, plate, others_at, pad, candidates=candidates)
     if ref_frame is not None and all(s.frame != ref_frame for s in samples) and (candidates is None or ref_frame in candidates):
-        samples += gather_samples(raw, canon_binary, frames, plate, others_at, pad, candidates=[ref_frame])   # thinned out
+        samples += gather_samples(raw, canon_binary, frames, plate, others_at, pad, candidates=[ref_frame])
     top, relaxed = score_samples(samples, raw, top_k)
     if not top:
         raise NotMatted("no frame shows it")
@@ -692,7 +692,7 @@ def texture_v2(raw, canon_binary, frames, plate, *, others_at=None, pad: int = P
         if consensus is not None:   # R31: cf is the outlier (something unmodelled in it); the agreeing frames win
             cf, ranked = None, consensus
     ref = cf or ranked[0]
-    offsets = _offsets(ranked, ref, canon)   # onto the reference frame
+    offsets = _offsets(ranked, ref, canon)
     if offsets:   # re-warp those frames aligned to the reference; they keep their scores
         moved = {s.frame: s for s in gather_samples(raw, canon_binary, frames, plate, others_at, pad, candidates=sorted(offsets),
                                                     offsets=offsets)}
@@ -808,8 +808,6 @@ def pad_reveal(raw: np.ndarray, width: int, pad: int = PAD) -> None:
     m = np.isfinite(r) & (r < 1.0)
     raw[m, 8] = (pad + r[m] * width) / (width + 2 * pad)
 
-
-# --- the pipeline phase ------------------------------------------------------------------------------------------
 
 def _premultiplied(canon: np.ndarray) -> np.ndarray:
     prem = canon.astype(np.float32) / 255

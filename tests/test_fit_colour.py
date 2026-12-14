@@ -15,15 +15,8 @@ from keepframe.edit.apply import text_width
 from keepframe.ir.schema import Background, Canonical, Element, FontGuess, Keyframe, Scene, Track
 from keepframe.ir.synth import make_reference_scene, render_frames
 from keepframe.ir.tracks import element_bbox
+from tests.support import reference_scene as _reference
 
-
-def _reference(tmp_path: Path, *, n_titles: int = 2) -> tuple[Scene, Path]:
-    root = tmp_path / "ref"
-    scene = make_reference_scene(root=root, seed=7, n_titles=n_titles)
-    for el in scene.elements:
-        if el.id == "logo":
-            el.label = "logo"
-    return scene, root
 
 
 def _brand(colors: list[tuple[str, float]] | None = None) -> Brand:

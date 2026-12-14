@@ -11,7 +11,7 @@ from uuid import UUID
 import pytest
 
 from keepframe.session.chatgpt_client import ChatGPTClient
-from tests.test_web_agent import capture_agent_client
+from tests.support import capture_agent_client
 from keepframe.session.chatgpt_oauth import refresh_chatgpt_token
 from keepframe.session.llm import AssistantReply, LiteLLMClient, OpenAICompatibleClient, make_llm, vision_llm
 from keepframe.session.provider import ProviderConfig, load_llm_settings, save_llm_settings

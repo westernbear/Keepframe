@@ -15,7 +15,7 @@ from keepframe.ir.synth import make_text_texture, make_texture
 from keepframe.ir.tracks import element_bbox
 from keepframe.render.renderer import RenderResult
 from keepframe.session.brief import scene_brief
-from tests.test_titles_merge import TITLE, Ocr, _analyse, _report, _split_scene, _stages
+from tests.support import TITLE, Ocr, titles_analyse as _analyse, titles_report as _report, titles_split_scene as _split_scene, titles_stages as _stages
 
 
 def _split(tmp):

@@ -119,9 +119,8 @@ def test_rapidocr_passes_cuda_flags_when_ep_available(monkeypatch):
 
 
 def test_ocr_gpu_mem_limit_stays_small():
-    from keepframe.analyze.text import _ocr_gpu_mem_limit, _cap_ort_cuda_arena
+    from keepframe.analyze.text import _ocr_gpu_mem_limit
     assert 1024 ** 3 <= _ocr_gpu_mem_limit() <= 4 * 1024 ** 3
-    _cap_ort_cuda_arena(2 * 1024 ** 3)
 
 
 def test_ocr_cuda_opts_keep_exhaustive_conv_search():

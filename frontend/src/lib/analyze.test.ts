@@ -19,7 +19,6 @@ describe('analyze', () => {
     expect(Object.keys(STAGE_I18N)).toEqual(PIPELINE)
   })
 
-  // Ported from tests/test_web_static.py::test_analyze_steps_follow_job_stage
   it('steps follow the job stage', () => {
     expect(Object.keys(STEP_STAGES).map((step) => stepState(step, 'plate')))
       .toEqual(['done', 'done', 'done', 'active', 'waiting', 'waiting', 'waiting', 'waiting'])

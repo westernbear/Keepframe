@@ -16,8 +16,7 @@ def test_cli_eval_roundtrip_args(monkeypatch, tmp_path):
                      "--gold", "mk571=a.mp4,eval/kf/mk571", "--first-seed", "3"]) == 0
     assert got["args"] == (tmp_path, ("counter", "chat_ui"), 2, True, ["mk571=a.mp4,eval/kf/mk571"], 3)
     for bad in (["--kinds", "nope"], ["--gold", "mk571"]):
-        with pytest.raises(SystemExit):
-            cli.main(["eval-roundtrip", "--out", str(tmp_path), *bad])
+        assert cli.main(["eval-roundtrip", "--out", str(tmp_path), *bad]) == 2
 
 
 def _fake_analyse(video, n_frames, root, opts, ocr, reuse):

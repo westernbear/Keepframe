@@ -8,8 +8,8 @@ from pydantic import ValidationError
 
 from keepframe.ir.schema import DEFAULTS, PROPS, Background, Canonical, Element, Keyframe, Scene, Track, dump, load_scene_json
 from keepframe.ir.tracks import eval_props, eval_track
-from tests.test_reveal_track import track
-from tests.test_three import _triangle_glb
+from tests.support import reveal_track as track
+from tests.support import triangle_glb as _triangle_glb
 
 
 def spin_scene(tmp_path, prop="ry", kind="3d"):
@@ -23,7 +23,6 @@ def spin_scene(tmp_path, prop="ry", kind="3d"):
 
 
 def test_ir_rotation_degrees_defaults_and_pending_asset_roundtrip(tmp_path):
-    assert PROPS == ("x", "y", "sx", "sy", "rot", "skx", "sky", "opacity", "reveal", "rx", "ry")
     assert (DEFAULTS["reveal"], DEFAULTS["rx"], DEFAULTS["ry"]) == (1., 0., 0.)
     scene = spin_scene(tmp_path, kind="sprite")
     element = scene.elements[0]

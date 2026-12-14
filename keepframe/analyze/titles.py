@@ -8,7 +8,8 @@ import math, re, time
 from dataclasses import dataclass
 from difflib import SequenceMatcher
 import cv2, numpy as np
-from ..ir.colour import rgb8_to_hex
+from ..ir.colour import COLOUR_DE, rgb8_to_hex
+from ..ir.propkeys import is_title_key
 from ..ir.schema import DEFAULTS, PROPS, GlyphReveal, Group
 from ..ir.tracks import glyph_edges, is_tilted, perspective_px, projective_matrix
 from ..log import describe, get
@@ -21,7 +22,7 @@ from .textstyle import contrast_glyphs, glyph_centres
 
 log = get("keepframe.analyze")
 
-LINE_H_RATIO, LINE_DY, GAP_H, COLOUR_DE, ONSET_S, MOTION_PX, SUCCESSION_S, SUBSTRING = 1.6, 0.5, 1.2, 20.0, 1.0, 2.0, 0.5, 0.8
+LINE_H_RATIO, LINE_DY, GAP_H, ONSET_S, MOTION_PX, SUCCESSION_S, SUBSTRING = 1.6, 0.5, 1.2, 1.0, 2.0, 0.5, 0.8
 GLYPH_MAX = (1.6, 2.5)   # a sprite fragment's (height, width) in line heights
 ROT_DEG, CONTAIN, CONCURRENT = 5.0, 0.5, 0.5
 MIN_FRAMES = 3   # R25: a piece seen in fewer frames is OCR flicker, not a fragment (it would pull cf to its frame)
@@ -170,8 +171,6 @@ def group_fragments(frags: list[Fragment], strings: list[str], fps: float, steps
         groups.setdefault(find(i), []).append(f)
     return list(groups.values())
 
-
-# --- the merged title ---------------------------------------------------------------------------------------------
 
 MERGE_FAILED = "merge_failed"   # fail-soft code (R52): a title left as its fragments
 CF_OPACITY, CF_AREA, CF_CLUTTER, SPACE_GAP, SPACE_H = 0.9, 0.8, 0.02, 2.0, 0.3
@@ -444,8 +443,6 @@ def merge_title(group, props, frames, plate, *, ocr, strings, size, fps) -> dict
             "plane_fit_px": fit_props(H0, wh, size)[1], "text_source": source, "text_unverified": unverified}
 
 
-# --- per-glyph reveal (D15) ---------------------------------------------------------------------------------------
-
 GLYPHS_FAILED = "glyphs_failed"   # fail-soft code (R52): a title left in box mode
 GLYPH_SPREAD, GLYPH_ON, GLYPH_RAMP, GLYPH_S = 3, 0.5, (0.1, 0.9), 3.0   # onset spread (frames), onset and ramp levels, window (s)
 GLYPH_IN, GLYPH_FIT, BOX_FIT = 0.98, 0.05, 0.02   # in-frame share; the glyph model's largest mean |Δ|; box-fit slack (R18)
@@ -670,8 +667,6 @@ def merge_titles(props, frames, plate, *, ocr, reading, fps, notes, members=()) 
     return done
 
 
-# --- the guard (D16) ----------------------------------------------------------------------------------------------
-
 TITLE_GUARD = 0.005   # choose_solid's slack: a merged title stays when it renders within this of its fragments
 GUARD_FAILED, MERGE_WORSE = "guard_failed", "merge_worse"   # fail-soft code (R52); a merge the guard undid
 
@@ -686,7 +681,7 @@ def guard_titles(props, frames, plate_or_bg, notes) -> None:
     from .solid_assets import solid_errors
     t0, undone = time.perf_counter(), 0
     plate = as_plate(plate_or_bg)
-    for key in [k for k, p in props.items() if k.startswith("title_") and isinstance(p, dict)]:
+    for key in [k for k, p in props.items() if is_title_key(k) and isinstance(p, dict)]:
         p = props[key]
         try:
             ok = np.isfinite(p["boxes"]).all(1)

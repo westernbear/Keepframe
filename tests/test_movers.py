@@ -3,14 +3,15 @@ import cv2, numpy as np, pytest
 from keepframe.analyze import videoasset
 from keepframe.analyze.movers import established_mask, find_movers, instability
 from keepframe.analyze.pipeline import AnalyzeOptions, analyze_scene_frames, rerun
-from keepframe.analyze.plate import load_plate, sample_frames
+from keepframe.analyze.plate import load_plate
+from keepframe.analyze.plateutil import sample_frames
 from keepframe.analyze.text import TextBox, TextTrack
 from keepframe.ir.colour import delta_e, srgb_to_lab
 from keepframe.ir.gradient import render_gradient
 from keepframe.ir.schema import Gradient, GradientStop
 from keepframe.ir.store import current_scene, init_project, scene_dir
 from keepframe.ir.synth import make_spinning_sphere_video, make_texture
-from keepframe.review.overlay import snapshot_from_stages
+from keepframe.ir.store import snapshot_from_stages
 
 OPTS = AnalyzeOptions(ocr=False, refine=False, use_ecc=False, generate_3d=False)
 MESSAGE = re.compile(r"^(e\d+) animates in place; kept as a still sprite$")
@@ -385,7 +386,7 @@ def test_mover_search_failure_keeps_plate_with_message(tmp_path, monkeypatch):
     def boom(*a, **k):
         raise RuntimeError("boom")
 
-    monkeypatch.setattr("keepframe.analyze.movers.find_movers", boom)
+    monkeypatch.setattr("keepframe.analyze.plate.find_movers", boom)
     analyze_scene_frames(_globe_clip(n=16), 30, tmp_path, "s1", OPTS)
     assert _movers(tmp_path) == []
     pj = json.loads((_sd(tmp_path) / "stages" / "plate.json").read_text())
@@ -620,12 +621,12 @@ def test_video_sprite_copy_failure_keeps_still_sprite_at_lower_confidence(still_
     """Final review: the WebM made, but its copy into the assets fails: the still sprite with video_failed, at lower
     confidence, and nothing of the error text in the report."""
     import types
-    from keepframe.analyze import pipeline
+    from keepframe.analyze import elements
 
     def copy_fails(*a, **k):
         raise OSError("No space left on device: '/home/secret-operator/keepframe-ws/p1/assets/e1.video.webm'")
 
-    monkeypatch.setattr(pipeline, "shutil", types.SimpleNamespace(copyfile=copy_fails))
+    monkeypatch.setattr(elements, "shutil", types.SimpleNamespace(copyfile=copy_fails))
     scene = analyze_scene_frames(_globe_clip(), 30, tmp_path, "s1", OPTS)
     ids = json.loads((_sd(tmp_path) / "stages" / "ids.json").read_text())
     el = scene.element(ids["m1"])

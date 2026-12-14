@@ -61,12 +61,6 @@ class TintStats:
     shift: tuple[float, float] = (0.0, 0.0)   # (a, b) added back for chroma the gamut fit takes away (`balance`)
 
 
-def tint_stats(lab: np.ndarray) -> TintStats:
-    lab = np.asarray(lab, np.float64).reshape(-1, 3)
-    m = lab.mean(0)
-    return TintStats((float(m[0]), float(m[1]), float(m[2])), float(lab[:, 0].min()), float(lab[:, 0].max()))
-
-
 def _pooled(parts: list[tuple[int, np.ndarray, float, float]]) -> TintStats:
     n = sum(p[0] for p in parts)
     m = sum(p[0] * p[1] for p in parts) / n

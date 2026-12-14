@@ -15,7 +15,7 @@ from pydantic import BaseModel
 from ..ir.colour import hex_to_rgb8, rgb8_to_hex
 from ..ir.gradient import gradient_at
 from ..ir.schema import Background, Ease, Element, Keyframe, Scene, Track
-from ..ir.tracks import PRESET_EASES, element_bbox, eval_props, eval_track
+from ..ir.tracks import EASE_NAMES, PRESET_EASES, element_bbox, eval_props, eval_track
 from ..log import get
 from ..verify.matrix import extract_motions
 
@@ -25,7 +25,6 @@ Severity = Literal["critical", "high", "medium", "info"]
 _SEVERITY_RANK = {"critical": 0, "high": 1, "medium": 2, "info": 3}
 MAX_FINDINGS = 50
 
-_EASE_NAMES = {tuple(v): k for k, v in PRESET_EASES.items()}
 _EPS = 1e-6
 _OP_EPS = 1e-4
 _SPATIAL = ("x", "y", "sx", "sy")
@@ -74,8 +73,6 @@ def finding_identity(finding: Finding) -> tuple[str, ...]:
     return (finding.code, finding.element or "")
 
 
-# --------------------------------------------------------------------------- helpers
-
 def _sec(frames: float, fps: float) -> float:
     return frames / fps if fps > 0 else 0.0
 
@@ -87,7 +84,7 @@ def _segments(track: Track) -> list[tuple[Keyframe, Keyframe]]:
 def _ease_name(ease: Ease | None) -> str:
     if ease is None:
         return "linear"
-    return _EASE_NAMES.get(tuple(ease), "custom")
+    return EASE_NAMES.get(tuple(ease), "custom")
 
 
 def _entrance(el: Element) -> tuple[Keyframe, Keyframe] | None:
@@ -229,8 +226,6 @@ def _background_colour(bg: Background, f: int, centre_y: float, height: int) -> 
 def _font_size(el: Element) -> float:
     return float(el.canonical.font.size_px) if el.canonical.font else 32.0
 
-
-# --------------------------------------------------------------------------- checks
 
 def _check_linear_spatial(scene: Scene, size: tuple[int, int]) -> list[Finding]:
     """Linear spatial moves are robotic (LottieFiles motion-design quality checklist; Carbon motion guidelines).
@@ -623,8 +618,6 @@ _CHECKS = (
     _check_font_soup,
 )
 
-
-# --------------------------------------------------------------------------- public API
 
 def check_scene(scene: Scene, *, size: tuple[int, int] | None = None,
                 cap: int | None = MAX_FINDINGS,

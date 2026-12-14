@@ -11,7 +11,6 @@ const project = { id: 'p1' }
 describe('ingest', () => {
   beforeEach(() => sessionStorage.clear())
 
-  // Ported from tests/test_ui_parse_optin.py::test_ingest_selection_reaches_post_analyze_body
   it('ingest selection reaches the POST /api/analyze body', () => {
     for (const checked of [false, true]) {
       const state = { project, mode: 'range', fullConfirmed: false, shortAcknowledged: false, estimateSnapshot: {
@@ -42,7 +41,6 @@ describe('ingest', () => {
     expect(analyzeStartQuery({ ...base, shortAcknowledged: false }, win, false)).toBeNull()
   })
 
-  // Ported from tests/test_web_static.py::test_ingest_sends_selected_range_to_analyze
   it('sends the selected range, clamped to the clip, to the estimate and to analyze', () => {
     const state = { project, mode: 'range', totalFrames: 100, fps: 25 }
     expect(selectedWindow(state, '10', '20')).toEqual({ mode: 'range', start: 10, end: 20 })
@@ -58,7 +56,6 @@ describe('ingest', () => {
     expect(payload).toEqual({ project_id: 'p1', confirm_token: 't', reference: 'mg', mode: 'range', start: 10, end: 20 })
   })
 
-  // Ported from tests/test_web_static.py::test_ingest_reestimates_edited_boundaries_and_requires_short_scene_ack
   it('re-estimates edited boundaries and requires the short-scene acknowledgement', () => {
     const snapshot = { scenes: [{ id: 's1', frames: [0, 9] }, { id: 's2', frames: [10, 19] }, { id: 's3', frames: [20, 29] }] }
     expect(editedScenes(snapshot, [12, 25], { start: 0, end: 29 })).toEqual([

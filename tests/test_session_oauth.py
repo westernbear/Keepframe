@@ -3,7 +3,6 @@ from keepframe.session.oauth import (
     AZURE_SCOPE,
     OAuthParams,
     azure_token_url,
-    clear_token_cache,
     fetch_access_token,
     resolve_scope,
     resolve_token_url,
@@ -20,7 +19,8 @@ def test_azure_token_url_and_scope():
 
 
 def test_fetch_access_token_client_credentials(monkeypatch):
-    clear_token_cache()
+    from keepframe.session import oauth
+    oauth._cache.clear()
     captured = {}
 
     class _Resp:

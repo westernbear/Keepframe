@@ -9,6 +9,13 @@ export const lock = 'render-card__lock m-0 text-caption text-ink-muted'
 // A transparent fill that still differs from a bare <button>: the card's buttons are all visibly styled controls.
 export const toggleCls = 'card-toggle inline-flex min-h-11 items-center gap-2 rounded-lg bg-white/0 text-left text-body-sm font-semibold text-ink hover:text-ink-muted'
 
+export const AGENT_STORAGE_KEYS = {
+  elementsOpen: 'keepframe.agent.elementsOpen',
+  fontsOpen: 'keepframe.agent.fontsOpen',
+  renderCardOpen: 'keepframe.agent.renderCardOpen',
+  aeCardOpen: 'keepframe.agent.aeCardOpen',
+} as const
+
 export function useStoredOpen(key: string, defaultOpen: boolean) {
   const [open, setOpen] = useState(() => storedOpen(key, defaultOpen))
   const toggle = () => setOpen((o) => {

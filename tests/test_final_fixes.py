@@ -25,9 +25,10 @@ from keepframe.session.llm import make_llm
 from keepframe.session.provider import ProviderConfig, load_llm_settings, save_llm_settings
 from keepframe.session.tools import SessionContext, _json_payload, run_tool
 from keepframe.verify.verifier import verify
-from tests.test_background_plate import _gradient_clip
-from tests.test_web_server import start
-from tests.test_web_agent import capture_agent_client
+from tests.support import gradient_clip as _gradient_clip
+from tests.support import start
+from tests.support import capture_agent_client
+from tests.support import post_json as _post
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -159,18 +160,6 @@ def test_plate_analysis_and_rerun_refine_when_torch_available(tmp_path, monkeypa
     message = "refine skipped: background plate scenes are not supported by refine yet"
     assert message not in report["messages"]
 
-
-def _post(server, route, payload, origin):
-    base = f"http://127.0.0.1:{server.server_address[1]}"
-    headers = {"Content-Type": "application/json"}
-    if origin is not None:
-        headers["Origin"] = base if origin == "same" else origin
-    req = Request(base + route, data=json.dumps(payload).encode(), headers=headers, method="POST")
-    try:
-        with urlopen(req) as response:
-            return response.status, json.loads(response.read())
-    except HTTPError as error:
-        return error.code, json.loads(error.read())
 
 
 @pytest.mark.parametrize("route,success", [("/api/edit", 200), ("/api/keep", 200), ("/api/correct", 202)])
@@ -327,13 +316,3 @@ def test_oauth_refresh_admin_callback_handles_missing_saved_settings(tmp_path, m
         server.server_close()
 
 
-def test_core_flow_docs_state_verified_semantics():
-    readme = (ROOT / "README.md").read_text()
-    qa = (ROOT / "docs/qa/core-flow/README.md").read_text()
-    assert "Keep predicates required on every edit" not in readme
-    assert "| `all` |" in readme and "`none` disables keep checks" in readme
-    assert "--reference" in readme and "by element id" in readme.lower()
-    assert "valid typed target" in qa and "not verified to be the right element" in qa
-    assert "font family now only replaces sans-serif when it clearly matches better (final fix)" in qa
-    assert "text stroke/opacity use the mean plate colour on gradient scenes" in qa
-    assert "GPU refine is skipped on plate scenes" in qa

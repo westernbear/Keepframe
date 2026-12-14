@@ -53,7 +53,6 @@ function clampFrame(f, frames) {
   return Math.max(0, Math.min(frames - 1, Math.round(f)));
 }
 
-/** mm:ss:ff */
 function timecode(frame, fps) {
   const sec = Math.floor(frame / fps);
   return [Math.floor(sec / 60), sec % 60, Math.floor(frame % fps)].map((v) => String(v).padStart(2, "0")).join(":");

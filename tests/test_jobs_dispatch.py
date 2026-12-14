@@ -1,16 +1,8 @@
 from pathlib import Path
 
 from keepframe.jobs import JobSpec, JobStore, ThreadRunner, load_runner, run_job
+from tests.support import RecordingRunner
 
-
-class RecordingRunner:
-    def __init__(self) -> None:
-        self.specs: list[JobSpec] = []
-
-    def enqueue(self, job, *, spec=None, fn=None) -> None:
-        assert spec is not None
-        self.specs.append(spec)
-        job.status = "queued"
 
 
 def test_run_job_analyze_calls_pipeline(tmp_path, monkeypatch):

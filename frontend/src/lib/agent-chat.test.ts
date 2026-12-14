@@ -10,7 +10,6 @@ import {
 afterEach(() => localStorage.clear())
 
 describe('agent chat', () => {
-  // Ported from tests/test_chat_attachments.py::test_chat_file_reader_normalizes_unknown_svg_and_glb_mime
   it('normalizes the MIME of .glb and .svg attachments and keeps other types', async () => {
     for (const [name, type, mime] of [['MODEL.GLB', '', 'model/gltf-binary'],
       ['model.glb', 'application/octet-stream', 'model/gltf-binary'],
@@ -20,7 +19,6 @@ describe('agent chat', () => {
     }
   })
 
-  // Ported from tests/test_edit_background_facts.py::test_background_attachment_summary_is_never_a_chat_bubble
   // (the bubble itself is a React text node: covered by the phase-4 browser tests)
   it('never shows the background-attachment summary as a chat reply', () => {
     localStorage.setItem('keepframe.lang', 'ko')
@@ -43,7 +41,6 @@ describe('agent chat', () => {
       .toMatchObject({ kind: 'done', line: T('agent.applied') })
   })
 
-  // Ported from tests/test_final_fixes.py::test_verify_chip_uses_counts_and_legacy_fallback
   it('verify chip uses keep counts and falls back to keep_results', () => {
     localStorage.setItem('keepframe.lang', 'en')
     const chip = (verify) => { const c = verifyChip(verify)!; return { ...c, ...verifyChipText(c) } }
@@ -67,7 +64,6 @@ describe('agent chat', () => {
     expect(verifyChip(undefined)).toBeNull()
   })
 
-  // Ported from tests/test_web_static.py::test_agent_confirm_needs_choice_keeps_intent_and_can_resubmit
   it('confirm needs_choice keeps the intent and resubmits with the chosen options', () => {
     for (const conflict of ['keep_violation', 'timing_overflow', 'font_missing']) {
       for (const intentMode of ['missing', 'null', 'updated']) {
@@ -96,7 +92,6 @@ describe('agent chat', () => {
     }
   })
 
-  // Ported from tests/test_chat_attachments.py::test_chat_accepts_svg_and_glb_and_localizes_attachment_errors (JS part)
   it('localizes confirmed-edit errors', () => {
     const message = (error) => (confirmedEditOutcome({ status: 'failed', error }, {}) as { message: string }).message
     expect(message('attachment_required')).toBe(T('agent.attachmentRequired'))
@@ -140,7 +135,6 @@ describe('agent chat', () => {
     expect(toolPrompt('nope')).toBe('')
   })
 
-  // Ported from tests/test_web_static.py::test_agent_keep_and_correction_copy_is_bilingual (+ the keys added in the port)
   it('agent copy is bilingual', () => {
     for (const key of ['agent.keepPresetPreview', 'agent.keepOnPreview', 'agent.keepOffPreview',
       'agent.keepExamplesPreview', 'agent.keepChangeNote', 'agent.keepPreviewChanged',

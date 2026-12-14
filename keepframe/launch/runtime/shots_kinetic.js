@@ -10,11 +10,7 @@
 (function () {
   const KF = window.KF;
   if (!KF) return;
-  const {el, esc, U, W, H, PORTRAIT, after} = KF;
-  const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
-  const COLORS = /^#[0-9a-f]{3,8}$|^rgba?\([\d\s.,%]+\)$|^var\(--[\w-]+\)$|^linear-gradient\(/i;
-  const col = (v, d) => (typeof v === "string" && COLORS.test(v.trim()) ? v.trim() : d);
-  const num = (v, d) => (Number.isFinite(+v) ? +v : d);
+  const {el, esc, U, W, H, PORTRAIT, after, clamp, showAtZero, col, num} = KF;
   const strip = s => String(s).toLowerCase().replace(/[^\p{L}\p{N}]/gu, "");
   // ponytail: the bundled Fraunces/Cormorant files are the upright faces; Chromium synthesises the
   // oblique for italic emphasis. Upgrade path: ship real italic faces and declare them here.
@@ -37,7 +33,6 @@
 .k-accent-cursor svg{width:100%;height:100%;display:block}
 .k-huge-track{white-space:nowrap;max-width:none;will-change:transform,filter,opacity}
 .k-huge-track .k-sentence{max-width:none}
-/* ---- macro_ui ---- */
 .k-ghost{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);border-radius:calc(var(--radius)*1.4);background:var(--surface);
   border:1px solid var(--line);box-shadow:0 calc(30px*var(--U)) calc(80px*var(--U)) rgba(0,0,0,.30);overflow:hidden;will-change:filter,opacity,transform}
 .k-ghost-in{position:absolute;inset:0;padding:9% 8%;box-sizing:border-box;display:flex;flex-direction:column;gap:7%}
@@ -76,7 +71,6 @@
   document.head.appendChild(styleEl);
 
   // GSAP does not render sets scheduled at exactly t=0 when the playhead starts there.
-  function showAtZero(root, c) { if (!c.t0) { root.style.opacity = "1"; root.style.visibility = "visible"; } }
   function blink(sub, node, t0, t1) {
     const period = 0.53;
     sub.set(node, {opacity: 1}, t0);
@@ -86,7 +80,6 @@
   const emClass = style => style === "color" ? "k-inner k-em-color" : style === "weight" ? "k-inner k-em-weight"
     : style === "script" ? "k-inner k-em-script" : "k-inner k-em-serif";
 
-  // ---- 1. kinetic_sentence: centred sentences built word by word, replaced on equal sub-durations ----------
   KF.SHOTS.kinetic_sentence = (root, p, c) => {
     showAtZero(root, c);
     const sub = gsap.timeline();
@@ -170,7 +163,6 @@
     return sub;
   };
 
-  // ---- 2. macro_ui: extreme close-up of one control; giant cursor glides in, clicks, control reacts ---------
   KF.SHOTS.macro_ui = (root, p, c) => {
     showAtZero(root, c);
     const sub = gsap.timeline();
@@ -294,7 +286,6 @@
     const ripple = el("div", "k-ripple", cam);
     Object.assign(ripple.style, {left: clickPt[0] + "px", top: clickPt[1] + "px"});
 
-    // ---- choreography: settle, dolly, cursor glides in on an arc, one click, reaction, optional typing ----
     const tClick = clamp(dur * 0.34, 0.65, 1.5);
     const tArrive = tClick - 0.22;                    // settle 6-10 frames before the click
     const tGlide = Math.max(0.12, tArrive - 0.7);

@@ -179,18 +179,3 @@ def apply_brand_accent_selection(scene: Scene, scene_dir: Path, selections, acce
     return codes
 
 
-def apply_brand_accent(scene: Scene, scene_dir: Path, brand: Brand, *,
-                       fonts: FontRegistry | None = None) -> list[str]:
-    """Recolour the reference scene's accent role to the brand's most vivid colour, in place.
-
-    Roles, never tints: text elements whose colour is the reference accent (or within a
-    CIELAB ΔE of 12 of it) and sprites whose colour is exactly the reference accent are
-    candidates. The background (role == "background") is never recoloured, and a candidate is
-    only recoloured when the brand accent still passes WCAG contrast against the background
-    behind it. Creation uses the staged select/apply pair so text contrast is validated on the
-    fitted geometry (review #7); this one-shot form selects and applies on the same geometry.
-    """
-    selections, early_codes, accent_order = select_brand_accent(scene, brand, scene_dir=scene_dir)
-    if early_codes:
-        return early_codes
-    return apply_brand_accent_selection(scene, scene_dir, selections, accent_order, fonts=fonts)

@@ -5,13 +5,9 @@ from keepframe.web.server import make_server
 from keepframe.admin.memory import MemoryAdmin
 from keepframe.admin.auth import MemoryAuth
 import threading
+from tests.support import start_admin
 ADMIN_USERS = {"mina@keepframe.app": "dev-admin"}
 
-
-def start_admin(tmp_path):
-    srv = make_server(tmp_path, port=0, admin=True, admin_svc=MemoryAdmin(), admin_auth=MemoryAuth(ADMIN_USERS))
-    threading.Thread(target=srv.serve_forever, daemon=True).start()
-    return srv
 
 
 def post(srv, path, obj, cookie=None):

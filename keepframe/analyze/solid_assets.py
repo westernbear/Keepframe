@@ -11,7 +11,9 @@ from typing import Literal
 import cv2
 import numpy as np
 
-from ..assets import ASSET_GEN_CAP, AssetAPIError, AssetClient, validate_glb
+from ..assets import ASSET_GEN_CAP, AssetAPIError, AssetClient, configured_asset_url, validate_glb
+from .elements import _elements_from_props
+from ..ir.propkeys import element_keys
 from ..compose.composer import compose
 from ..ir.gradient import gradient_at, render_gradient
 from ..ir.schema import Background, Scene
@@ -50,7 +52,7 @@ def _model_signature(sd, model):
 
 def _solids(props: dict) -> dict:
     """The solids among the props: elements with `fragments` that are not merged titles (kind "text")."""
-    return {k: p for k, p in props.items() if not k.startswith("_") and "fragments" in p and p.get("kind") != "text"}
+    return {k: props[k] for k in element_keys(props) if "fragments" in props[k] and props[k].get("kind") != "text"}
 
 
 def index_legacy_solid_models(sd):
@@ -198,7 +200,7 @@ def _generate_solid_asset_jobs(jobs, client):
             el.canonical.model = None
     for i, (_, _, _, messages) in enumerate(jobs):
         if missing[i]:
-            reason = "생성 대기" if os.environ.get("KEEPFRAME_ASSET_API_URL") else "생성기 미설정"
+            reason = "생성 대기" if configured_asset_url() else "생성기 미설정"
             messages.append(f"3D 후보 {missing[i]}개: {reason}")
         if skipped[i]:
             messages.append(f"3D 생성 상한 도달: {len(skipped[i])}개는 검수의 '3D 생성' 버튼으로 생성하세요")
@@ -225,7 +227,7 @@ def prepare_solid_assets(jobs, generate=True):
         generation_jobs.append((scene, sd, {ids[k]: _props_signature(p) for k, p in solids.items()}, messages))
         indices.append(i)
     client = None
-    if generation_jobs and generate and os.environ.get("KEEPFRAME_ASSET_API_URL"):
+    if generation_jobs and generate and configured_asset_url():
         try:
             client = AssetClient(timeout=310)
         except AssetAPIError as exc:
@@ -240,7 +242,6 @@ def prepare_solid_assets(jobs, generate=True):
 def finish_solid_assets(scene, sd, frames, props, ids, raws, messages, generate=True, previous=None,
                         generation_skipped=None):
     """Apply the fidelity decision before semantics/constraints see the final elements."""
-    from .pipeline import _elements_from_props
 
     solids = _solids(props)
     if not solids:
@@ -279,7 +280,6 @@ def finish_solid_assets(scene, sd, frames, props, ids, raws, messages, generate=
 
 def guard_reference_edit(edited, source_dir, candidate_dir, eid, previous=None):
     """Use the same measured alternatives for an explicit regeneration of a known solid."""
-    from .pipeline import _elements_from_props
 
     stages = source_dir / "stages"
     if not all((stages / name).is_file() for name in ("props.pkl", "ids.json", "frames.npy")):
@@ -355,7 +355,6 @@ def choose_solid(e) -> Literal["model", "still", "fragments"]:
 
 def solid_errors(frames, plate_or_bg, solid_props, glb_path: Path | None, sample_every=5) -> dict[str, float | None]:
     """Local RGB L1 for only this solid, sampled every fifth visible frame."""
-    from .pipeline import _elements_from_props
 
     p = solid_props
     visible = np.flatnonzero(np.isfinite(p["raw"][:, 0]))

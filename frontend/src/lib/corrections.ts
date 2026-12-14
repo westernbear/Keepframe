@@ -1,7 +1,9 @@
 // Request bodies of the review corrections and the edit form (legacy review/corrections.js, review/edit-form.js).
-import { isEditNeedsConfirm } from "@/lib/edit-status";
+function isEditNeedsConfirm(status) {
+  return status === "needs_confirm" || status === "needs_choice";
+}
 
-const KEEP_PRESETS = ["content_only", "motion_shape", "none"];
+const KEEP_PRESETS = ["content_only", "motion_shape", "all", "none"];
 
 function parseIntList(text) {
   return text.split(",").map((s) => parseInt(s.trim(), 10));
@@ -79,16 +81,18 @@ function formatVerifyPair(res) {
   return { k, t };
 }
 
-// shortcut: mirrors KEEP_PRESETS in keepframe/analyze/constraints.py; serve them with the review state if they start to drift
+// Fallback mirror of KEEP_PRESETS in keepframe/analyze/constraints.py, used only when the
+// review state carries no keep_presets (the static demo); the server's list wins when present.
 const PRESET_PREDS = {
   content_only: ["type", "dir", "mag", "dur", "before", "after", "while"],
   motion_shape: ["type", "dir", "before", "after"],
+  all: ["type", "dir", "mag", "dur", "before", "after", "while", "left", "right", "top", "bottom", "intersect"],
   none: [],
 };
 
 /** How many constraints a preset turns on and off, given what is kept now (pending edits included). */
-function presetDiff(preset, constraints, pending) {
-  const names = PRESET_PREDS[preset] || [];
+function presetDiff(preset, constraints, pending, presetPreds?) {
+  const names = presetPreds?.[preset] ?? PRESET_PREDS[preset] ?? [];
   let on = 0, off = 0;
   for (const c of constraints) {
     const want = names.includes(c.pred.split("(", 1)[0].trim());

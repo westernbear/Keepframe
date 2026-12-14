@@ -131,8 +131,8 @@ def test_full_reanalysis_defaults_new_predicates(reanalysis_project):
 
 
 def test_keep_api_applies_presets_then_individual_changes(tmp_path):
-    from tests.test_web_review import _post
-    from tests.test_web_server import start
+    from tests.support import post_json as _post
+    from tests.support import start
 
     root = tmp_path / "ws" / "p1"
     scene = make_synthetic_scene(root / "scenes" / "s1", seed=2, with_text=False, frames=12).model_copy(update={"id": "s1"})

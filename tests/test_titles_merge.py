@@ -16,11 +16,10 @@ from keepframe.ir.tracks import element_bbox, eval_props, eval_track
 from keepframe.review.corrections import add_bbox_prompt, validate_correction_targets
 from keepframe.review.overlay import frame_overlay, read_manifest
 from keepframe.session.llm import AssistantReply
+from tests.support import Ocr, SUB, TITLE, titles_analyse as _analyse, titles_report as _report, titles_split_scene as _split_scene, titles_stages as _stages, titles_video as _video
 
 OPTS = AnalyzeOptions(refine=False, use_ecc=False, generate_3d=False)
 CAPTIONS = json.dumps({f"e{i}": {"label": "shape", "caption": "flat"} for i in range(1, 31)})
-TITLE, SUB = "Grand Opening", "This Friday only"   # seed 16's title and subtitle
-
 
 class Vision:
     """A fake VLM: the reading prompt gets `strings`, any other prompt (captions) a caption per element."""
@@ -35,74 +34,10 @@ class Vision:
         return AssistantReply(content=json.dumps({"texts": [{"string": s} for s in self.strings]}) if reading else CAPTIONS)
 
 
-class Ocr:
-    """Reads the truth's visible texts (opacity > 0.3) by frame. `split`: the first title as its words with its last
-    glyph missed (a mover crossing behind splits it so in RapidOCR; a missed glyph becomes a sprite); `typo` replaces
-    the first title's read. An image that is not a frame (the merge's re-read of the rectified title) reads `reread`."""
-
-    def __init__(self, truth, root, frames, split=False, typo=None, reread=None):
-        self.truth, self.split, self.typo, self.reread, self.rereads = truth, split, typo, reread, []
-        self.index = {hash(f.tobytes()): i for i, f in enumerate(frames)}
-        self.title = next(e for e in truth.elements if e.kind == "text")
-        if split:
-            ink = np.flatnonzero(cv2.imread(str(root / self.title.canonical.texture), cv2.IMREAD_UNCHANGED)[..., 3].max(0) > 0)
-            runs = np.split(ink, np.flatnonzero(np.diff(ink) > 1) + 1)   # glyph runs
-            w = int(np.argmax([b[0] - a[-1] for a, b in zip(runs, runs[1:])]))   # the word gap
-            first, second = self.title.canonical.text.split()
-            self.words = [(first, runs[0][0], runs[w][-1] + 1), (second[:-1], runs[w + 1][0], runs[-2][-1] + 1)]
-
-    def __call__(self, img):
-        f = self.index.get(hash(img.tobytes()))
-        if f is None:
-            self.rereads.append(img.shape)
-            return [(self.reread, (2, 2, img.shape[1] - 2, img.shape[0] - 2), 0.9)] if self.reread else []
-        out = []
-        for e in self.truth.elements:
-            if e.kind != "text" or not e.visible[0] <= f <= e.visible[1] or eval_props(e, f)["opacity"] <= 0.3:
-                continue
-            x0, y0, x1, y1 = (int(round(v)) for v in element_bbox(e, f, self.truth.size))
-            if e is self.title and self.split:
-                out += [(t, (x0 + int(c0), y0, x0 + int(c1), y1), 0.9) for t, c0, c1 in self.words]
-            else:
-                out.append((self.typo if e is self.title and self.typo else e.canonical.text, (x0, y0, x1, y1), 0.9))
-        return out
 
 
-def _video(truth, root) -> np.ndarray:
-    return np.clip(np.rint(np.stack(render_frames(truth, root, range(truth.frames)))), 0, 255).astype(np.uint8)
 
 
-def _analyse(tmp, truth, video, ocr, captioner=None):
-    """`analyze` on the rendered frames with a font-matching stub that records what it was given."""
-    jobs, root = [], tmp / "project"
-
-    def guess(alpha, text, registry, **kw):
-        jobs.append((text, alpha.shape, kw.get("centres")))
-        return FontGuess(family_guess="Inter", size_px=40, candidates=["Inter"]), {"tracking_em": 0.0, "shear_deg": 0.0, "dx": 0.0, "dy": 0.0}
-
-    with pytest.MonkeyPatch.context() as mp:
-        mp.setattr(pipeline, "read_frames", lambda *a: (video, 30.0))
-        mp.setattr(fontmatch, "font_guess", guess)
-        analyze(tmp / "clip.mp4", 0, truth.frames - 1, root, OPTS, ocr=ocr, captioner=captioner)
-    return root, jobs
-
-
-def _split_scene(tmp):
-    """30 frames of a title over a flat plate with a mover crossing behind it (as on seeds 4 and 6), its subtitle
-    below, one sprite and the logo elsewhere."""
-    truth = make_reference_scene(tmp / "truth", 16, plate="flat", mover=True, n_titles=2, n_sprites=1, frames=30)
-    assert [e.canonical.text for e in truth.elements if e.kind == "text"] == [TITLE, SUB]
-    return truth, _video(truth, tmp / "truth")
-
-
-def _stages(root):
-    sd = scene_dir(root, "s1")
-    props = pickle.loads((sd / "stages/props.pkl").read_bytes())
-    return props, json.loads((sd / "stages/ids.json").read_text()), current_scene(root, "s1")[0]
-
-
-def _report(root):
-    return json.loads((scene_dir(root, "s1") / "report.json").read_text())
 
 
 def _titles(props):

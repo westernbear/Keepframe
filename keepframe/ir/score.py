@@ -7,10 +7,9 @@ from typing import Literal, Optional, Union
 from pydantic import BaseModel, ConfigDict, field_validator, model_validator
 from .schema import (Background, Canonical, Constraint, Ease, Element, FitError, FontGuess, GlyphReveal, Group,
                      Keyframe, PROPS, Scene, TextStyle, TextureMeta, Track, UIModel)
-from .tracks import PRESET_EASES
+from .tracks import EASE_NAMES, PRESET_EASES
 
 FORMAT = "keepframe.score/2"
-_EASE_NAMES = {v: k for k, v in PRESET_EASES.items()}
 _TYPE = {"text": "text", "3d": "model3d", "ui": "ui", "group": "group"}   # sprite → image | video
 _KIND = {"text": "text", "image": "sprite", "video": "sprite", "model3d": "3d", "ui": "ui", "group": "group"}
 
@@ -115,7 +114,7 @@ class Score(_Strict):
 
 
 def _rows(track: Track) -> list[Key]:
-    return [(k.t, k.v) if k.ease is None else (k.t, k.v, _EASE_NAMES.get(tuple(k.ease), tuple(k.ease))) for k in track.keys]
+    return [(k.t, k.v) if k.ease is None else (k.t, k.v, EASE_NAMES.get(tuple(k.ease), tuple(k.ease))) for k in track.keys]
 
 
 def _track(rows: list[Key]) -> Track:

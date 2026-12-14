@@ -6,7 +6,6 @@ import secrets
 COOKIE = "keepframe_admin"
 
 
-
 def load_admin_users(env: dict[str, str] | None = None) -> dict[str, str]:
     """Users from KEEPFRAME_ADMIN_EMAIL/PASSWORD and KEEPFRAME_ADMIN_USERS.
 

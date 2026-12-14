@@ -3,7 +3,7 @@ import time
 
 from keepframe.jobs import JobStore
 from keepframe.log import configure, get as get_log
-from tests.test_web_server import get, start
+from tests.support import get, start
 
 
 def test_info_and_error_go_to_stdout(capsys):

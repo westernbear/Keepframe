@@ -46,7 +46,7 @@ def test_parity_glyph_and_plane(tmp_scene_dir, seed, title):
 
 
 def test_parity_video(tmp_path):
-    from tests.test_videoasset import _video_scene
+    from tests.support import videoasset_video_scene as _video_scene
     _assert_parity(_video_scene(tmp_path), tmp_path)
 
 

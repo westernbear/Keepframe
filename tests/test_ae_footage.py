@@ -122,7 +122,7 @@ def test_failure_and_thread_state_stay_bounded(tmp_path, monkeypatch):
 
 def test_derived_hash_is_primed_before_the_first_spec(tmp_path, monkeypatch):
     from keepframe.ae.spec import comp_spec, prepare_footage
-    from tests.test_ae_spec import _video_scene
+    from tests.support import ae_video_scene as _video_scene
     value = _video_scene(tmp_path)
     assert prepare_footage(value, tmp_path)
     wait_until(lambda: not prepare_footage(value, tmp_path))

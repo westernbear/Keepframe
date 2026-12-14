@@ -79,9 +79,6 @@ _SVG_VIEWBOX_RE = re.compile(
 )
 
 
-# --------------------------------------------------------------------------- fetch
-
-
 def _default_fetch(url: str, timeout: float) -> tuple[int, str, bytes]:
     """GET `url` under the outbound trust boundary; an HTTP error is a status tuple (the caller
     decides), other URL errors propagate. Redirects are followed manually (max 3) so every hop is
@@ -117,9 +114,6 @@ def _validate_url(url: str) -> None:
     if parsed.scheme.lower() not in ("http", "https") or not parsed.netloc:
         raise ValueError("invalid url")
     _validate_outbound(url)   # the top-level page is untrusted input too: public hosts only
-
-
-# --------------------------------------------------------------------------- html
 
 
 class _PageParser(HTMLParser):
@@ -187,9 +181,6 @@ class _PageParser(HTMLParser):
             self._style.append(data)
 
 
-# --------------------------------------------------------------------------- colours
-
-
 def _rgb_hex(red: float, green: float, blue: float) -> str:
     channels = (max(0, min(255, round(value))) for value in (red, green, blue))
     return "#%02x%02x%02x" % tuple(channels)
@@ -237,9 +228,6 @@ def _rank(entries: list[tuple[str, float, str]]) -> list[ColorEntry]:
             best[hex_color] = (weight, source)
     ranked = sorted(best.items(), key=lambda item: item[1][0], reverse=True)[:8]
     return [ColorEntry(hex=hex_color, weight=weight, source=source) for hex_color, (weight, source) in ranked]
-
-
-# --------------------------------------------------------------------------- logo
 
 
 def _is_svg(content_type: str, body: bytes) -> bool:
@@ -365,9 +353,6 @@ def _find_logo(node: object) -> Optional[str]:
     return None
 
 
-# --------------------------------------------------------------------------- text
-
-
 def _clean_title(title: str) -> str:
     """`Acme Cloud | Home` / `Home – Acme Cloud` -> the leading segment, trailing site parts stripped."""
     parts = re.split(r"\s+[|\u2013\u2014]\s+", title.strip())
@@ -401,9 +386,6 @@ def _link_url(page: _PageParser, base: str, *rels: str) -> Optional[str]:
         if wanted & set(rel.replace(",", " ").split()):
             return urllib.parse.urljoin(base, href)
     return None
-
-
-# --------------------------------------------------------------------------- brand
 
 
 def _finish(brand: Brand, codes: list[str]) -> Brand:

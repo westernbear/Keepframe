@@ -38,7 +38,6 @@ def _rounded(value):
 
 
 def ease_to_ae(ease, v0, v1, dt) -> dict:
-    """Convert one scalar segment's bezier slopes into AE temporal easing."""
     if dt <= 0:
         raise ValueError("ease segment duration must be positive")
     x1, y1, x2, y2 = ease
@@ -50,7 +49,6 @@ def ease_to_ae(ease, v0, v1, dt) -> dict:
 
 
 def png_size(path: Path) -> tuple[int, int]:
-    """Read dimensions from the PNG's first (IHDR) chunk without decoding pixels."""
     with path.open("rb") as file:
         header = file.read(33)
     if (len(header) != 33 or header[:8] != b"\x89PNG\r\n\x1a\n"

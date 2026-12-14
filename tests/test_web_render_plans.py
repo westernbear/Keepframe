@@ -10,24 +10,14 @@ from keepframe.ir.synth import make_synthetic_scene
 from keepframe.jobs import JobStore
 from keepframe.render.plan import create_render_plan
 from keepframe.web import server as web_server
-from tests.test_native_plan import RecordingRunner
-from tests.test_web_server import get, start
+from tests.support import RecordingRunner
+from tests.support import get, post_json as _post, start
+
+
 
 
 def _origin(server):
     return f"http://127.0.0.1:{server.server_address[1]}"
-
-
-def _post(server, path, payload, *, origin=None):
-    headers = {"Content-Type": "application/json", "Origin": origin or _origin(server)}
-    request = Request(
-        f"{_origin(server)}{path}",
-        data=json.dumps(payload).encode("utf-8"),
-        headers=headers,
-        method="POST",
-    )
-    with urlopen(request) as response:
-        return response.status, json.loads(response.read())
 
 
 def _plan(workspace: Path, backend="native", mode="preview"):
@@ -74,8 +64,7 @@ def test_native_plan_approval_is_the_only_idempotent_execution_gate(tmp_path, mo
     plan = _plan(workspace)
     runner = RecordingRunner()
     store = JobStore(runner=runner)
-    monkeypatch.setattr(web_server, "JOBS", store)
-    server = start(workspace)
+    server = start(workspace, jobs=store)
     try:
         payload = {"project": "p1", "digest": plan.digest, "revision": 0}
         first_code, first = _post(server, f"/api/render-plans/{plan.id}/approve", payload)
@@ -100,8 +89,7 @@ def test_completed_native_outputs_are_downloadable_from_render_state(tmp_path, m
     plan = _plan(workspace, mode="final")
     runner = RecordingRunner()
     store = JobStore(runner=runner)
-    monkeypatch.setattr(web_server, "JOBS", store)
-    server = start(workspace)
+    server = start(workspace, jobs=store)
     try:
         _, approved = _post(
             server,
@@ -126,7 +114,7 @@ def test_completed_native_outputs_are_downloadable_from_render_state(tmp_path, m
         )
         request = Request(
             (
-                f"{_origin(server)}/api/native/artifacts/{plan.id}/mp4"
+                f"http://127.0.0.1:{server.server_address[1]}/api/native/artifacts/{plan.id}/mp4"
                 "?project=p1"
             )
         )
@@ -165,8 +153,7 @@ def test_native_approval_includes_outputs_when_runner_finishes_inline(tmp_path, 
             }
             job.status = "done"
 
-    monkeypatch.setattr(web_server, "JOBS", JobStore(runner=CompleteRunner()))
-    server = start(workspace)
+    server = start(workspace, jobs=JobStore(runner=CompleteRunner()))
     try:
         code, approved = _post(
             server,
@@ -196,15 +183,14 @@ def test_lottie_final_approval_exposes_single_json_artifact(tmp_path, monkeypatc
             job.result = {"animation": str(output)}
             job.status = "done"
 
-    monkeypatch.setattr(web_server, "JOBS", JobStore(runner=CompleteRunner()))
-    server = start(workspace)
+    server = start(workspace, jobs=JobStore(runner=CompleteRunner()))
     try:
         code, approved = _post(
             server,
             f"/api/render-plans/{plan.id}/approve",
             {"project": "p1", "digest": plan.digest, "revision": 0},
         )
-        request = Request(f"{_origin(server)}/api/lottie/artifacts/{plan.id}/animation?project=p1")
+        request = Request(f"http://127.0.0.1:{server.server_address[1]}/api/lottie/artifacts/{plan.id}/animation?project=p1")
         with urlopen(request) as response:
             downloaded = response.read()
             disposition = response.headers["Content-Disposition"]

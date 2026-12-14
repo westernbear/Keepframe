@@ -23,7 +23,8 @@ from keepframe.fonts.upload import (MAX_FONT_BYTES, FontRejected, inspect_font, 
                                     store_font)
 from keepframe.ir.schema import Background, Canonical, Element, FontGuess, Scene
 from keepframe.ir.store import current_scene, init_project, scene_dir
-from tests.test_web_server import start
+from tests.support import start
+from tests.support import fake_render as _fake_render, make_ttf as _ttf
 
 REG = FontRegistry()
 
@@ -31,38 +32,6 @@ REG = FontRegistry()
 # --- font bytes ---------------------------------------------------------------------------------------------------
 
 @functools.lru_cache(maxsize=None)
-def _ttf(family="Brand Wide", *, factor=1.3, flavor=None, source="Varela Round", drop=(), style="Regular") -> bytes:
-    """A distinct 'brand' TrueType font: a bundled face stretched horizontally and renamed (same bytes every call)."""
-    from fontTools.pens.transformPen import TransformPen
-    from fontTools.pens.ttGlyphPen import TTGlyphPen
-    from fontTools.ttLib import TTFont
-    font = TTFont(str(REG.face(source).path))
-    font.flavor, font.recalcTimestamp = None, False
-    gs = font.getGlyphSet()
-    glyf, hmtx = font["glyf"], font["hmtx"]
-    new = {}
-    for name in font.getGlyphOrder():
-        pen = TTGlyphPen(gs)
-        gs[name].draw(TransformPen(pen, (factor, 0, 0, 1, 0, 0)))
-        new[name] = pen.glyph()
-    for name, g in new.items():
-        glyf[name] = g
-        adv, lsb = hmtx[name]
-        hmtx[name] = (int(round(adv * factor)), int(round(lsb * factor)))
-    for tag in ("GPOS", "kern", *drop):
-        if tag in font:
-            del font[tag]
-    if "name" in font:
-        table = font["name"]
-        table.names = [r for r in table.names if r.nameID not in (1, 2, 3, 4, 6, 16, 17)]
-        for nid, value in ((1, family), (2, style), (3, f"{family};test"), (4, f"{family} {style}"),
-                           (6, family.replace(" ", "") + "-Regular")):
-            table.setName(value, nid, 3, 1, 0x409)
-    font.flavor = flavor
-    buf = io.BytesIO()
-    font.save(buf)
-    return buf.getvalue()
-
 
 @functools.lru_cache(maxsize=None)
 def _otf(family="Brand Block", chars="ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz") -> bytes:
@@ -327,7 +296,7 @@ def test_font_bytes_never_served(server):
 def test_uploaded_font_used_in_analysis_and_copied_to_scene_assets(tmp_path, monkeypatch):
     from keepframe.analyze.pipeline import AnalyzeOptions, analyze
     from keepframe.fonts.raster import glyph_alpha
-    from tests.test_textstyle import CX, CY, _box_raw, _even, _grad, _render
+    from tests.support import CX, CY, textstyle_box_raw as _box_raw, textstyle_even as _even, textstyle_grad as _grad, textstyle_render as _render
     root = tmp_path / "project"
     root.mkdir()
     data = _ttf()
@@ -369,13 +338,6 @@ def _text_project(tmp_path: Path):
     store_font(root, _write(tmp_path / "up.ttf", _ttf()), "brand.ttf")
     return root
 
-
-def _fake_render(monkeypatch):
-    from keepframe.ir.tracks import element_bbox
-    from keepframe.render.renderer import RenderResult
-    monkeypatch.setattr("keepframe.edit.agent.render", lambda html, scene, out_dir: RenderResult(
-        frames_dir=out_dir / "frames", frames=list(range(scene.frames)), hashes=[],
-        bboxes={e.id: [list(element_bbox(e, f, scene.size)) for f in range(scene.frames)] for e in scene.elements}))
 
 
 def test_text_edit_uses_uploaded_font(tmp_path, monkeypatch):
@@ -456,7 +418,7 @@ def test_final_render_sites_pass_the_project_fonts_and_the_long_wait(tmp_path, m
     from keepframe.jobs import dispatch
     from keepframe.render import native
     from keepframe.render.plan import PlanConflict
-    from tests.test_native_plan import _approved_plan, _project
+    from tests.support import approved_plan as _approved_plan, native_project as _project
     calls = []
 
     def fail(scene, sd, out, **kw):
@@ -528,7 +490,7 @@ def _native_project(tmp_path: Path, *, family="Brand Wide", pinned=True, approve
     """test_native_plan's project whose v1 also has a text element in an uploaded family (its face stored and, when
     `pinned`, copied into the scene's assets)."""
     from keepframe.ir.store import save_scene
-    from tests.test_native_plan import _project
+    from tests.support import native_project as _project
     root = _project(tmp_path, approved=approved)
     entry, _ = store_font(root, _write(tmp_path / "up.ttf", _ttf()), "brand.ttf")
     scene, version = current_scene(root, "s1")
@@ -546,7 +508,7 @@ def test_project_zips_carry_no_font_bytes(tmp_path, monkeypatch):
     (the composition embeds the subset)."""
     from keepframe.jobs import dispatch, run_job
     from keepframe.render.native import prepare_native_job
-    from tests.test_native_plan import _approved_plan
+    from tests.support import approved_plan as _approved_plan
     data = _ttf()
     root = _native_project(tmp_path)
 
@@ -598,7 +560,7 @@ def test_final_render_fails_when_an_uploaded_font_is_gone(tmp_path):
     from keepframe.fonts import css
     from keepframe.render.native import prepare_native_job
     from keepframe.render.plan import PlanConflict
-    from tests.test_native_plan import _approved_plan
+    from tests.support import approved_plan as _approved_plan
     root = _native_project(tmp_path, family="Ghost Brand", pinned=False)
     scene, _ = current_scene(root, "s1")
     with pytest.raises(css.FontEmbedError, match="Ghost Brand"):
@@ -615,12 +577,13 @@ def test_preview_plan_warns_when_an_uploaded_font_is_gone(tmp_path):
     """R47: a preview-mode native plan renders with the stand-in and its state names the substituted family."""
     from keepframe.render.native import prepare_native_job
     from keepframe.web.server import _render_state_payload
-    from tests.test_native_plan import _approved_plan
+    from tests.support import approved_plan as _approved_plan
     root = _native_project(tmp_path, family="Ghost Brand", pinned=False, approved=False)
     plan = _approved_plan(root, "preview")
     prepare_native_job(root, plan.id)
     prepare_native_job(root, plan.id)   # the published stage is reused: the warning stays
-    warnings = _render_state_payload(root, plan)["warnings"]
+    from keepframe.jobs import JobStore
+    warnings = _render_state_payload(root, plan, JobStore())["warnings"]
     assert [(w["kind"], w["family"]) for w in warnings] == [("font_substituted", "Ghost Brand")] and warnings[0]["used"]
 
 
@@ -1081,7 +1044,7 @@ def test_project_zip_failure_is_a_code_only_job_error(tmp_path, monkeypatch, cap
     import time
     import zipfile
     from keepframe.jobs import JobSpec, JobStore, ThreadRunner
-    from tests.test_native_plan import _project
+    from tests.support import native_project as _project
     root = _project(tmp_path)
     html = tmp_path / "c.html"
     html.write_text("<html></html>")

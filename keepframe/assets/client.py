@@ -162,9 +162,14 @@ def _validated(mime: str, data: bytes, kind: str) -> AssetResponse:
     raise AssetAPIError("asset_mime_not_allowed", mime)
 
 
+def configured_asset_url(url: str | None = None) -> str | None:
+    """The asset API base URL (explicit, else KEEPFRAME_ASSET_API_URL); None when unconfigured."""
+    return url or os.environ.get("KEEPFRAME_ASSET_API_URL") or None
+
+
 class AssetClient:
     def __init__(self, url: str | None = None, api_key: str | None = None, timeout: float = 120.0) -> None:
-        raw_url = url or os.environ.get("KEEPFRAME_ASSET_API_URL")
+        raw_url = configured_asset_url(url)
         if not raw_url:
             raise AssetAPIError("asset_api_not_configured")
         self.url = _safe_url(raw_url)

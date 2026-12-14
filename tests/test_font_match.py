@@ -158,7 +158,7 @@ def test_uploaded_font_joins_and_wins(tmp_path):
 
 
 def test_style_phase_matches_against_the_project_fonts(tmp_path):
-    from keepframe.analyze.pipeline import _font_registry
+    from keepframe.analyze.elements import _font_registry
     root = tmp_path / "proj"
     _upload(root, "Brand Wide", _wide_copy(REG.face("Varela Round"), 1.3), "ttf", category="rounded_sans")
     assert "Brand Wide" in _font_registry(root / "scenes" / "s1").families()
@@ -242,6 +242,7 @@ def test_empty_alpha_is_an_error():
         match_font(np.ones((20, 40), np.float32), "   ", REG)
 
 
+@pytest.mark.perf
 def test_match_runtime():
     texts = ["Night Market", "Best of 2026", "Grand Finale", "Summer Lines", "Weekend Away", "Open Studios", "City Lights!"]
     secs = []
@@ -282,6 +283,7 @@ def _jobs(n: int, seed0: int = 600):
     return jobs
 
 
+@pytest.mark.perf
 def test_scene_of_44_texts_within_budget(tmp_path):
     """44 distinct 12-character texts through the style phase's path (`font_guesses`) in a new process — imports
     excluded, first match's cold start included — with the per-font data a previous process left on disk (the
@@ -407,7 +409,7 @@ def test_cache_key_follows_libraries_constants_and_code(monkeypatch, change):
     """R45: a different library, measuring constant or measuring code selects a different cache file."""
     import PIL, fontTools
     from PIL import features
-    from keepframe.analyze import textstyle
+    from keepframe.analyze import textmeasure
     from keepframe.fonts import match as M
     face = REG.face("Inter")
     M._current_tag.cache_clear()
@@ -425,7 +427,7 @@ def test_cache_key_follows_libraries_constants_and_code(monkeypatch, change):
     else:
         def stroke_width(alpha):   # the same name, other code
             return 1.0
-        monkeypatch.setattr(textstyle, "stroke_width", stroke_width)
+        monkeypatch.setattr(textmeasure, "stroke_width", stroke_width)
     M._current_tag.cache_clear()
     try:
         assert M._cache_file(face, "calib") != before and M._cache_file(face, "face").name.endswith(

@@ -12,7 +12,7 @@ import pytest
 from keepframe.analyze.solid_assets import choose_solid, generate_solid_assets, solid_errors
 from keepframe.assets import AssetClient
 from keepframe.ir.schema import Background, Canonical, Element, Keyframe, Scene, Track
-from tests.test_three import _triangle_glb
+from tests.support import triangle_glb as _triangle_glb
 
 
 @contextmanager

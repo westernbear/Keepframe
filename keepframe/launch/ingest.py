@@ -22,6 +22,8 @@ import numpy as np
 from PIL import Image
 from playwright.sync_api import sync_playwright
 
+from ..ir.colour import rgb8_to_hex
+
 FIELDS = ("name", "url", "headline", "subheadline", "description", "cta", "features", "colors",
           "palette", "fonts", "logo", "screenshots", "source", "messages")
 SOURCE_FIELDS = ("name", "headline", "subheadline", "description", "cta", "features", "colors",
@@ -32,8 +34,6 @@ MAX_CAPTURES = 24       # candidates captured before UI-likeness scoring
 FULL_CAP = 6000          # ponytail: crop the full-page shot; a stitched capture can replace it.
 ASSET_DIR = "assets"
 
-
-# --- colours ------------------------------------------------------------------
 
 _OPAQUE = {"transparent", "none", "inherit", "initial", "currentcolor", ""}
 _RGB = re.compile(r"rgba?\(\s*([\d.]+)[,\s]+([\d.]+)[,\s]+([\d.]+)(?:\s*[,/]\s*([\d.]+%?))?\s*\)", re.I)
@@ -64,10 +64,6 @@ def _rgb(value) -> tuple[int, int, int] | None:
         if len(h) in (6, 8):
             return int(h[0:2], 16), int(h[2:4], 16), int(h[4:6], 16)
     return None
-
-
-def _hex(rgb: tuple[int, int, int]) -> str:
-    return "#%02x%02x%02x" % rgb
 
 
 def _css_hex(value) -> str | None:
@@ -116,10 +112,8 @@ def _palette(png: Path, k: int = 6) -> list[str]:
     criteria = (cv2.TERM_CRITERIA_EPS + cv2.TERM_CRITERIA_MAX_ITER, 20, 1.0)
     _, labels, centers = cv2.kmeans(data, k, None, criteria, 3, cv2.KMEANS_PP_CENTERS)
     counts = np.bincount(labels.flatten(), minlength=k)
-    return [_hex((int(centers[i][2]), int(centers[i][1]), int(centers[i][0]))) for i in np.argsort(-counts)]
+    return [rgb8_to_hex((int(centers[i][2]), int(centers[i][1]), int(centers[i][0]))) for i in np.argsort(-counts)]
 
-
-# --- page scripts -------------------------------------------------------------
 
 JS_TEXT = r"""() => {
   const vis = el => { const r = el.getBoundingClientRect(); const cs = getComputedStyle(el);
@@ -566,8 +560,6 @@ JS_SHOW_FIXED = r"""() => {
 }"""
 
 
-# --- product skeleton / helpers ------------------------------------------------
-
 def _blank(url: str | None) -> dict:
     return {"name": None, "url": url, "headline": None, "subheadline": None, "description": None,
             "cta": None, "features": [], "colors": {"primary": None, "accent": None,
@@ -642,8 +634,6 @@ def _pick_candidates(cands: list[dict]) -> list[dict]:
     picked.sort(key=lambda c: c["y"])
     return picked[:MAX_CAPTURES]
 
-
-# --- UI-likeness (a product shot has many straight edges and rectangles, few colours) ---
 
 def _ahash(bgr: np.ndarray) -> int:
     """8x8 average hash: 64-bit fingerprint; Hamming <= 6 means near-duplicate."""
@@ -778,8 +768,6 @@ def _ui_metrics(png: bytes) -> dict:
                         "comps": len(comps), "medium": medium, "textish": textish,
                         "faces": faces, "skin": round(skin, 3), "w": w, "h": h}}
 
-
-# --- DOM -> ui.json (schema keepframe.ui/1) ------------------------------------
 
 MAX_UI_NODES = 600
 
@@ -938,7 +926,7 @@ def _dom_spec(raw: dict | None, png: bytes, assets: Path, k: int, size: tuple[in
                 node["color"] = color
             if rn.get("radius"):
                 node["radius"] = min(999, int(round(float(rn["radius"]))))
-        else:  # image / icon
+        else:
             if rn.get("radius"):
                 node["radius"] = min(999, int(round(float(rn["radius"]))))
         prelim.append(node)
@@ -1026,7 +1014,7 @@ def _dom_spec(raw: dict | None, png: bytes, assets: Path, k: int, size: tuple[in
             colors = small.getcolors(maxcolors=100000) or []
             if colors:
                 _, rgb = max(colors)
-                bg = _hex(rgb)
+                bg = rgb8_to_hex(rgb)
         except Exception:
             bg = None
     if not bg and shot is not None:
@@ -1034,7 +1022,7 @@ def _dom_spec(raw: dict | None, png: bytes, assets: Path, k: int, size: tuple[in
             px = shot.crop((0, 0, min(4, shot.width), min(4, shot.height)))
             vals = list(px.getdata())
             avg = tuple(sum(c[i] for c in vals) // max(1, len(vals)) for i in range(3))
-            bg = _hex(avg)
+            bg = rgb8_to_hex(avg)
         except Exception:
             bg = None
     bg = bg or "#ffffff"
@@ -1050,8 +1038,6 @@ def _dom_spec(raw: dict | None, png: bytes, assets: Path, k: int, size: tuple[in
             "bg": bg, "font": {"family": font, "scale": 1.0},
             "nodes": nodes, "groups": groups, "focus": focus}
 
-
-# --- crawl steps ---------------------------------------------------------------
 
 def _settle(page, note, timeout_s: int) -> None:
     for state, cap in (("load", 20), ("networkidle", 12)):
@@ -1252,7 +1238,7 @@ def _read_text(page, product, note, state) -> None:
     if cta.get("text"):
         product["cta"] = cta["text"]
         product["source"]["cta"] = "dom"
-    state["cta_bg"] = _hex(_rgb(cta["bg"])) if _rgb(cta.get("bg")) else None
+    state["cta_bg"] = rgb8_to_hex(_rgb(cta["bg"])) if _rgb(cta.get("bg")) else None
     features = [f for f in (data.get("features") or []) if f.get("title") and f.get("body")]
     if features:
         product["features"] = features
@@ -1269,13 +1255,13 @@ def _apply_styles(page, product, state, note) -> None:
     bg = _rgb(body.get("bg"))
     fg = _rgb(body.get("fg"))
     if bg:
-        product["colors"]["background"] = _hex(bg)
+        product["colors"]["background"] = rgb8_to_hex(bg)
     if fg:
-        product["colors"]["text"] = _hex(fg)
+        product["colors"]["text"] = rgb8_to_hex(fg)
     link = _rgb((data.get("link") or {}).get("fg"))
-    state["link"] = _hex(link) if link else None
+    state["link"] = rgb8_to_hex(link) if link else None
     header = _rgb((data.get("header") or {}).get("bg"))
-    state["header_bg"] = _hex(header) if header else None
+    state["header_bg"] = rgb8_to_hex(header) if header else None
 
     ranked = sorted(data.get("vars") or {}, key=lambda n: (0 if "primary" in n.lower() else
                                                           1 if "brand" in n.lower() else
@@ -1284,8 +1270,8 @@ def _apply_styles(page, product, state, note) -> None:
         if not re.search(r"primary|brand|accent", name, re.I):
             continue
         rgb = _rgb(data["vars"][name])
-        if rgb and _hex(rgb) not in state["brand"]:
-            state["brand"].append(_hex(rgb))
+        if rgb and rgb8_to_hex(rgb) not in state["brand"]:
+            state["brand"].append(rgb8_to_hex(rgb))
 
     fonts = data.get("fonts") or {}
     if fonts.get("heading"):
@@ -1409,8 +1395,6 @@ def _crawl(url: str, product: dict, assets: Path, note, state: dict, viewport, t
                 pass
 
 
-# --- final colour logic --------------------------------------------------------
-
 def _finish_colors(product: dict, state: dict) -> None:
     colors = product["colors"]
     palette = [c for c in product["palette"] if _rgb(c)]
@@ -1456,8 +1440,6 @@ def _finish_colors(product: dict, state: dict) -> None:
     if not colors["text"] and bg:
         colors["text"] = "#111111" if (0.299 * bg[0] + 0.587 * bg[1] + 0.114 * bg[2]) > 140 else "#ffffff"
 
-
-# --- public API ----------------------------------------------------------------
 
 def ingest(url: str | None, prompt: str = "", out_dir: Path = Path("."),
            viewport: tuple[int, int] = (1920, 1080), timeout_s: int = 45) -> dict:

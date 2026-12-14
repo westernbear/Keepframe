@@ -6,14 +6,8 @@ from keepframe.ir.store import current_scene, init_project, load_project
 from keepframe.session.agent import SessionAgent, SessionTurn
 from keepframe.session.llm import AssistantReply
 from keepframe.session.tools import SessionContext
+from tests.support import StubLLM
 
-
-class StubLLM:
-    def __init__(self, replies):
-        self.replies = list(replies)
-
-    def complete(self, messages, tools):
-        return self.replies.pop(0)
 
 
 def _ctx(root):

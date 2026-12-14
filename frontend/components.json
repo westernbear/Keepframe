@@ -5,7 +5,7 @@
   "tsx": true,
   "tailwind": { "config": "", "css": "src/styles.css", "baseColor": "neutral", "cssVariables": true, "prefix": "" },
   "iconLibrary": "lucide",
-  "aliases": { "components": "@/components", "utils": "@/lib/utils", "ui": "@/components/ui", "lib": "@/lib", "hooks": "@/hooks" },
+  "aliases": { "components": "@/components", "utils": "@/lib/utils", "lib": "@/lib" },
   "registries": {
     "@react-bits": "https://reactbits.dev/r/{name}.json",
     "@smoothui": "https://smoothui.dev/r/{name}.json",

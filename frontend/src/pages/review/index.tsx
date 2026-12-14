@@ -4,7 +4,7 @@ import { Button } from '@/components/app/button'
 import { WorkflowStepper } from '@/components/app/workflow-stepper'
 import { useI18n } from '@/i18n'
 import { approveLabelKey, clampProgress, sceneBadge, sceneMeta, sceneOptionLabel, versionLabel } from '@/lib/inspector'
-import { IS_STATIC_DEMO } from '@/lib/static-demo'
+import { IS_STATIC_DEMO, STATIC_DEMO_PROJECT } from '@/lib/static-demo'
 import { cn } from '@/lib/utils'
 import { createReviewCore, initialView, type ReviewView } from './core'
 import { Inspector } from './inspector'
@@ -50,7 +50,7 @@ export default function Review() {
     <div className="min-h-dvh">
       <AppHeader context={context} actions={approve}>
         {!IS_STATIC_DEMO && <WorkflowStepper stage={st ? 'review' : null} projectName={st ? view.projectTitle || view.projectId || undefined : undefined} projectStatus={st?.status || ''} />}
-        {view.projectId === 'demo' && (
+        {view.projectId === STATIC_DEMO_PROJECT && (
           <p id="demo-note" className="job-banner m-0 border-t border-hairline-soft px-4 py-2 text-center text-caption text-ink-muted md:px-6">
             {IS_STATIC_DEMO ? (
               <>

@@ -489,7 +489,8 @@ def font_set(n: int = FONT_SAMPLES) -> dict:
     measures the style phase hands it: top-3 hits and, on the true family's fit, weight (±100), size (3 %) and
     tracking (0.02 em)."""
     import time as _time
-    from ..analyze.textstyle import cap_height, glyph_centres, stroke_width
+    from ..analyze.textmeasure import cap_height, stroke_width
+    from ..analyze.textstyle import glyph_centres
     from ..fonts.match import fit_family, flush_cache, match_font
     from ..fonts.registry import FontRegistry
     from ..ir.synth import make_font_sample

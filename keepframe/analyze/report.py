@@ -7,16 +7,6 @@ from ..ir.tracks import element_bbox
 from .composite import composite_scene
 
 
-def reconstruction_error(scene: Scene, scene_dir: Path, frames: np.ndarray, first_frame: int, sample: int = 1) -> dict:
-    rec, _ = _report_metrics(scene, scene_dir, frames, sample, confidence=False)
-    return rec
-
-
-def element_confidence(scene: Scene, scene_dir: Path, frames: np.ndarray, first_frame: int) -> dict[str, float]:
-    _, conf = _report_metrics(scene, scene_dir, frames, None, confidence=True)
-    return conf
-
-
 def reconstruction_and_confidence(scene: Scene, scene_dir: Path, frames: np.ndarray, first_frame: int,
                                   sample: int = 1) -> tuple[dict, dict[str, float]]:
     """Measure both metrics with one composite per needed scene-local frame."""

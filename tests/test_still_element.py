@@ -1,6 +1,6 @@
 import numpy as np
 
-from keepframe.analyze.pipeline import _held_in_pass1
+from keepframe.analyze.pipeline import held_in_pass1
 from keepframe.analyze.plate import PlateModel
 
 
@@ -16,8 +16,8 @@ def test_a_still_element_pass1_kept_is_found_inside_the_filled_holes():
     stripes[40:52, 10:90][:, ::4] = (0, 179, 143)
     scroll = np.stack([np.roll(stripes, f, axis=1) for f in range(10)])   # moving strokes, never the solid median
     model = PlateModel("color", flat, (245, 247, 251), None, stats={"holes": [{"bbox": [8, 38, 92, 54]}]})
-    assert _held_in_pass1(model, pass1, still) == 12 * 80
-    assert _held_in_pass1(model, pass1, scroll) == 0
-    assert _held_in_pass1(PlateModel("color", flat, (245, 247, 251), None, stats={"holes": []}), pass1, still) == 0   # not a hole
-    assert _held_in_pass1(PlateModel("image", pass1, (200, 200, 200), None, stats={"holes": [{"bbox": [8, 38, 92, 54]}]}), pass1, still) == 0
-    assert _held_in_pass1(model, None, still) == 0
+    assert held_in_pass1(model, pass1, still) == 12 * 80
+    assert held_in_pass1(model, pass1, scroll) == 0
+    assert held_in_pass1(PlateModel("color", flat, (245, 247, 251), None, stats={"holes": []}), pass1, still) == 0   # not a hole
+    assert held_in_pass1(PlateModel("image", pass1, (200, 200, 200), None, stats={"holes": [{"bbox": [8, 38, 92, 54]}]}), pass1, still) == 0
+    assert held_in_pass1(model, None, still) == 0

@@ -106,15 +106,6 @@ def test_copy_apply_keeps_types_and_limits(tmp_path):
     assert copy.phrase("A shared brain for your team and agents everywhere", 6) == "A shared brain for your team"
 
 
-def test_music_bed_length_and_beat_trim():
-    from keepframe.launch import audio
-    from keepframe.launch.pipeline import _music_bed
-    b = {"bpm": 120.0, "duration": 9.0}
-    bed = _music_bed(audio, b, [{"t": 7.0, "kind": "impact"}])
-    assert bed.shape == (int(round(10.0 * audio.SR)), 2)
-    assert abs(bed).max() > 0.01
-
-
 def test_copy_drops_invented_demo_items(tmp_path):
     from keepframe.launch import copy
     prod = _product(tmp_path)

@@ -7,7 +7,7 @@ import numpy as np
 import pytest
 from PIL import Image, ImageDraw, ImageFont
 
-from keepframe.ir.colour import delta_e, srgb8_to_lab
+from keepframe.ir.colour import delta_e, hex_to_rgb8, srgb8_to_lab
 from keepframe.launch import uirecreate as ur
 
 
@@ -24,8 +24,8 @@ def _font(size: int) -> ImageFont.ImageFont:
 
 
 def _de(a: str, b: str) -> float:
-    la = srgb8_to_lab(np.array(ur._rgb(a), np.uint8).reshape(1, 1, 3))
-    lb = srgb8_to_lab(np.array(ur._rgb(b), np.uint8).reshape(1, 1, 3))
+    la = srgb8_to_lab(np.array(hex_to_rgb8(a), np.uint8).reshape(1, 1, 3))
+    lb = srgb8_to_lab(np.array(hex_to_rgb8(b), np.uint8).reshape(1, 1, 3))
     return float(delta_e(la, lb)[0, 0])
 
 

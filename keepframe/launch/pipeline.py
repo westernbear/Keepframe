@@ -13,21 +13,9 @@ def _msg(out: list, code: str, text: str) -> None:
     out.append({"code": code, "text": text})
 
 
-def _music_bed(audio, board: dict, events: list[dict]):   # tests only: the pipeline uses licensed recordings
-    """Music whose final hit lands on the logo impact: generate whole bars past it, then trim whole beats off the head
-    so beats stay on the shot grid (cuts are on beats from t=0)."""
-    import math
-    import numpy as np
-    beat = 60 / board["bpm"]
-    bar = 4 * beat
-    hits = [e["t"] for e in events if e["kind"] == "impact"]
-    T = hits[-1] if hits else board["duration"]
-    bars = max(3, math.ceil(T / bar) + 1)
-    bed = audio.music(board["bpm"], bars * bar + 0.9 * bar, seed=0)
-    trim = round(((bars - 1) * bar - T) / beat) * beat
-    bed = bed[int(round(trim * audio.SR)):]
-    need = int(round((board["duration"] + 1.0) * audio.SR))
-    return np.pad(bed, ((0, max(0, need - len(bed))), (0, 0)))[:need]
+def _workspace(workspace: Path | None) -> Path | None:
+    return workspace or (Path(os.environ["KEEPFRAME_WORKSPACE"]) if os.environ.get("KEEPFRAME_WORKSPACE") else None)
+
 
 
 def _notify(cb: Callable[[str, str | None], None] | None, stage: str, detail: str | None = None) -> None:
@@ -132,7 +120,7 @@ def run(out_dir: Path, *, ref: Path | None = None, url: str | None = None, promp
             bp = None
     if ref and bp is None:
         from .blueprint import extract_blueprint
-        ws0 = workspace or (Path(os.environ["KEEPFRAME_WORKSPACE"]) if os.environ.get("KEEPFRAME_WORKSPACE") else None)
+        ws0 = _workspace(workspace)
         bp = extract_blueprint(Path(ref), out_dir=out_dir, workspace=ws0, use_vlm=use_read, ocr_ref=ocr_ref)
         msgs += bp.get("messages", [])
         style = bp
@@ -156,7 +144,7 @@ def run(out_dir: Path, *, ref: Path | None = None, url: str | None = None, promp
             # the read's energy and theme choose the music's feel; the reference tempo is the bpm hint
             mood = {"calm": "calm ambient electronic minimal", "energetic": "upbeat bright driving electronic",
                     "medium": "uplifting corporate electronic"}.get(energy, "uplifting corporate electronic")
-            found = find_music(bpm=bpm_hint, mood=mood, min_duration=max(30, (duration or 20) + 5), n=2)
+            found = find_music(bpm=bpm_hint, mood=mood, min_duration=max(30, (duration or 20) + 5), n=2, messages=msgs)
             # a product launch never sounds like horror or comedy
             bad = {"eerie", "unnerving", "scary", "suspenseful", "somber", "humorous", "creepy", "sad", "dark"}
             found = [f for f in found if not bad & {t.lower() for t in (f.tags or ())}][:1] or found[:1]
@@ -178,7 +166,7 @@ def run(out_dir: Path, *, ref: Path | None = None, url: str | None = None, promp
         board = make_board(product, style, size=size, fps=fps, duration=duration,
                            root=out_dir / "product", read=rd, blueprint=bp, brief=br, bpm=track_bpm)
         from .copy import rewrite
-        ws = workspace or (Path(os.environ["KEEPFRAME_WORKSPACE"]) if os.environ.get("KEEPFRAME_WORKSPACE") else None)
+        ws = _workspace(workspace)
         msgs += rewrite(board, product, prompt, ws)
     if (rd or {}).get("background") == "photo" and not board["theme"].get("photo"):
         # the reference grounds shots on photography (Codex end card): a commercial-use photo from Openverse
@@ -233,9 +221,9 @@ def run(out_dir: Path, *, ref: Path | None = None, url: str | None = None, promp
             if track:
                 hits = [e["t"] for e in events if e["kind"] == "impact"]
                 bed = audio.fit_music(Path(music), board["duration"] + 1.0, hits[-1] if hits else board["duration"] * 0.8, track)
-            sfx = pick_for_events(events)   # licensed recordings found on the web, cached; no synthesis
+            sfx = pick_for_events(events, messages=msgs)   # licensed recordings found on the web, cached; no synthesis
             used_sounds += [v for vs in sfx.values() for v in vs]
-            wav = audio.mix(events, board["duration"] + 1.0, out_dir / "mix.wav", music=bed, sounds=sfx)
+            wav = audio.mix(events, board["duration"] + 1.0, out_dir / "mix.wav", music=bed, sounds=sfx, messages=msgs)
             final = audio.mux(silent, wav, out_dir / "launch.mp4")
             write_credits(used_sounds, out_dir)
         except Exception as e:  # noqa: BLE001 - a silent video is still a result

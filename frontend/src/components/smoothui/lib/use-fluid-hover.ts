@@ -469,22 +469,3 @@ export const useFluidHover = (
     setActiveIndex,
   };
 };
-
-/**
- * Registers an item with its fluid-hover list for as long as it is mounted.
- */
-export const useRegisterFluidHoverItem = (
-  registerItem:
-    | ((index: number, element: HTMLElement | null) => void)
-    | undefined,
-  index: number | undefined,
-  ref: RefObject<HTMLElement | null>
-) => {
-  useEffect(() => {
-    if (!registerItem || index === undefined) {
-      return;
-    }
-    registerItem(index, ref.current);
-    return () => registerItem(index, null);
-  }, [index, registerItem, ref]);
-};

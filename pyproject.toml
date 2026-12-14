@@ -74,4 +74,5 @@ markers = [
   "ocr: needs rapidocr",
   "gpu: needs torch (CPU fallback allowed)",
   "network: live web providers; set KEEPFRAME_NETWORK_TESTS=1",
+  "perf: wall-clock budget; skipped under xdist workers (load-sensitive, run serially)",
 ]

@@ -29,6 +29,7 @@ try:  # package import in tests / the CLI, plain import when run as a file
 except ImportError:  # pragma: no cover - script mode
     import style  # type: ignore[no-redef]
 
+
 WIDTH = 480          # every frame is downscaled to this width
 SAMPLE_FPS = 10.0    # sampling rate
 MAX_S = 120.0        # longest stretch measured per video
@@ -56,8 +57,6 @@ FEATURES = [
     "blur_ratio",           # edge sharpness on high-motion frames / static frames
 ]
 
-
-# --------------------------------------------------------------------------- frames
 
 def read_frames(video: Path, width: int = WIDTH, sample_fps: float = SAMPLE_FPS,
                 max_s: float = MAX_S):
@@ -95,8 +94,6 @@ def read_frames(video: Path, width: int = WIDTH, sample_fps: float = SAMPLE_FPS,
     return out, fps, (W, H)
 
 
-# --------------------------------------------------------------------------- features
-
 def _hist(frames: list[np.ndarray]) -> list[np.ndarray]:
     hs = []
     for f in frames:
@@ -125,50 +122,6 @@ def _scene_changes(hs: list[np.ndarray], fps: float) -> int:
         if d[i] > 0.28 and d[i] >= d[lo:hi].max() - 1e-9 and (not events or i - events[-1] >= win):
             events.append(i)
     return len(events)
-
-
-def _global_motion(grays: list[np.ndarray]) -> float:
-    """Mean fraction of inter-frame difference explained by one global affine warp.
-
-    ECC (MOTION_AFFINE) is fitted on frames capped at 240 px on the long side. Pairs that
-    barely change are skipped (there is no motion to explain), pairs that look like a cut
-    count as 0, and a warp with an absurd scale/rotation is rejected. ECC raises when it
-    does not converge, which is a valid "no global explanation" answer here.
-    """
-    H, W = grays[0].shape
-    s = min(1.0, 240.0 / max(W, H))
-    size = (max(1, int(round(W * s))), max(1, int(round(H * s))))
-    small = [cv2.resize(g, size, interpolation=cv2.INTER_AREA).astype(np.float32) / 255.0
-             for g in grays]
-    crit = (cv2.TERM_CRITERIA_EPS | cv2.TERM_CRITERIA_COUNT, 20, 1e-4)
-    shares = []
-    for a, b in zip(small, small[1:]):
-        before = float(np.abs(b - a).mean())
-        if before < 0.002:
-            continue
-        if before > 0.15:  # a cut, not a camera move
-            shares.append(0.0)
-            continue
-        w = np.eye(2, 3, dtype=np.float32)
-        try:
-            _, w = cv2.findTransformECC(a, b, w, cv2.MOTION_AFFINE, crit, None, 5)
-        except cv2.error:
-            shares.append(0.0)
-            continue
-        sc = float(np.sqrt(abs(np.linalg.det(w[:, :2]))))
-        rot = float(np.degrees(np.arctan2(w[1, 0], w[0, 0])))
-        if not (0.7 <= sc <= 1.4 and abs(rot) <= 15):
-            shares.append(0.0)
-            continue
-        flags = cv2.INTER_LINEAR | cv2.WARP_INVERSE_MAP
-        warped = cv2.warpAffine(b, w, size, flags=flags)
-        mask = cv2.warpAffine(np.ones_like(b), w, size, flags=flags) > 0.5
-        if mask.mean() < 0.5:
-            shares.append(0.0)
-            continue
-        after = float(np.abs(a - warped)[mask].mean())
-        shares.append(float(np.clip(1.0 - after / before, 0.0, 1.0)))
-    return float(np.mean(shares)) if shares else 1.0
 
 
 def _text_components(g8: np.ndarray) -> list[tuple[float, float, int]]:
@@ -266,7 +219,7 @@ def measure_frames(frames: list[np.ndarray], fps: float) -> dict:
         "scene_changes_per_s": round(_scene_changes(_hist(frames), fps) / dur, 4),
         "asl_hard": round(asl, 4),
         "cuts_per_s": round(len(cut_idx) / dur, 4),
-        "global_motion_share": round(_global_motion(grays), 4),
+        "global_motion_share": round(style._global_motion(grays), 4),
         "motion_p50": round(float(np.median(diffs)), 5),
         "motion_p90": round(float(np.percentile(diffs, 90)), 5),
         "static_frac": round(float((diffs < 0.002).mean()), 4),
@@ -296,8 +249,6 @@ def measure_video(video: Path) -> dict:
     out.update(video=str(video), seconds=round(time.perf_counter() - t0, 2))
     return out
 
-
-# --------------------------------------------------------------------------- distance
 
 def robust_stats(table: dict[str, dict]) -> dict[str, dict]:
     """Median/MAD per feature over a set of measured clips.
@@ -356,8 +307,6 @@ def compare(video: Path, stats: dict) -> dict:
     return {"video": str(video), "seconds": m["seconds"], "features": feat, "z": z,
             "distance": pro_distance(z), "outside": outside}
 
-
-# --------------------------------------------------------------------------- report
 
 def _write_markdown(rep: dict, path: Path) -> None:
     band = rep["pro_band"]

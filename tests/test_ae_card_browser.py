@@ -10,8 +10,8 @@ import pytest
 
 from keepframe.ir.schema import Background, Scene
 from keepframe.ir.store import init_project, scene_dir
-from tests.test_ae_api import EXTENSION, INFO, json_request, poll, upload_verify_frames, wait_verify
-from tests.test_web_server import start
+from tests.support import EXTENSION, INFO, json_request, poll, upload_verify_frames, wait_verify
+from tests.support import start
 
 pytestmark = pytest.mark.browser
 
@@ -76,7 +76,7 @@ def verify_report(passed=True):
 
 def test_details_has_compact_history_and_closed_latest_warnings(ae_page, tmp_path):
     from playwright.sync_api import expect
-    from tests.test_ae_host_sync import sync
+    from tests.support import ae_sync as sync
 
     page, server, errors = ae_page
     device, headers = connect(page, server)
@@ -677,7 +677,7 @@ def test_ae_pair_send_hand_edits_and_overwrite(ae_page, tmp_path):
     expect(page.locator("#ae-synced")).to_contain_text("Queued")
     status, claimed = poll(server, headers)
     assert status == 200
-    from tests.test_ae_host_sync import sync
+    from tests.support import ae_sync as sync
     actual = sync(host_path, spec)["value"]
     assert actual["created"] == actual["updated"] == actual["deleted"] == []
     assert actual["unchanged"] == 55
@@ -947,8 +947,9 @@ def test_ae_polling_pauses_when_hidden_and_resumes(ae_page):
 
 
 def host_card_result(root, *, hand_edits=False, interrupted=False, warning=None):
-    from tests.test_ae_host_sync import spec_for, sync, read_state, save_state, layers, prop
-    from tests.test_ae_spec import element
+    from tests.support import read_state, ae_layers as layers, ae_prop as prop
+    from tests.support import spec_for, ae_sync as sync, ae_save_state as save_state
+    from tests.support import element
 
     root.mkdir(parents=True, exist_ok=True)
     spec, _ = spec_for(root, *[element(eid, kind="group") for eid in

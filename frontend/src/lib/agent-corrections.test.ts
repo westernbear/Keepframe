@@ -24,7 +24,6 @@ afterEach(() => {
 })
 
 describe('agent pending mutations', () => {
-  // Ported from tests/test_web_static.py::test_agent_pending_mutations_execute_only_on_click
   it.each([
     'keep_preset', 'keep_targets', 'keep_on', 'keep_error', 'keep_mismatch',
     'keep_targets_string', 'keep_targets_missing', 'keep_targets_null',
@@ -157,9 +156,8 @@ describe('agent pending mutations', () => {
 })
 
 describe('agent correction preview', () => {
-  // Ported from tests/test_web_static.py::test_agent_correction_preview_matches_confirmed_fields
-  // (also covers test_agent_correction_contract_picks_fields_and_renders_only_text: extra_* and model_version
-  // must block; "renders only text" is React's default escaping, checked by the phase-4 browser tests)
+  // Also covers the extra_* / model_version blocking contract; "renders only text" is React's
+  // default escaping, checked by the phase-4 browser tests.
   it.each([
     'text', 'font', 'font_partial', 'reassign', 'bbox', 'mask',
     'extra_text', 'extra_font', 'extra_reassign', 'extra_bbox', 'extra_mask', 'model_version',

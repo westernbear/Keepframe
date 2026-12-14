@@ -8,10 +8,6 @@ def _wanted_device(explicit: str | None = None) -> str:
     return (raw or "").strip().lower()
 
 
-def _device_required() -> bool:
-    return _wanted_device() in ("cuda", "gpu")
-
-
 def _cuda_available() -> bool:
     try:
         import torch

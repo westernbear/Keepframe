@@ -49,12 +49,6 @@ def _pad(c, tex_shape: tuple[int, int]) -> float:
     return p if p > 0 and min(tex_shape) - 2 * p >= 1 else 0.0
 
 
-def composite_element(canvas: np.ndarray, tex: np.ndarray, A: np.ndarray, opacity: float) -> None:
-    prem = tex.copy()
-    prem[..., :3] *= prem[..., 3:4]
-    _composite_premultiplied(canvas, prem, A, opacity)
-
-
 def _composite_premultiplied(canvas: np.ndarray, prem: np.ndarray, A: np.ndarray, opacity: float) -> None:
     A = np.asarray(A, dtype=np.float64)
     H, W = canvas.shape[:2]

@@ -230,7 +230,6 @@ def fit_gradient(plate, valid, *, work=WORK, size=None):
 
 
 def stop_range(g: Gradient) -> float:
-    """Largest ΔE76 between two stops."""
     lab = srgb_to_lab(np.array([hex_to_rgb8(s.color) for s in g.stops], np.float64))
     return float(delta_e(lab[:, None], lab[None]).max())
 
@@ -251,7 +250,6 @@ def fit_like(small, valid, size, like: Gradient | None = None, *, warm: bool = T
 
 
 def flip(g: Gradient) -> Gradient:
-    """The same linear gradient read the other way round."""
     stops = [GradientStop(offset=round(1 - s.offset, 4), color=s.color) for s in g.stops[::-1]]
     return g.model_copy(update={"angle": (g.angle + 180) % 360, "stops": stops})
 

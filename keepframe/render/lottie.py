@@ -15,6 +15,7 @@ from ..ir.paths import scene_asset_path
 from ..ir.tracks import eval_track
 from ..jobs.spec import JobSpec
 from .plan import (
+    preflight_lottie,
     PlanConflict,
     load_render_plan,
     load_render_plan_scene,
@@ -24,30 +25,6 @@ from .plan import (
 
 VENDOR = Path(__file__).parents[1] / "compose" / "vendor" / "lottie-5.12.2.min.js"
 AssetResolver = Callable[[str], tuple[bytes, str]]
-
-
-def preflight_lottie(scene: Scene) -> None:
-    bg = scene.background
-    if bg.kind not in {"color", "image", "gradient", "video"}:
-        raise PlanConflict(f"Lottie does not support background kind {bg.kind}")
-    if bg.kind == "video" or (bg.kind == "gradient" and len(bg.gradient_keys) > 1):
-        raise PlanConflict(f"Lottie does not animate a {bg.kind} background; export HTML or After Effects")
-    for element in scene.elements:
-        if element.canonical.video:
-            raise PlanConflict(f"Lottie does not animate video sprite {element.id}; export HTML or After Effects")
-        if element.kind == "3d" and not element.canonical.texture:
-            raise PlanConflict(f"Lottie 3D element {element.id} requires a canonical texture fallback")
-        if element.kind != "3d" and element.canonical.model and not element.canonical.texture:
-            raise PlanConflict(f"Lottie does not support 3D element {element.id}")
-        if any(abs(key.v) > 1e-9 for prop in ("skx", "sky") for key in (element.tracks[prop].keys if prop in element.tracks else ())):
-            raise PlanConflict(f"Lottie does not support skew on element {element.id}")
-        if (element.pending_asset or element.kind) != "3d" and any(
-                abs(key.v) > 1e-6 for prop in ("rx", "ry") for key in (element.tracks[prop].keys if prop in element.tracks else ())):
-            raise PlanConflict(f"Lottie does not support rx/ry tilt on element {element.id}; export HTML or After Effects")
-        if len({key.v for key in element.z.keys}) > 1:
-            raise PlanConflict(f"Lottie does not support dynamic z on element {element.id}")
-        if element.canonical.glyphs is not None:
-            raise PlanConflict(f"Lottie does not support per-glyph reveal on element {element.id}; export HTML or After Effects")
 
 
 def _hex(value: str | None, fallback: str = "#000000") -> list[float]:

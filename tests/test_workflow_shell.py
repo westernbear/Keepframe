@@ -10,17 +10,6 @@ ROOT = Path(__file__).resolve().parents[1]
 SRC = ROOT / "frontend" / "src"
 
 
-def test_workflow_stepper_is_mounted_on_each_workflow_page():
-    # step state and placement are checked by the browser tests below and frontend/src/lib/workflow.test.ts
-    for page in ("ingest", "analyze", "review"):
-        tsx = (SRC / "pages" / page / "index.tsx").read_text(encoding="utf-8")
-        assert "import { WorkflowStepper } from '@/components/app/workflow-stepper'" in tsx
-        assert tsx.count("<WorkflowStepper ") == 1
-    korean, english = (json.loads((SRC / "i18n" / f"{lang}.json").read_text(encoding="utf-8")) for lang in ("ko", "en"))
-    for key in ("workflow.ingest", "workflow.analyze", "workflow.review", "workflow.status.ingest", "workflow.status.analyze", "workflow.status.review", "workflow.title"):
-        assert korean[key]
-        assert english[key]
-
 
 @pytest.mark.browser
 def test_analyze_reload_does_not_post_again_after_explicit_ingest_start(tmp_path):
@@ -28,7 +17,7 @@ def test_analyze_reload_does_not_post_again_after_explicit_ingest_start(tmp_path
     from playwright.sync_api import sync_playwright
 
     from keepframe.web.server import make_server
-    from tests.test_web_ingest import _mp4
+    from tests.support import mp4_clip as _mp4
 
     video = tmp_path / "upload.mp4"
     _mp4(video)

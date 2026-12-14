@@ -13,7 +13,7 @@ import { cn } from '@/lib/utils'
 import { AeCard } from './ae-card'
 import { ChatLog, Composer, clearAttachInput, type Entry } from './chat'
 import { RenderCard, useRenderCard } from './render-card'
-import { toggleCls, useStoredOpen } from './ui'
+import { AGENT_STORAGE_KEYS, toggleCls, useStoredOpen } from './ui'
 
 const BLANK = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7'
 const DEFAULT_SCENE_ID = 's1'
@@ -38,10 +38,11 @@ export default function Agent() {
   const [aeSend, setAeSend] = useState<{ send: () => void; disabled: boolean } | null>(null)
   const [attachmentNames, setAttachmentNames] = useState<string[]>([])
   const [fonts, setFonts] = useState<any[]>([])
+  const [fontMaxBytes, setFontMaxBytes] = useState<number | undefined>(undefined)
   const [fontStatus, setFontStatus] = useState<{ key: string; vars?: any; error?: boolean } | null>(null)
   const [fontBusy, setFontBusy] = useState(false)
-  const [elementsOpen, toggleElements] = useStoredOpen('kf.agent.elementsOpen', false)
-  const [fontsOpen, toggleFonts] = useStoredOpen('kf.agent.fontsOpen', false)
+  const [elementsOpen, toggleElements] = useStoredOpen(AGENT_STORAGE_KEYS.elementsOpen, false)
+  const [fontsOpen, toggleFonts] = useStoredOpen(AGENT_STORAGE_KEYS.fontsOpen, false)
   const live = useRef({ st: null as any, versionId: params.get('v') || null as string | null, frame: 0, selectedId: null as string | null,
     pendingIntent: null as any, pendingPrompt: '', attachments: [] as { file: File; data: string }[], nextId: 0, fresh: false })
   const choices = useRef<Record<string, string>>({})
@@ -211,7 +212,7 @@ export default function Agent() {
   }
 
   async function sendFont(file: File) {
-    const refused = fontFileError(file)
+    const refused = fontFileError(file, fontMaxBytes)
     if (refused) { setFontStatus({ key: refused, error: true }); return }
     setFontBusy(true)
     setFontStatus({ key: 'fonts.uploading' })
@@ -233,7 +234,7 @@ export default function Agent() {
   useEffect(() => {
     if (!projectId) return
     let cancelled = false
-    fetchFonts(projectId).then((data) => !cancelled && setFonts((data && data.fonts) || [])).catch(() => setFontStatus({ key: 'fonts.error.load', error: true }))
+    fetchFonts(projectId).then((data) => { if (cancelled) return; setFonts((data && data.fonts) || []); if (data && data.max_bytes) setFontMaxBytes(data.max_bytes) }).catch(() => setFontStatus({ key: 'fonts.error.load', error: true }))
     loadState()
       .then(() => aeRefresh.current())
       .then(async () => {

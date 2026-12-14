@@ -35,10 +35,11 @@ from keepframe.jobs import Job, JobSpec, JobStore
 from keepframe.log import configure, describe, get, scrub_paths
 from keepframe.review import corrections
 from keepframe.web.bodies import LengthError, content_length
-from keepframe.web import launch_api
 from keepframe.web.estimate import consume_token, estimate, probe_video
 from keepframe.web.liveaction import looks_live_action
 from keepframe.web.demo import ensure_demo_project
+from keepframe.web import launch_api
+from keepframe.web.spa import PAGES, STATIC, detect_lang, render_spa_html
 from keepframe.edit.agent import edit as run_edit
 from keepframe.render.native import native_warnings, prepare_native_job
 from keepframe.render.lottie import prepare_lottie_job
@@ -73,13 +74,11 @@ from keepframe.web.workspace import (
 
 log = get("keepframe.web")
 
-CORRECTION_OPS = {"reassign", "mask", "bbox", "text"}
 FONT_UPLOAD_IDLE_S = 60
 BODY_IDLE_S = 60
 # ponytail: no disk quota and no reverse proxy (slow-loris, per-client limits); both belong in front of this server if it is exposed beyond a trusted network
 MAX_VIDEO_BYTES = 512 << 20   # ponytail: the body is buffered in memory twice (read + multipart parse); stream the multipart to disk if larger sources are needed
 
-JOBS = JobStore()
 _PROJECT_ID_RE = re.compile(r"^[A-Za-z0-9_-]{1,128}$")
 _RENDER_PLAN_ID_RE = re.compile(r"^[A-Za-z0-9_-]{8,128}$")
 
@@ -185,14 +184,14 @@ def _local_artifacts(root: Path, plan, job: Job | None) -> list[dict[str, str]]:
     return _native_artifacts(root, plan, job)
 
 
-def _render_state_payload(root: Path, plan) -> dict:
+def _render_state_payload(root: Path, plan, jobs) -> dict:
     state = load_render_plan_state(root, plan.id)
     job_id = (
         _native_execution_job_id(plan.id, plan.digest, state.execution_id)
         if state.execution_id
         else None
     )
-    job = JOBS.find(job_id) if job_id else None
+    job = jobs.find(job_id) if job_id else None
     return {
         "plan": plan.model_dump(mode="json"),
         "state": state.model_dump(mode="json"),
@@ -203,64 +202,13 @@ def _render_state_payload(root: Path, plan) -> dict:
     }
 
 
-def existing_analyze_job(project_id: str, meta: dict) -> Job | None:
-    job = JOBS.for_project(project_id, "analyze")
+def existing_analyze_job(project_id: str, meta: dict, jobs) -> Job | None:
+    job = jobs.for_project(project_id, "analyze")
     if job is not None:
         return job
     jid = meta.get("job_id")
-    return JOBS.find(jid) if jid else None
+    return jobs.find(jid) if jid else None
 
-STATIC = Path(__file__).parent / "static"
-_SUPPORTED_LANGS = {"ko", "en"}
-
-
-def detect_lang(accept_language: str | None) -> str:
-    """Pick 'ko' or 'en' from an HTTP Accept-Language header, defaulting to 'en'."""
-    if not accept_language:
-        return "en"
-    candidates: list[tuple[float, int, str]] = []
-    for idx, raw in enumerate(accept_language.split(",")):
-        parts = [p.strip() for p in raw.split(";") if p.strip()]
-        if not parts:
-            continue
-        base = parts[0].lower().split("-", 1)[0]
-        if base not in _SUPPORTED_LANGS:
-            continue
-        q = 1.0
-        valid_q = True
-        for param in parts[1:]:
-            if param.lower().startswith("q="):
-                try:
-                    q = float(param[2:].strip())
-                except ValueError:
-                    valid_q = False
-                break
-        if not valid_q or not 0.0 < q <= 1.0:
-            continue
-        candidates.append((q, -idx, base))
-    if not candidates:
-        return "en"
-    candidates.sort(reverse=True)
-    return candidates[0][2]
-
-
-def render_spa_html(path: Path, accept_language: str | None) -> bytes:
-    """Inject the Accept-Language detected default language into the SPA shell HTML."""
-    lang = detect_lang(accept_language)
-    html = path.read_text(encoding="utf-8")
-    html = html.replace('<html lang="en"', f'<html lang="{lang}" data-default-lang="{lang}"', 1)
-    return html.encode("utf-8")
-
-
-PAGES = {  # pages ported to the React SPA serve its index; the rest still serve their legacy HTML
-    "/": "app/index.html",
-    "/library": "app/index.html",
-    "/new": "app/index.html",
-    "/launch": "app/index.html",
-    "/analyze": "app/index.html",
-    "/review": "app/index.html",
-    "/agent": "app/index.html",
-}
 STATIC_TYPES = {
     ".css": "text/css; charset=utf-8",
     ".js": "application/javascript; charset=utf-8",
@@ -414,17 +362,9 @@ def review_state_payload(project, version, scene, report, job, status=None) -> d
         "report": _slim_report(report, scene.frames),
         "job": job,
         "status": status,
+        "keep_presets": {name: sorted(preds) for name, preds in KEEP_PRESETS.items()},
     }
 
-
-def _jpeg(rgb: np.ndarray, max_w: int = PREVIEW_MAX_W) -> bytes:
-    rgb = np.ascontiguousarray(rgb)
-    h, w = rgb.shape[:2]
-    if w > max_w:
-        nh = max(1, int(round(h * max_w / w)))
-        rgb = cv2.resize(rgb, (max_w, nh), interpolation=cv2.INTER_AREA)
-    ok, buf = cv2.imencode(".jpg", cv2.cvtColor(rgb, cv2.COLOR_RGB2BGR), [int(cv2.IMWRITE_JPEG_QUALITY), 80])
-    return buf.tobytes()
 
 def _png(rgb: np.ndarray, max_w: int = PREVIEW_MAX_W) -> bytes:
     rgb = np.ascontiguousarray(rgb)
@@ -592,19 +532,6 @@ class ReviewState:
         threading.Thread(target=work, daemon=True).start()
 
 
-def _resolve_project_video(workspace: Path, pid: str, meta: dict | None = None) -> Path | None:
-    root = project_dir(workspace, pid)
-    for name in ("source.mp4", "reference.mp4"):
-        p = root / name
-        if p.is_file():
-            return p
-    if meta and isinstance(meta.get("reference_file"), str):
-        p = (root / meta["reference_file"]).resolve()
-        if p.parent == root.resolve() and p.is_file():
-            return p
-    return None
-
-
 def _read_frame_jpeg(video: Path, index: int) -> bytes | None:
     cap = cv2.VideoCapture(str(video))
     cap.set(cv2.CAP_PROP_POS_FRAMES, index)
@@ -673,10 +600,13 @@ def make_server(
     admin: bool = False,
     admin_svc=None,
     admin_auth=None,
+    oauth_flow=None,
+    jobs=None,
 ) -> ThreadingHTTPServer:
     configure()
     workspace = Path(workspace)
     workspace.mkdir(parents=True, exist_ok=True)
+    jobs = jobs if jobs is not None else JobStore()
     review_states: dict[tuple[str, str], ReviewState] = {}
     allowed_hosts = {"127.0.0.1", "localhost", "::1"}
     configured_host = host.strip("[]").lower()
@@ -703,8 +633,11 @@ def make_server(
     admin_routes = None
     if admin and admin_svc is not None and admin_auth is not None:
         from keepframe.admin.http import AdminRoutes
+        from keepframe.session.chatgpt_oauth import ChatGPTOAuth, callback_bind_host
 
-        admin_routes = AdminRoutes(admin_svc, admin_auth)
+        if oauth_flow is None:
+            oauth_flow = ChatGPTOAuth(workspace, callback_bind_host(host))
+        admin_routes = AdminRoutes(admin_svc, admin_auth, oauth_flow)
 
     def review_state(project_id: str, scene_id: str) -> ReviewState | None:
         if load_meta(workspace, project_id) is None:
@@ -721,7 +654,7 @@ def make_server(
         def log_error(self, fmt, *args):
             log.error("%s %s", self.address_string(), fmt % args)
 
-        def _send(
+        def send(
             self,
             code: int,
             body: bytes,
@@ -739,14 +672,14 @@ def make_server(
             self.end_headers()
             self.wfile.write(body)
 
-        def _json(
+        def json(
             self,
             code: int,
             obj,
             *,
             headers: tuple[tuple[str, str], ...] = (),
         ) -> None:
-            self._send(
+            self.send(
                 code,
                 json.dumps(obj, ensure_ascii=False).encode("utf-8"),
                 "application/json; charset=utf-8",
@@ -755,9 +688,9 @@ def make_server(
 
         def _fail(self, status: int, e: BaseException, code: str = "internal_error") -> None:
             log.warning("request failed (%s): %s", code, describe(e, trace=True))
-            self._json(status, {"error": code})
+            self.json(status, {"error": code})
 
-        def _read_body(self, cap: int = 1 << 20) -> bytes:
+        def read_body(self, cap: int = 1 << 20) -> bytes:
             length = content_length(self.headers, cap)   # LengthError: do_POST answers it before any byte is read
             if not length:
                 return b""
@@ -766,52 +699,52 @@ def make_server(
 
         def _bounded_json(self, limit: int = 64 * 1024) -> dict[str, object] | None:
             if self.headers.get_content_type() != "application/json":
-                self._json(415, {"error": "application/json is required"})
+                self.json(415, {"error": "application/json is required"})
                 return None
             length_values = self.headers.get_all("Content-Length") or []
             if len(length_values) > 1:
-                self._json(400, {"error": "bad json"})
+                self.json(400, {"error": "bad json"})
                 return None
             try:
                 length = int(length_values[0] if length_values else "0")
             except ValueError:
-                self._json(400, {"error": "bad json"})
+                self.json(400, {"error": "bad json"})
                 return None
             if length < 0 or length > limit:
-                self._json(413, {"error": "request body is too large"})
+                self.json(413, {"error": "request body is too large"})
                 return None
             self.connection.settimeout(BODY_IDLE_S)
             try:
                 value = json.loads(self.rfile.read(length).decode("utf-8") or "{}")
             except (UnicodeDecodeError, json.JSONDecodeError):
-                self._json(413 if length > 64 * 1024 else 400, {"error": "request body is too large" if length > 64 * 1024 else "bad json"})
+                self.json(413 if length > 64 * 1024 else 400, {"error": "request body is too large" if length > 64 * 1024 else "bad json"})
                 return None
             if not isinstance(value, dict):
-                self._json(400, {"error": "bad json"})
+                self.json(400, {"error": "bad json"})
                 return None
             return value
 
-        def _host_allowed(self) -> bool:
+        def host_allowed(self) -> bool:
             host_values = self.headers.get_all("Host") or []
             if len(host_values) != 1:
-                self._json(403, {"error": "browser origin is not allowed"})
+                self.json(403, {"error": "browser origin is not allowed"})
                 return False
             authority = _authority(host_values[0])
             if authority is None or authority[0] not in allowed_hosts:
-                self._json(403, {"error": "browser origin is not allowed"})
+                self.json(403, {"error": "browser origin is not allowed"})
                 return False
             server_address = self.server.server_address
             if not isinstance(server_address, tuple) or len(server_address) < 2:
-                self._json(403, {"error": "browser origin is not allowed"})
+                self.json(403, {"error": "browser origin is not allowed"})
                 return False
             server_port = int(server_address[1])
             if (80 if authority[1] is None else authority[1]) != server_port:
-                self._json(403, {"error": "browser origin is not allowed"})
+                self.json(403, {"error": "browser origin is not allowed"})
                 return False
             return True
 
-        def _same_origin(self) -> bool:
-            if not self._host_allowed():
+        def same_origin(self) -> bool:
+            if not self.host_allowed():
                 return False
             authority = _authority(self.headers["Host"])
             server_port = int(self.server.server_address[1])
@@ -827,13 +760,13 @@ def make_server(
                 ):
                     source = referer_values[0]
             if source is None:
-                self._json(403, {"error": "browser origin is not allowed"})
+                self.json(403, {"error": "browser origin is not allowed"})
                 return False
             try:
                 parsed = urlparse(source)
                 source_port = parsed.port or (443 if parsed.scheme == "https" else 80)
             except ValueError:
-                self._json(403, {"error": "browser origin is not allowed"})
+                self.json(403, {"error": "browser origin is not allowed"})
                 return False
             is_origin = bool(origin_values)
             if (
@@ -846,7 +779,7 @@ def make_server(
                     and (parsed.path not in {"", "/"} or parsed.query or parsed.fragment)
                 )
             ):
-                self._json(403, {"error": "browser origin is not allowed"})
+                self.json(403, {"error": "browser origin is not allowed"})
                 return False
             host_port = authority[1] or source_port
             if (
@@ -854,7 +787,7 @@ def make_server(
                 or source_port != host_port
                 or host_port != server_port
             ):
-                self._json(403, {"error": "browser origin is not allowed"})
+                self.json(403, {"error": "browser origin is not allowed"})
                 return False
             return True
 
@@ -864,7 +797,7 @@ def make_server(
             if ae_routes.handle_get(self, u):
                 return
             if u.path in ("/admin", "/admin/") and not admin:
-                return self._json(404, ADMIN_OFF)
+                return self.json(404, ADMIN_OFF)
             if admin_routes and admin_routes.handle_get(self, u):
                 return
             if u.path == "/demo":
@@ -878,8 +811,8 @@ def make_server(
             if u.path in PAGES:
                 p = STATIC / PAGES[u.path]
                 if not p.exists():
-                    return self._json(404, {"error": f"{PAGES[u.path]} missing"})
-                return self._send(
+                    return self.json(404, {"error": f"{PAGES[u.path]} missing"})
+                return self.send(
                     200,
                     render_spa_html(p, self.headers.get("Accept-Language")),
                     "text/html; charset=utf-8",
@@ -889,10 +822,10 @@ def make_server(
             if u.path.startswith("/static/"):
                 rel = u.path[len("/static/") :]
                 if ".." in rel:
-                    return self._json(400, {"error": "bad path"})
+                    return self.json(400, {"error": "bad path"})
                 p = STATIC / rel
                 if not p.is_file():
-                    return self._json(404, {"error": "not found"})
+                    return self.json(404, {"error": "not found"})
                 suffix = p.suffix.lower()
                 ctype = STATIC_TYPES.get(suffix, "application/octet-stream")
                 if rel.startswith("app/assets/"):
@@ -901,38 +834,38 @@ def make_server(
                     cache = "no-cache, must-revalidate"
                 else:
                     cache = "public, max-age=604800"
-                return self._send(200, p.read_bytes(), ctype, cache=cache)
+                return self.send(200, p.read_bytes(), ctype, cache=cache)
             if u.path == "/api/status":
-                return self._json(200, gpu_status())
+                return self.json(200, gpu_status())
             if u.path == "/api/projects":
-                return self._json(200, {"projects": list_projects(workspace)})
+                return self.json(200, {"projects": list_projects(workspace)})
 
             m = re.fullmatch(r"/api/projects/([^/]+)/fonts", u.path)
             if m:   # metadata only: no route serves font bytes
-                if not self._host_allowed():
+                if not self.host_allowed():
                     return
                 try:
                     root = _safe_render_project(workspace, m.group(1))
                 except (ValueError, FileNotFoundError):
-                    return self._json(404, {"error": "not found"})
-                return self._json(200, {"fonts": [public_font(it) for it in list_fonts(root)], "max_bytes": MAX_FONT_BYTES})
+                    return self.json(404, {"error": "not found"})
+                return self.json(200, {"fonts": [public_font(it) for it in list_fonts(root)], "max_bytes": MAX_FONT_BYTES})
 
             m = re.fullmatch(r"/api/projects/([^/]+)", u.path)
             if m:
                 meta = load_meta(workspace, m.group(1))
                 if meta is None:
-                    return self._json(404, {"error": "not found"})
-                source = _resolve_project_video(workspace, m.group(1), meta)
-                project = {**meta, "video": probe_video(source) if source is not None else None}
-                return self._json(200, {"project": project})
+                    return self.json(404, {"error": "not found"})
+                source = project_dir(workspace, m.group(1)) / "source.mp4"
+                project = {**meta, "video": probe_video(source) if source.is_file() else None}
+                return self.json(200, {"project": project})
             m = re.fullmatch(r"/api/projects/([^/]+)/filmstrip", u.path)
             if m:
                 pid = m.group(1)
                 meta = load_meta(workspace, pid)
-                video = _resolve_project_video(workspace, pid, meta)
-                if meta is None or meta.get("status") == "rejected" or video is None:
-                    return self._json(404, {"error": "not found"})
+                if meta is None or meta.get("status") == "rejected" or not (project_dir(workspace, pid) / "source.mp4").is_file():
+                    return self.json(404, {"error": "not found"})
                 n = int(parse_qs(u.query).get("n", ["8"])[0])
+                video = project_dir(workspace, pid) / "source.mp4"
                 info = probe_video(video)
                 total = max(1, info["frames"])
                 n = max(1, min(n, total))
@@ -941,18 +874,18 @@ def make_server(
                 else:
                     indices = [int(round(i * (total - 1) / (n - 1))) for i in range(n)]
                 urls = [f"/api/projects/{pid}/frame/{i}" for i in indices]
-                return self._json(200, {"frames": urls})
+                return self.json(200, {"frames": urls})
 
             m = re.fullmatch(r"/api/projects/([^/]+)/frame/(\d+)", u.path)
             if m:
                 pid, frame_s = m.group(1), m.group(2)
                 meta = load_meta(workspace, pid)
                 if meta is None or meta.get("status") == "rejected":
-                    return self._json(404, {"error": "not found"})
-                video = _resolve_project_video(workspace, pid, meta)
-                jpeg = _read_frame_jpeg(video, int(frame_s)) if video is not None else None
+                    return self.json(404, {"error": "not found"})
+                video = project_dir(workspace, pid) / "source.mp4"
+                jpeg = _read_frame_jpeg(video, int(frame_s)) if video.is_file() else None
                 if jpeg:
-                    return self._send(200, jpeg, "image/jpeg")
+                    return self.send(200, jpeg, "image/jpeg")
                 state = review_state(pid, meta.get("scene") or "s1")
                 if state is not None:
                     try:
@@ -960,8 +893,8 @@ def make_server(
                     except Exception:
                         png = None
                     if png:
-                        return self._send(200, png, "image/png")
-                return self._json(404, {"error": "frame not found"})
+                        return self.send(200, png, "image/png")
+                return self.json(404, {"error": "frame not found"})
 
             m = re.fullmatch(r"/api/launch/projects/([^/]+)/artifact/([^/]+)", u.path)
             if m:
@@ -969,15 +902,15 @@ def make_server(
 
             m = re.fullmatch(r"/api/launch/projects/([^/]+)", u.path)
             if m:
-                return launch_api.handle_get_launch(self, workspace, JOBS, m.group(1))
+                return launch_api.handle_get_launch(self, workspace, jobs, m.group(1))
 
             m = re.fullmatch(r"/api/jobs/([^/]+)", u.path)
             if m:
                 jid = m.group(1)
                 try:
-                    return self._json(200, JOBS.get(jid).to_json())
+                    return self.json(200, jobs.get(jid).to_json())
                 except KeyError:
-                    return self._json(404, {"error": "not found"})
+                    return self.json(404, {"error": "not found"})
 
             q = parse_qs(u.query)
             pid = q.get("project", [None])[0]
@@ -985,12 +918,12 @@ def make_server(
             ver = q.get("v", [None])[0]
             if u.path == "/api/agent/thinking":
                 with _THINKING_LOCK:
-                    return self._json(200, {"steps": list(_THINKING.get(q.get("turn", [""])[0], []))})
+                    return self.json(200, {"steps": list(_THINKING.get(q.get("turn", [""])[0], []))})
             if u.path == "/api/agent":
                 if not isinstance(pid, str) or not _PROJECT_ID_RE.fullmatch(pid):
-                    return self._json(400, {"error": "project is required"})
+                    return self.json(400, {"error": "project is required"})
                 if not isinstance(sid, str) or not _PROJECT_ID_RE.fullmatch(sid):
-                    return self._json(400, {"error": "scene is required"})
+                    return self.json(400, {"error": "scene is required"})
                 try:
                     root = _safe_render_project(workspace, pid)
                     project = load_project(root)
@@ -1002,10 +935,10 @@ def make_server(
                     limit = min(100, max(1, int(q.get("limit", ["50"])[0])))
                     transcript = session_page(root, sid, before=q.get("before", [None])[0], limit=limit)
                 except FileNotFoundError:
-                    return self._json(404, {"error": "not found"})
+                    return self.json(404, {"error": "not found"})
                 except (ValueError, IndexError, StopIteration):
-                    return self._json(400, {"error": "invalid agent history request"})
-                return self._json(
+                    return self.json(400, {"error": "invalid agent history request"})
+                return self.json(
                     200,
                     {
                         **transcript,
@@ -1025,16 +958,16 @@ def make_server(
                     or not isinstance(version_id, str)
                     or not _PROJECT_ID_RE.fullmatch(version_id)
                 ):
-                    return self._json(
+                    return self.json(
                         400,
                         {"error": "project, scene, and version are required"},
                     )
                 try:
                     root = _safe_render_project(workspace, pid)
                 except ValueError as exc:
-                    return self._json(400, {"error": str(exc)})
+                    return self.json(400, {"error": str(exc)})
                 except FileNotFoundError:
-                    return self._json(404, {"error": "not found"})
+                    return self.json(404, {"error": "not found"})
                 records: list[tuple[int, dict]] = []
                 renders = root / "renders"
                 if renders.is_dir() and not renders.is_symlink():
@@ -1055,7 +988,7 @@ def make_server(
                                 or plan.version_id != version_id
                             ):
                                 continue
-                            payload = _render_state_payload(root, plan)
+                            payload = _render_state_payload(root, plan, jobs)
                             modified = (plan_dir / "plan.json").stat().st_mtime_ns
                         except (
                             FileNotFoundError,
@@ -1065,7 +998,7 @@ def make_server(
                             continue
                         records.append((modified, payload))
                 records.sort(key=lambda item: (item[0], item[1]["plan"]["id"]))
-                return self._json(200, {"plans": [item[1] for item in records]})
+                return self.json(200, {"plans": [item[1] for item in records]})
 
             native_artifact_match = re.fullmatch(
                 r"/api/native/artifacts/([A-Za-z0-9_-]{8,128})/(mp4|zip)",
@@ -1074,7 +1007,7 @@ def make_server(
             if native_artifact_match:
                 plan_id, kind = native_artifact_match.groups()
                 if not isinstance(pid, str) or not _PROJECT_ID_RE.fullmatch(pid):
-                    return self._json(400, {"error": "project is required"})
+                    return self.json(400, {"error": "project is required"})
                 try:
                     root = _safe_render_project(workspace, pid)
                     plan = load_render_plan(root, plan_id)
@@ -1085,7 +1018,7 @@ def make_server(
                         or state.execution_id is None
                     ):
                         raise FileNotFoundError(kind)
-                    job = JOBS.find(
+                    job = jobs.find(
                         _native_execution_job_id(
                             plan.id,
                             plan.digest,
@@ -1098,7 +1031,7 @@ def make_server(
                     length = stream.tell()
                     stream.seek(0)
                 except (FileNotFoundError, OSError, PlanConflict):
-                    return self._json(404, {"error": "not found"})
+                    return self.json(404, {"error": "not found"})
                 try:
                     self.send_response(200)
                     self.send_header("content-type", _NATIVE_ARTIFACTS[kind][2])
@@ -1125,21 +1058,21 @@ def make_server(
             if lottie_artifact_match:
                 plan_id = lottie_artifact_match.group(1)
                 if not isinstance(pid, str) or not _PROJECT_ID_RE.fullmatch(pid):
-                    return self._json(400, {"error": "project is required"})
+                    return self.json(400, {"error": "project is required"})
                 try:
                     root = _safe_render_project(workspace, pid)
                     plan = load_render_plan(root, plan_id)
                     state = load_render_plan_state(root, plan_id)
                     if plan.project_id != pid or plan.backend != "lottie" or state.execution_id is None:
                         raise FileNotFoundError("animation")
-                    job = JOBS.find(_native_execution_job_id(plan.id, plan.digest, state.execution_id))
+                    job = jobs.find(_native_execution_job_id(plan.id, plan.digest, state.execution_id))
                     artifact = _lottie_artifact_path(root, plan, job)
                     stream = artifact.open("rb")
                     stream.seek(0, 2)
                     length = stream.tell()
                     stream.seek(0)
                 except (FileNotFoundError, OSError, PlanConflict):
-                    return self._json(404, {"error": "not found"})
+                    return self.json(404, {"error": "not found"})
                 try:
                     self.send_response(200)
                     self.send_header("content-type", "application/json")
@@ -1159,36 +1092,36 @@ def make_server(
             if u.path == "/api/render-state":
                 plan_id = q.get("plan", [None])[0]
                 if not pid or not plan_id:
-                    return self._json(400, {"error": "project and plan are required"})
+                    return self.json(400, {"error": "project and plan are required"})
                 if not _RENDER_PLAN_ID_RE.fullmatch(plan_id):
-                    return self._json(400, {"error": "plan id is invalid"})
+                    return self.json(400, {"error": "plan id is invalid"})
                 try:
                     root = _safe_render_project(workspace, pid)
                 except ValueError as exc:
-                    return self._json(400, {"error": str(exc)})
+                    return self.json(400, {"error": str(exc)})
                 except FileNotFoundError:
-                    return self._json(404, {"error": "not found"})
+                    return self.json(404, {"error": "not found"})
                 plan_path = root / "renders" / plan_id / "plan.json"
                 if not plan_path.exists() and not plan_path.is_symlink():
-                    return self._json(404, {"error": "not found"})
+                    return self.json(404, {"error": "not found"})
                 try:
                     plan = load_render_plan(root, plan_id)
                     if plan.project_id != pid:
-                        return self._json(404, {"error": "not found"})
-                    payload = _render_state_payload(root, plan)
-                    return self._json(200, payload)
+                        return self.json(404, {"error": "not found"})
+                    payload = _render_state_payload(root, plan, jobs)
+                    return self.json(200, payload)
                 except FileNotFoundError:
-                    return self._json(404, {"error": "not found"})
+                    return self.json(404, {"error": "not found"})
                 except PlanConflict as exc:
-                    return self._json(409, {"error": str(exc)})
+                    return self.json(409, {"error": str(exc)})
 
 
             if u.path == "/api/state":
                 if not pid:
-                    return self._json(400, {"error": "project required"})
+                    return self.json(400, {"error": "project required"})
                 state = review_state(pid, sid)
                 if state is None:
-                    return self._json(404, {"error": "not found"})
+                    return self.json(404, {"error": "not found"})
                 try:
                     scene, v = state.scene(ver)
                     sd = scene_dir(state.root, state.scene_id)
@@ -1203,39 +1136,39 @@ def make_server(
                         status = "review"
                     payload = review_state_payload(project, v, scene, rep, state.job, status)
                     payload["analysis"] = read_manifest(state.root, v.analysis_file) if v.analysis_file else None
-                    return self._json(200, payload)
+                    return self.json(200, payload)
                 except Exception as e:
                     return self._fail(500, e)
 
             if u.path == "/api/job":
                 if not pid:
-                    return self._json(400, {"error": "project required"})
+                    return self.json(400, {"error": "project required"})
                 state = review_state(pid, sid)
                 if state is None:
-                    return self._json(404, {"error": "not found"})
-                return self._json(200, state.job)
+                    return self.json(404, {"error": "not found"})
+                return self.json(200, state.job)
 
             if u.path == "/api/analysis-overlay":
                 if not pid:
-                    return self._json(400, {"error": "project required"})
+                    return self.json(400, {"error": "project required"})
                 state = review_state(pid, sid)
                 if state is None:
-                    return self._json(404, {"error": "not found"})
+                    return self.json(404, {"error": "not found"})
                 try:
                     scene, version = state.scene(ver)
                     frame = int(q.get("frame", ["0"])[0])
-                    return self._json(200, frame_overlay(state.root, scene, version, frame))
+                    return self.json(200, frame_overlay(state.root, scene, version, frame))
                 except ValueError:
-                    return self._json(400, {"error": "invalid frame"})
+                    return self.json(400, {"error": "invalid frame"})
                 except (StopIteration, IndexError, FileNotFoundError):
-                    return self._json(404, {"error": "analysis or frame not found"})
+                    return self.json(404, {"error": "analysis or frame not found"})
 
             if u.path == "/api/bboxes":
                 if not pid:
-                    return self._json(400, {"error": "project required"})
+                    return self.json(400, {"error": "project required"})
                 state = review_state(pid, sid)
                 if state is None:
-                    return self._json(404, {"error": "not found"})
+                    return self.json(404, {"error": "not found"})
                 try:
                     scene, _v = state.scene(ver)
                     f = int(q.get("frame", ["0"])[0])
@@ -1246,75 +1179,75 @@ def make_server(
                         if a <= f <= b:
                             x0, y0, x1, y1 = element_bbox(el, f, scene.size)   # tilted titles: the projected box
                             boxes[el.id] = [round(x0, 1), round(y0, 1), round(x1, 1), round(y1, 1)]
-                    return self._json(200, {"size": list(scene.size), "boxes": boxes})
+                    return self.json(200, {"size": list(scene.size), "boxes": boxes})
                 except Exception as e:
                     return self._fail(500, e)
 
             parts = u.path.strip("/").split("/")
             if parts[:2] == ["frame", "orig"] and len(parts) == 3:
                 if not pid:
-                    return self._json(400, {"error": "project required"})
+                    return self.json(400, {"error": "project required"})
                 state = review_state(pid, sid)
                 if state is None:
-                    return self._json(404, {"error": "not found"})
+                    return self.json(404, {"error": "not found"})
                 try:
-                    return self._send(200, state.orig_png(int(parts[2]), ver), "image/png", cache="public, max-age=604800")
+                    return self.send(200, state.orig_png(int(parts[2]), ver), "image/png", cache="public, max-age=604800")
                 except IndexError:
-                    return self._json(404, {"error": "frame out of range"})
+                    return self.json(404, {"error": "frame out of range"})
                 except Exception as e:
                     return self._fail(500, e)
 
             if parts[:2] == ["frame", "recon"] and len(parts) == 3:
                 if not pid:
-                    return self._json(400, {"error": "project required"})
+                    return self.json(400, {"error": "project required"})
                 state = review_state(pid, sid)
                 if state is None:
-                    return self._json(404, {"error": "not found"})
+                    return self.json(404, {"error": "not found"})
                 try:
-                    return self._send(200, state.recon_png(int(parts[2]), ver), "image/png", cache="public, max-age=604800")
+                    return self.send(200, state.recon_png(int(parts[2]), ver), "image/png", cache="public, max-age=604800")
                 except Exception as e:
                     return self._fail(500, e)
 
             if parts and parts[0] == "assets" and len(parts) >= 2:
                 if not pid:
-                    return self._json(400, {"error": "project required"})
+                    return self.json(400, {"error": "project required"})
                 state = review_state(pid, sid)
                 if state is None:
-                    return self._json(404, {"error": "not found"})
+                    return self.json(404, {"error": "not found"})
                 name = "/".join(parts[1:])
                 if ".." in name or not name.endswith(".png"):
-                    return self._json(400, {"error": "bad asset path"})
+                    return self.json(400, {"error": "bad asset path"})
                 asset = scene_dir(state.root, state.scene_id) / "assets" / name
                 if not asset.is_file():
-                    return self._json(404, {"error": "no such asset"})
-                return self._send(200, asset.read_bytes(), "image/png")
+                    return self.json(404, {"error": "no such asset"})
+                return self.send(200, asset.read_bytes(), "image/png")
 
             shell = STATIC / "app/index.html"
             if not u.path.startswith(("/api/", "/static/")) and shell.is_file():   # a page URL: the SPA shows its not-found page
-                return self._send(
+                return self.send(
                     404,
                     render_spa_html(shell, self.headers.get("Accept-Language")),
                     "text/html; charset=utf-8",
                     cache="no-cache, must-revalidate",
                     headers=(("Vary", "Accept-Language"),),
                 )
-            return self._json(404, {"error": "not found"})
+            return self.json(404, {"error": "not found"})
 
         def _upload_font(self, project_id: str, query: str) -> None:
             """POST /api/projects/<pid>/fonts?name=<file>: the raw font as the body (same origin checked)."""
             try:
                 root = _safe_render_project(workspace, project_id)
             except (ValueError, FileNotFoundError):
-                return self._json(404, {"error": "not found"})
+                return self.json(404, {"error": "not found"})
             names = parse_qs(query, keep_blank_values=True).get("name", [])
             if len(names) != 1 or font_ext(names[0]) is None:
-                return self._json(400, {"error": "bad_type"})
+                return self.json(400, {"error": "bad_type"})
             try:   # decided from the headers: nothing of an oversize body is read
                 length = content_length(self.headers, MAX_FONT_BYTES, required=True)
             except LengthError as exc:
-                return self._json(exc.status, {"error": {411: "length_required", 413: "too_large"}.get(exc.status, "bad_length")})
+                return self.json(exc.status, {"error": {411: "length_required", 413: "too_large"}.get(exc.status, "bad_length")})
             if length == 0:
-                return self._json(400, {"error": "bad_type"})
+                return self.json(400, {"error": "bad_type"})
             t0 = time.perf_counter()
             tmp = None
             try:   # every outcome answers: only a short body is `incomplete`, anything unexpected `bad_tables` (R48)
@@ -1327,26 +1260,26 @@ def make_server(
                 entry, created = store_font(root, tmp, names[0])
             except UploadIncomplete as exc:
                 log.warning("font upload project=%s incomplete: %s", project_id, exc)
-                return self._json(400, {"error": "incomplete"})
+                return self.json(400, {"error": "incomplete"})
             except FontRejected as exc:
                 log.info("font upload project=%s rejected %s (%s) %.2fs", project_id, exc.code, exc.reason,
                          time.perf_counter() - t0)
-                return self._json({"too_large": 413, "too_many_fonts": 409}.get(exc.code, 400), {"error": exc.code})
+                return self.json({"too_large": 413, "too_many_fonts": 409}.get(exc.code, 400), {"error": exc.code})
             except Exception as exc:   # detail in the log (paths cut), the code to the client
                 log.error("font upload project=%s failed: %s", project_id, scrub_paths(f"{type(exc).__name__}: {exc}"))
-                return self._json(400, {"error": "bad_tables"})
+                return self.json(400, {"error": "bad_tables"})
             finally:
                 if tmp is not None:
                     tmp.unlink(missing_ok=True)
             log.info("font upload project=%s %s created=%s %.2fs", project_id, entry["file"], created,
                      time.perf_counter() - t0)
-            return self._json(201 if created else 200, {"font": public_font(entry), "created": created})
+            return self.json(201 if created else 200, {"font": public_font(entry), "created": created})
 
         def do_POST(self):
             try:
                 self._post()
             except LengthError as exc:   # raised only by _read_body, before a body byte is read
-                self._json(exc.status, {"error": "request_too_large" if exc.status == 413 else "invalid_length"})
+                self.json(exc.status, {"error": "request_too_large" if exc.status == 413 else "invalid_length"})
 
         def _post(self):
             u = urlparse(self.path)
@@ -1357,24 +1290,24 @@ def make_server(
 
             m = re.fullmatch(r"/api/jobs/([^/]+)/cancel", u.path)
             if m:   # takes effect at the job's next stage report: frame decode or an LLM call can delay it
-                if not self._same_origin():
+                if not self.same_origin():
                     return
-                if JOBS.find(m.group(1)) is None:
-                    return self._json(404, {"error": "not found"})
-                job = JOBS.cancel(m.group(1))
+                if jobs.find(m.group(1)) is None:
+                    return self.json(404, {"error": "not found"})
+                job = jobs.cancel(m.group(1))
                 if job is None:
-                    return self._json(409, {"error": "not_running"})
+                    return self.json(409, {"error": "not_running"})
                 log.info("job %s cancel requested project=%s", job.id, job.project_id)
-                return self._json(202, {"job": job.to_json()})
+                return self.json(202, {"job": job.to_json()})
 
             m = re.fullmatch(r"/api/projects/([^/]+)/fonts", u.path)
             if m:
-                if not self._same_origin():
+                if not self.same_origin():
                     return
                 return self._upload_font(m.group(1), u.query)
 
             if u.path == "/api/render-plans":
-                if not self._same_origin():
+                if not self.same_origin():
                     return
                 data = self._bounded_json()
                 if data is None:
@@ -1388,7 +1321,7 @@ def make_server(
                     "direction",
                 }
                 if set(data) - allowed:
-                    return self._json(400, {"error": "render plan payload is invalid"})
+                    return self.json(400, {"error": "render plan payload is invalid"})
                 project_id = data.get("project")
                 backend = data.get("backend")
                 mode = data.get("mode")
@@ -1398,13 +1331,13 @@ def make_server(
                     or backend not in {"native", "lottie"}
                     or mode not in {"preview", "final"}
                 ):
-                    return self._json(400, {"error": "render plan payload is invalid"})
+                    return self.json(400, {"error": "render plan payload is invalid"})
                 try:
                     root = _safe_render_project(workspace, project_id)
                 except ValueError as exc:
-                    return self._json(400, {"error": str(exc)})
+                    return self.json(400, {"error": str(exc)})
                 except FileNotFoundError:
-                    return self._json(404, {"error": "not found"})
+                    return self.json(404, {"error": "not found"})
                 meta = load_meta(workspace, project_id) or {}
                 scene_id = data.get("scene", meta.get("scene"))
                 version_id = data.get("version", meta.get("version"))
@@ -1414,10 +1347,10 @@ def make_server(
                     or not isinstance(version_id, str)
                     or not _PROJECT_ID_RE.fullmatch(version_id)
                 ):
-                    return self._json(400, {"error": "scene and version are required"})
+                    return self.json(400, {"error": "scene and version are required"})
                 direction = data.get("direction")
                 if direction is not None and not isinstance(direction, str):
-                    return self._json(400, {"error": "direction must be a string or None"})
+                    return self.json(400, {"error": "direction must be a string or None"})
                 try:
                     plan = create_render_plan(
                         root,
@@ -1429,7 +1362,7 @@ def make_server(
                         direction=direction,
                     )
                     state = load_render_plan_state(root, plan.id)
-                    return self._json(
+                    return self.json(
                         201,
                         {
                             "plan": plan.model_dump(mode="json"),
@@ -1437,51 +1370,51 @@ def make_server(
                         },
                     )
                 except FileNotFoundError:
-                    return self._json(404, {"error": "not found"})
+                    return self.json(404, {"error": "not found"})
                 except PlanConflict as exc:
-                    return self._json(409, {"error": str(exc)})
+                    return self.json(409, {"error": str(exc)})
                 except (ValidationError, json.JSONDecodeError, TypeError) as exc:
                     return self._fail(400, exc, "invalid_request")
                 except ValueError as exc:
-                    return self._json(400, {"error": str(exc)})
+                    return self.json(400, {"error": str(exc)})
 
 
             m = re.fullmatch(r"/api/render-plans/([^/]+)/approve", u.path)
             if m:
-                if not self._same_origin():
+                if not self.same_origin():
                     return
                 plan_id = m.group(1)
                 if not _RENDER_PLAN_ID_RE.fullmatch(plan_id):
-                    return self._json(400, {"error": "plan id is invalid"})
+                    return self.json(400, {"error": "plan id is invalid"})
                 data = self._bounded_json()
                 if data is None:
                     return
                 project_id = data.get("project")
                 if not isinstance(project_id, str) or not _PROJECT_ID_RE.fullmatch(project_id):
-                    return self._json(400, {"error": "project id is invalid"})
+                    return self.json(400, {"error": "project id is invalid"})
                 try:
                     root = _safe_render_project(workspace, project_id)
                 except ValueError as exc:
-                    return self._json(400, {"error": str(exc)})
+                    return self.json(400, {"error": str(exc)})
                 except FileNotFoundError:
-                    return self._json(404, {"error": "not found"})
+                    return self.json(404, {"error": "not found"})
                 plan_path = root / "renders" / plan_id / "plan.json"
                 if not plan_path.exists() and not plan_path.is_symlink():
-                    return self._json(404, {"error": "not found"})
+                    return self.json(404, {"error": "not found"})
                 try:
                     plan = load_render_plan(root, plan_id)
                 except FileNotFoundError:
-                    return self._json(404, {"error": "not found"})
+                    return self.json(404, {"error": "not found"})
                 except PlanConflict as exc:
-                    return self._json(409, {"error": str(exc)})
+                    return self.json(409, {"error": str(exc)})
                 if plan.project_id != project_id:
-                    return self._json(404, {"error": "not found"})
+                    return self.json(404, {"error": "not found"})
                 digest = data.get("digest")
                 revision = data.get("revision")
                 if not isinstance(digest, str) or not re.fullmatch(r"[0-9a-f]{64}", digest):
-                    return self._json(400, {"error": "digest is invalid"})
+                    return self.json(400, {"error": "digest is invalid"})
                 if not isinstance(revision, int) or isinstance(revision, bool) or revision < 0:
-                    return self._json(400, {"error": "revision is invalid"})
+                    return self.json(400, {"error": "revision is invalid"})
                 try:
                     state = approve_render_plan(
                         root,
@@ -1492,10 +1425,10 @@ def make_server(
                     if not state.execution_id:
                         raise PlanConflict("approved render plan has no execution id")
                     job_id = _native_execution_job_id(plan.id, plan.digest, state.execution_id)
-                    job = JOBS.find(job_id)
+                    job = jobs.find(job_id)
                     if job is None:
                         spec = prepare_lottie_job(root, plan.id) if plan.backend == "lottie" else prepare_native_job(root, plan.id)
-                        job = JOBS.submit(
+                        job = jobs.submit(
                             spec.kind,
                             spec=spec,
                             project_id=plan.project_id,
@@ -1503,7 +1436,7 @@ def make_server(
                             stage=plan.mode,
                             job_id=job_id,
                         )
-                    return self._json(
+                    return self.json(
                         202,
                         {
                             "plan": plan.model_dump(mode="json"),
@@ -1515,21 +1448,21 @@ def make_server(
                         },
                     )
                 except FileNotFoundError:
-                    return self._json(404, {"error": "not found"})
+                    return self.json(404, {"error": "not found"})
                 except PlanConflict as exc:
-                    return self._json(409, {"error": str(exc)})
+                    return self.json(409, {"error": str(exc)})
 
 
             if u.path == "/api/estimate":
-                body = self._read_body()
+                body = self.read_body()
                 try:
                     data = json.loads(body.decode("utf-8") or "{}")
                 except json.JSONDecodeError:
-                    return self._json(400, {"error": "bad json"})
+                    return self.json(400, {"error": "bad json"})
                 if "project_id" in data:
                     meta = load_meta(workspace, data["project_id"])
                     if meta is None:
-                        return self._json(404, {"error": "not found"})
+                        return self.json(404, {"error": "not found"})
                     video = project_dir(workspace, meta["id"]) / "source.mp4"
                     info = probe_video(video)
                     mode, start, end = resolve_analyze_window(meta, data, info["frames"])
@@ -1558,9 +1491,9 @@ def make_server(
                             scenes, transitions = auto_scenes(sampled, start)
                             warnings = []
                     except ValueError as exc:
-                        return self._json(400, {"error": str(exc)})
+                        return self.json(400, {"error": str(exc)})
                     digest = make_boundary_digest(scenes)
-                    return self._json(
+                    return self.json(
                         200,
                         estimate(
                             mode,
@@ -1579,34 +1512,34 @@ def make_server(
                 mode = data.get("mode", "full")
                 frames = int(data.get("frames", 0))
                 fps = float(data.get("fps", 30))
-                return self._json(200, estimate(mode, frames, fps))
+                return self.json(200, estimate(mode, frames, fps))
 
             if u.path == "/api/launch/projects":
-                return launch_api.handle_create_launch(self, workspace, JOBS)
+                return launch_api.handle_create_launch(self, workspace, jobs)
 
             m = re.fullmatch(r"/api/launch/projects/([^/]+)/rerender", u.path)
             if m:
-                return launch_api.handle_rerender_launch(self, workspace, JOBS, m.group(1))
+                return launch_api.handle_rerender_launch(self, workspace, jobs, m.group(1))
 
             if u.path == "/api/projects":
                 ctype = self.headers.get("content-type", "")
                 if "multipart/form-data" not in ctype:
-                    body = self._read_body()
+                    body = self.read_body()
                     try:
                         json.loads(body.decode("utf-8") or "{}")
                     except json.JSONDecodeError:
-                        return self._json(400, {"error": "bad json"})
-                    return self._json(400, {"error": "video required"})
+                        return self.json(400, {"error": "bad json"})
+                    return self.json(400, {"error": "video required"})
 
-                fields = _parse_multipart(self._read_body(MAX_VIDEO_BYTES), ctype)
+                fields = _parse_multipart(self.read_body(MAX_VIDEO_BYTES), ctype)
                 title = str(fields.get("title", "Untitled"))
                 mode = str(fields.get("mode", "full"))
                 video_field = fields.get("video")
                 if not isinstance(video_field, tuple):
-                    return self._json(400, {"error": "video required"})
+                    return self.json(400, {"error": "video required"})
                 _, video_bytes = video_field
                 if not video_bytes:
-                    return self._json(400, {"error": "video required"})
+                    return self.json(400, {"error": "video required"})
 
                 start = int(str(fields.get("start", "0")))
                 end = int(str(fields.get("end", "0")))
@@ -1621,34 +1554,34 @@ def make_server(
                     if reason:
                         tmp_path.unlink(missing_ok=True)
                         create_rejected_project(workspace, title, reason)
-                        return self._json(422, {"error": reason, "code": "live_action"})
+                        return self.json(422, {"error": reason, "code": "live_action"})
                     row = create_project(workspace, title, tmp_path, mode, range_)
                 finally:
                     Path(tmp.name).unlink(missing_ok=True)
                 video_path = project_dir(workspace, row["id"]) / "source.mp4"
                 row = {**row, "video": probe_video(video_path)}
-                return self._json(201, {"project": row})
+                return self.json(201, {"project": row})
 
             if u.path == "/api/analyze":
-                body = self._read_body()
+                body = self.read_body()
                 try:
                     data = json.loads(body.decode("utf-8") or "{}")
                 except json.JSONDecodeError:
-                    return self._json(400, {"error": "bad json"})
+                    return self.json(400, {"error": "bad json"})
                 project_id = data.get("project_id")
                 if not project_id:
-                    return self._json(400, {"error": "project_id required"})
+                    return self.json(400, {"error": "project_id required"})
                 meta = load_meta(workspace, project_id)
                 if meta is None:
-                    return self._json(404, {"error": "not found"})
+                    return self.json(404, {"error": "not found"})
                 token = data.get("confirm_token") or ""
-                existing = existing_analyze_job(project_id, meta)
+                existing = existing_analyze_job(project_id, meta, jobs)
                 if existing is not None and existing.status in ("queued", "running"):
-                    return self._json(202, {"job": existing.to_json()})
+                    return self.json(202, {"job": existing.to_json()})
                 if existing is not None and existing.status in ("done", "error") and not token:
-                    return self._json(202, {"job": existing.to_json()})
+                    return self.json(202, {"job": existing.to_json()})
                 if meta.get("status") != "analyzing" and not token:
-                    return self._json(400, {"error": "confirm required"})
+                    return self.json(400, {"error": "confirm required"})
                 root = project_dir(workspace, project_id)
                 video = root / "source.mp4"
                 info = probe_video(video)
@@ -1660,20 +1593,20 @@ def make_server(
                         end,
                     )
                 except ValueError as exc:
-                    return self._json(400, {"error": str(exc)})
+                    return self.json(400, {"error": str(exc)})
                 digest = make_boundary_digest(requested_scenes)
                 supplied_digest = data.get("boundary_digest")
                 if supplied_digest is None:
-                    return self._json(400, {"error": "boundary digest required"})
+                    return self.json(400, {"error": "boundary digest required"})
                 if (
                     not isinstance(supplied_digest, str)
                     or not re.fullmatch(r"[0-9a-f]{64}", supplied_digest)
                     or supplied_digest != digest
                 ):
-                    return self._json(400, {"error": "boundary digest mismatch"})
+                    return self.json(400, {"error": "boundary digest mismatch"})
                 short = [scene for scene in requested_scenes if scene["frames"][1] - scene["frames"][0] + 1 < 6]
                 if short and not data.get("acknowledge_short_scenes"):
-                    return self._json(400, {"error": "short_scene_ack_required", "scenes": [scene["id"] for scene in short]})
+                    return self.json(400, {"error": "short_scene_ack_required", "scenes": [scene["id"] for scene in short]})
                 # Refresh / re-entry must not demand a token after the first confirm.
                 if meta.get("status") != "analyzing" and not consume_token(
                     token,
@@ -1683,7 +1616,7 @@ def make_server(
                     end=end,
                     boundary_digest=supplied_digest,
                 ):
-                    return self._json(400, {"error": "confirm required"})
+                    return self.json(400, {"error": "confirm required"})
                 frames = max(1, int(end) - int(start) + 1)
                 est = estimate(mode, frames, info["fps"], project_id=project_id, start=start, end=end)
                 reference = "ui" if data.get("reference") == "ui" else "mg"
@@ -1710,7 +1643,7 @@ def make_server(
                         "options": {"ui": reference == "ui"},
                     },
                 )
-                job = JOBS.submit(
+                job = jobs.submit(
                     "analyze",
                     spec=spec,
                     project_id=project_id,
@@ -1720,20 +1653,20 @@ def make_server(
                 )
                 write_meta(workspace, project_id, job_id=job.id)
                 log.info("analyze queued job=%s project=%s range=[%s,%s] eta_s=%s", job.id, project_id, start, end, est["seconds"])
-                return self._json(202, {"job": job.to_json()})
+                return self.json(202, {"job": job.to_json()})
 
             if u.path == "/api/approve":
                 try:
-                    data = json.loads(self._read_body().decode("utf-8") or "{}")
+                    data = json.loads(self.read_body().decode("utf-8") or "{}")
                 except json.JSONDecodeError:
-                    return self._json(400, {"error": "bad json"})
+                    return self.json(400, {"error": "bad json"})
                 project_id = data.get("project")
                 scene_id = data.get("scene", "s1")
                 if not project_id:
-                    return self._json(400, {"error": "project required"})
+                    return self.json(400, {"error": "project required"})
                 state = review_state(project_id, scene_id)
                 if state is None:
-                    return self._json(404, {"error": "not found"})
+                    return self.json(404, {"error": "not found"})
                 try:
                     _scene, version = state.scene(data.get("v"))
                 except Exception as e:
@@ -1749,25 +1682,25 @@ def make_server(
                     approved_scenes=project.approved_scenes,
                 )
                 log.info("approved project=%s scene=%s version=%s", project_id, scene_id, version.id)
-                return self._json(200, {"project": meta, "version": version.id})
+                return self.json(200, {"project": meta, "version": version.id})
 
             if u.path == "/api/keep":
-                if not self._same_origin():
+                if not self.same_origin():
                     return
                 try:
-                    data = json.loads(self._read_body().decode("utf-8") or "{}")
+                    data = json.loads(self.read_body().decode("utf-8") or "{}")
                 except json.JSONDecodeError:
-                    return self._json(400, {"error": "bad json"})
+                    return self.json(400, {"error": "bad json"})
                 preset = data.get("preset")
                 if preset is not None and (not isinstance(preset, str) or preset not in KEEP_PRESETS):
-                    return self._json(400, {"error": "unknown preset"})
+                    return self.json(400, {"error": "unknown preset"})
                 project_id = data.get("project")
                 scene_id = data.get("scene", "s1")
                 if not project_id:
-                    return self._json(400, {"error": "project required"})
+                    return self.json(400, {"error": "project required"})
                 state = review_state(project_id, scene_id)
                 if state is None:
-                    return self._json(404, {"error": "not found"})
+                    return self.json(404, {"error": "not found"})
                 try:
                     scene, _ = state.scene()
                     if preset:
@@ -1785,27 +1718,27 @@ def make_server(
                     )
                     state._preview.clear()
                     state._tex.clear()
-                    return self._json(200, {"version": json.loads(v.model_dump_json())})
+                    return self.json(200, {"version": json.loads(v.model_dump_json())})
                 except Exception as e:
                     return self._fail(500, e)
 
             if u.path == "/api/edit":
-                if not self._same_origin():
+                if not self.same_origin():
                     return
                 try:
-                    data = json.loads(self._read_body(96 << 20).decode("utf-8") or "{}")
+                    data = json.loads(self.read_body(96 << 20).decode("utf-8") or "{}")
                 except json.JSONDecodeError:
-                    return self._json(400, {"error": "bad json"})
+                    return self.json(400, {"error": "bad json"})
                 project_id = data.get("project")
                 scene_id = data.get("scene", "s1")
                 prompt = (data.get("prompt") or "").strip()
                 if not project_id:
-                    return self._json(400, {"error": "project required"})
+                    return self.json(400, {"error": "project required"})
                 if not prompt and not data.get("intent"):
-                    return self._json(400, {"error": "prompt required"})
+                    return self.json(400, {"error": "prompt required"})
                 state = review_state(project_id, scene_id)
                 if state is None:
-                    return self._json(404, {"error": "not found"})
+                    return self.json(404, {"error": "not found"})
                 try:
                     result = run_edit(
                         state.root,
@@ -1827,47 +1760,47 @@ def make_server(
                     state._preview.clear()
                     state._tex.clear()
                 if result.status == "failed" and result.error in {"invalid_attachment", "invalid_svg", "invalid_glb"}:
-                    return self._json(422, result.to_json())
-                return self._json(200, result.to_json())
+                    return self.json(422, result.to_json())
+                return self.json(200, result.to_json())
 
             if u.path == "/api/agent":
-                if not self._same_origin():
+                if not self.same_origin():
                     return
                 data = self._bounded_json(2 * 1024 * 1024)
                 if data is None:
                     return
                 if int(self.headers.get("Content-Length", "0")) > 64 * 1024 and "ui_context" not in data:
-                    return self._json(413, {"error": "request body is too large"})
+                    return self.json(413, {"error": "request body is too large"})
                 project_id = data.get("project")
                 requested_scene_id = data.get("scene", "s1")
                 raw_message = data.get("message")
                 message = raw_message.strip() if isinstance(raw_message, str) else ""
                 if not isinstance(project_id, str) or not re.fullmatch(r"[A-Za-z0-9_-]{1,128}", project_id):
-                    return self._json(400, {"error": "project required"})
+                    return self.json(400, {"error": "project required"})
                 if not isinstance(requested_scene_id, str) or not re.fullmatch(r"[A-Za-z0-9_-]{1,128}", requested_scene_id):
-                    return self._json(400, {"error": "scene required"})
+                    return self.json(400, {"error": "scene required"})
                 if not message:
-                    return self._json(400, {"error": "message required"})
+                    return self.json(400, {"error": "message required"})
                 if len(message.encode("utf-8")) > MAX_HISTORY_BYTES:
-                    return self._json(413, {"error": "message is too large"})
+                    return self.json(413, {"error": "message is too large"})
                 try:
                     ui_context = validate_ui_context(data.get("ui_context"))
                 except UIContextError as exc:
-                    return self._json(413 if "too large" in str(exc) else 400, {"error": str(exc)})
+                    return self.json(413 if "too large" in str(exc) else 400, {"error": str(exc)})
                 root = project_dir(workspace, project_id)
                 try:
                     workspace_real = workspace.resolve()
                     root_real = root.resolve(strict=True)
                     if root.is_symlink() or root_real.parent != workspace_real or not root_real.is_dir():
-                        return self._json(404, {"error": "not found"})
+                        return self.json(404, {"error": "not found"})
                 except OSError:
-                    return self._json(404, {"error": "not found"})
+                    return self.json(404, {"error": "not found"})
                 root = root_real
                 meta = load_meta(workspace, project_id)
                 if meta is None:
-                    return self._json(404, {"error": "not found"})
+                    return self.json(404, {"error": "not found"})
                 if meta.get("id") is not None and meta.get("id") != project_id:
-                    return self._json(404, {"error": "not found"})
+                    return self.json(404, {"error": "not found"})
                 try:
                     project = load_project(root)
                     scene_id = requested_scene_id
@@ -1910,7 +1843,7 @@ def make_server(
                                   "options": {"ui": meta.get("reference") == "ui"},
                                   "out_root": str(root), "workspace": str(workspace), "project_id": resolved_project_id},
                         )
-                        job = JOBS.submit("analyze", spec=spec, project_id=resolved_project_id, scene_id=resolved_scene_id, stage="frames")
+                        job = jobs.submit("analyze", spec=spec, project_id=resolved_project_id, scene_id=resolved_scene_id, stage="frames")
                     elif kind in ("render", "export"):
                         raise ValueError("render/export plans require browser approval")
                     else:
@@ -1925,7 +1858,7 @@ def make_server(
                     version=resolved_version,
                     workspace=workspace,
                     project_id=resolved_project_id,
-                    jobs=JOBS,
+                    jobs=jobs,
                     submit_job=submit_agent_job,
                     prepare_render=prepare_agent_render,
                     has_attachment=isinstance(raw_summary, dict) and bool(raw_summary.get("attachments") or raw_summary.get("attachment")),
@@ -1954,52 +1887,52 @@ def make_server(
                     ver = (res.get("payload") or {}).get("version")
                     if ver and ver.get("id"):
                         write_meta(workspace, project_id, status="review", version=ver["id"], scene=scene_id)
-                return self._json(200, turn.to_json())
+                return self.json(200, turn.to_json())
 
             if u.path == "/api/correct":
-                if not self._same_origin():
+                if not self.same_origin():
                     return
                 try:
-                    data = json.loads(self._read_body(16 << 20).decode("utf-8") or "{}")
+                    data = json.loads(self.read_body(16 << 20).decode("utf-8") or "{}")
                 except json.JSONDecodeError:
-                    return self._json(400, {"error": "bad json"})
+                    return self.json(400, {"error": "bad json"})
                 project_id = data.get("project")
                 scene_id = data.get("scene", "s1")
                 if not project_id:
-                    return self._json(400, {"error": "project required"})
+                    return self.json(400, {"error": "project required"})
                 state = review_state(project_id, scene_id)
                 if state is None:
-                    return self._json(404, {"error": "not found"})
+                    return self.json(404, {"error": "not found"})
                 op = data.get("op")
-                if op not in CORRECTION_OPS:
-                    return self._json(400, {"error": f"unknown op {op!r}; expected one of {sorted(CORRECTION_OPS)}"})
+                if op not in corrections.CORRECTION_OPS:
+                    return self.json(400, {"error": f"unknown op {op!r}; expected one of {sorted(corrections.CORRECTION_OPS)}"})
                 args = data.get("args", {})
                 if not isinstance(args, dict):
-                    return self._json(400, {"error": "correction args must be an object"})
+                    return self.json(400, {"error": "correction args must be an object"})
                 requested_version = args.get("version")
                 if requested_version is not None and not isinstance(requested_version, str):
-                    return self._json(400, {"error": "correction version must be a string"})
+                    return self.json(400, {"error": "correction version must be a string"})
                 try:
                     requested_scene, _ = state.scene(requested_version)
                 except StopIteration:
-                    return self._json(400, {"error": "unknown correction scene version"})
+                    return self.json(400, {"error": "unknown correction scene version"})
                 element_ids = {element.id for element in requested_scene.elements}
                 for field in ("element_id", "object_id", "from_id", "to_id"):
                     if field in args and (not isinstance(args[field], str) or args[field] not in element_ids):
-                        return self._json(400, {"error": f"unknown correction {field}: {args[field]!r}"})
+                        return self.json(400, {"error": f"unknown correction {field}: {args[field]!r}"})
                 if args.get("version") and args["version"] != state.scene()[1].id:
-                    return self._json(409, {"error": "Select the latest version to make corrections."})
+                    return self.json(409, {"error": "Select the latest version to make corrections."})
                 try:
                     state.run_correction(op, args)
                 except RuntimeError:
-                    return self._json(409, {"error": "a correction is already running"})
+                    return self.json(409, {"error": "a correction is already running"})
                 except (ValidationError, json.JSONDecodeError, TypeError) as exc:
                     return self._fail(400, exc, "invalid_request")
                 except ValueError as exc:
-                    return self._json(400, {"error": str(exc)})
-                return self._json(202, {"job": state.job})
+                    return self.json(400, {"error": str(exc)})
+                return self.json(202, {"job": state.job})
 
-            return self._json(404, {"error": "not found"})
+            return self.json(404, {"error": "not found"})
 
         def do_DELETE(self):
             u = urlparse(self.path)
@@ -2009,54 +1942,58 @@ def make_server(
                 return
             m = re.fullmatch(r"/api/projects/([^/]+)", u.path)
             if m:
-                if not self._same_origin():
+                if not self.same_origin():
                     return
                 pid = m.group(1)
                 try:
                     root = _safe_render_project(workspace, pid)
                 except ValueError:
-                    return self._json(400, {"error": "invalid_request"})
+                    return self.json(400, {"error": "invalid_request"})
                 except FileNotFoundError:
-                    return self._json(404, {"error": "not found"})
-                meta_del = load_meta(workspace, pid) or {}
-                job = existing_analyze_job(pid, meta_del)
-                launch_job = JOBS.for_project(pid, "launch")
+                    return self.json(404, {"error": "not found"})
+                job = existing_analyze_job(pid, load_meta(workspace, pid) or {}, jobs)
+                launch_job = jobs.for_project(pid, "launch")
                 if (job is not None and job.status in ("queued", "running")) or (
                     launch_job is not None and launch_job.status in ("queued", "running")
                 ):
-                    return self._json(409, {"error": "job_running"})
+                    return self.json(409, {"error": "job_running"})
                 for key in [k for k in review_states if k[0] == pid]:
                     review_states.pop(key, None)
                 try:
                     shutil.rmtree(root)
                 except OSError as e:
                     log.error("delete project=%s failed: %s", pid, describe(e))
-                    return self._json(500, {"error": "delete_failed"})
+                    return self.json(500, {"error": "delete_failed"})
                 log.info("project %s deleted", pid)
-                return self._json(200, {"deleted": pid})
-            return self._json(404, {"error": "not found"})
+                return self.json(200, {"deleted": pid})
+            return self.json(404, {"error": "not found"})
         def do_PUT(self):
             u = urlparse(self.path)
             if ae_routes.handle_put(self, u):
                 return
-            return self._json(404, {"error": "not found"})
+            return self.json(404, {"error": "not found"})
 
         def do_PATCH(self):
-            return self._json(404, {"error": "not found"})
+            return self.json(404, {"error": "not found"})
+
 
     class Server(ThreadingHTTPServer):
+        def __init__(self, server_address, handler_class, routes):
+            super().__init__(server_address, handler_class)
+            self.ae_routes = routes
+
         def server_close(self):
             try:
                 super().server_close()
             finally:
-                if hasattr(self, "ae_routes"):
-                    self.ae_routes.close()
+                self.ae_routes.close()
 
-    server = Server((host, port), H)
+    ae_routes = AERoutes(workspace)
     try:
-        ae_routes = AERoutes(workspace)
+        server = Server((host, port), H, ae_routes)
     except Exception:
-        server.server_close()
+        ae_routes.close()
         raise
-    server.ae_routes = ae_routes
+    server.oauth_flow = oauth_flow
+    server.jobs = jobs
     return server

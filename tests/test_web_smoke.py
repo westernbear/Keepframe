@@ -7,7 +7,7 @@ def test_library_and_review_render(tmp_path):
     from playwright.sync_api import sync_playwright
     from keepframe.web.demo import ensure_demo_project
     from keepframe.web.server import make_server
-    from tests.test_web_ingest import _mp4
+    from tests.support import mp4_clip as _mp4
     import threading
 
     row = ensure_demo_project(tmp_path)
@@ -50,7 +50,7 @@ def test_library_routes_uploaded_and_analyzing_projects(tmp_path):
     import threading
     from keepframe.web.server import make_server
     from keepframe.web.workspace import create_project, write_meta
-    from tests.test_web_ingest import _mp4
+    from tests.support import mp4_clip as _mp4
     from playwright.sync_api import sync_playwright
 
     video = tmp_path / "upload.mp4"
@@ -89,7 +89,7 @@ def test_library_routes_all_project_statuses(tmp_path):
     import threading
     from keepframe.web.server import make_server
     from keepframe.web.workspace import create_project, write_meta
-    from tests.test_web_ingest import _mp4
+    from tests.support import mp4_clip as _mp4
     from playwright.sync_api import sync_playwright
 
     video = tmp_path / "upload.mp4"
@@ -187,7 +187,7 @@ def test_ingest_submits_the_latest_displayed_estimate_snapshot(tmp_path):
     import json
     import threading
     from keepframe.web.server import make_server
-    from tests.test_web_ingest import _mp4
+    from tests.support import mp4_clip as _mp4
     from playwright.sync_api import sync_playwright
 
     video = tmp_path / "upload.mp4"
@@ -244,7 +244,7 @@ def test_ingest_submits_the_latest_displayed_estimate_snapshot(tmp_path):
 def test_full_video_confirmation_is_invalidated_by_mode_and_range_changes(tmp_path):
     import threading
     from keepframe.web.server import make_server
-    from tests.test_web_ingest import _mp4
+    from tests.support import mp4_clip as _mp4
     from playwright.sync_api import sync_playwright
 
     video = tmp_path / "upload.mp4"
@@ -306,7 +306,7 @@ def test_library_delete_asks_first_and_removes_the_row(tmp_path):
     from playwright.sync_api import sync_playwright
     from keepframe.web.server import make_server
     from keepframe.web.workspace import create_project
-    from tests.test_web_ingest import _mp4
+    from tests.support import mp4_clip as _mp4
 
     video = tmp_path / "upload.mp4"
     _mp4(video)

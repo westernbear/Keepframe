@@ -1,5 +1,5 @@
 import time
-from keepframe.web.jobs import JobStore
+from keepframe.jobs import JobStore
 
 
 def test_for_project_returns_latest_analyze_job():

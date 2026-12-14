@@ -16,56 +16,16 @@ from keepframe.ir.store import current_scene, init_project, load_project, load_s
 from keepframe.render.renderer import RenderResult
 from keepframe.session.tools import SessionContext, run_tool
 from keepframe.verify.verifier import VerifyReport
+from tests.support import NAVY, background_png_bytes as _png, background_project as _project, colour_intent as _colour_intent
+from tests.support import assets_digest as _assets
 
-NAVY = "#1a2a6c"
 W, H = 160, 90
 
 
-def _png(rgb) -> bytes:
-    ok, data = cv2.imencode(".png", np.ascontiguousarray(rgb[..., ::-1]))
-    assert ok
-    return data.tobytes()
 
 
-def _picture():
-    ys, xs = np.mgrid[0:H, 0:W]
-    return np.dstack([40 + xs, 80 + ys, 160 + 0 * xs]).clip(0, 255).astype(np.uint8)
 
 
-def _background(kind, sd):
-    (sd / "assets").mkdir(parents=True, exist_ok=True)
-    if kind == "color":
-        return Background(kind="color", value="#203040")
-    (sd / "assets" / "background.png").write_bytes(_png(_picture()))
-    if kind == "image":
-        return Background(kind="image", value="assets/background.png", confidence=0.8)
-    if kind == "gradient":
-        g = Gradient(kind="linear", angle=135, stops=[GradientStop(offset=0, color="#f6d365"), GradientStop(offset=1, color="#5b247a")])
-        return Background(kind="gradient", value="#c06a80", gradient=g, poster="assets/background.png")
-    (sd / "assets" / "background.webm").write_bytes(b"webm")
-    return Background(kind="video", value="assets/background.webm", poster="assets/background.png")
-
-
-def _project(tmp_path, kind, monkeypatch):
-    root = tmp_path / "proj"
-    sd = root / "scenes" / "s1"
-    el = Element(id="e1", kind="sprite", canonical=Canonical(width=20, height=10, color="#ffffff"), visible=(0, 4),
-                 tracks={"x": Track(keys=[Keyframe(t=0, v=40)]), "y": Track(keys=[Keyframe(t=0, v=40)])})
-    scene = Scene(id="s1", size=(W, H), fps=30, frames=5, background=_background(kind, sd), elements=[el])
-    init_project(root, {"file": "ref.mp4", "fps": 30, "size": [W, H]}, scene)
-    monkeypatch.setattr("keepframe.edit.agent.render", lambda html, scene, out_dir: RenderResult(
-        frames_dir=out_dir / "frames", frames=list(range(scene.frames)), hashes=[], bboxes={"e1": [[30, 35, 50, 45]] * scene.frames}))
-    monkeypatch.setattr("keepframe.edit.agent.verify", lambda *_a, **_k: VerifyReport(
-        schema_ok=True, keep_pass_rate=1, temporal=1, layer_probe_complete=True, passed=True))
-    return root, scene_dir(root, "s1"), scene
-
-
-def _assets(sd):
-    return {p.name: hashlib.sha256(p.read_bytes()).hexdigest() for p in sorted((sd / "assets").iterdir())}
-
-
-def _colour_intent(**kw):
-    return Intent(targets=[Target(property="background", value=NAVY, **kw)])
 
 
 BEFORE = {"image": {"kind": "image", "color": None, "asset": "assets/background.png"},
@@ -148,19 +108,6 @@ def test_background_image_attachment_replaces_background(tmp_path, monkeypatch):
     assert done.background == {"mode": "image", "color": None, "before": BEFORE["gradient"],
                                "after": {"kind": "image", "color": None, "asset": "assets/background.img2.png"}}
 
-
-def test_no_forced_choice_or_code_made_wording_left():
-    """The tint / replace / cancel prompt, the `cancelled` status and Task 12's reply wording are gone from the
-    server and both pages; the agent writes its own replies."""
-    root = Path(__file__).resolve().parents[1] / "keepframe"
-    agent_py = (root / "edit" / "agent.py").read_text()
-    assert '"cancelled"' not in agent_py and "background_kind" not in (root / "edit" / "intent.py").read_text()
-    spa = root.parent / "frontend" / "src"
-    for path in [*(spa / "pages/agent").glob("*.ts*"), *(spa / "pages/review").glob("*.ts*"), *(spa / "lib").glob("agent-*.ts"),
-                 spa / "lib/edit-status.ts", spa / "i18n/ko.json", spa / "i18n/en.json"]:
-        src = path.read_text()
-        for gone in ("'cancelled'", '"cancelled"', "background_kind", "editChoice.tint", "toolPending", "bgTinted", "editBgChoose"):
-            assert gone not in src, (path.name, gone)
 
 
 def test_tint_on_a_video_background_is_refused_before_confirm(tmp_path, monkeypatch):

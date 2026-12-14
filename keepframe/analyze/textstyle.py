@@ -18,6 +18,9 @@ from ..ir.schema import AlphaStop, Fade, Gradient, GradientStop, TextEffect, Tex
 from ..log import describe, get
 from . import matting
 from .plane import tilted_raw
+from .textmeasure import SOLID_A, _K3, _a01, _components, _line_groups, cap_height, stroke_width
+from ..fonts.match import TextJob
+from ..fonts.registry import FontRegistry
 
 log = get("keepframe.analyze.textstyle")
 
@@ -25,7 +28,6 @@ STYLE_FAILED = "style_failed"   # `style_error` of a text whose style analysis f
 
 INTERIOR_K = 0.35            # fill interior = α > 0.5 eroded by this × stroke width …
 THIN_PX = 3.0                # … unless strokes are thinner: then the most opaque decile
-SOLID_A = 0.5
 INK_A = 0.05                 # α above this is glyph; effects are measured outside it
 GRADIENT_DROP = 0.40         # a linear fill gradient must cut the interior SSE by this …
 GRADIENT_DE = 6.0            # … and its stops differ by at least this ΔE76
@@ -57,70 +59,6 @@ UNFILLED = 0.2               # stroke centres the fill does not draw over this s
 EFFECT_FRAMES = 4            # frames averaged for the effect crop
 CAP_WORK = 48.0              # effects are searched at a scale where the cap height is at most this
 OPACITIES = np.round(np.arange(0.05, 1.0001, 0.05), 2)
-_K3 = np.ones((3, 3), np.uint8)
-
-
-# --- glyph measures -----------------------------------------------------------------------------------------------
-
-def _a01(alpha) -> np.ndarray:
-    a = np.asarray(alpha, np.float32)
-    return a / 255.0 if a.size and a.max() > 1.5 else a
-
-
-def stroke_width(alpha) -> float:
-    """Stroke (stem) width in px: 2 × the median distance-transform value on ridge pixels of α > 0.5, measured on a
-    bilinear upsample (sub-pixel edges). The texture border counts as outside."""
-    a = _a01(alpha)
-    h, w = a.shape
-    s = int(np.clip(math.ceil(360.0 / max(1, h)), 2, 8))
-    while s > 1 and h * w * s * s > 6_000_000:
-        s -= 1
-    up = cv2.resize(a, (w * s, h * s), interpolation=cv2.INTER_LINEAR) if s > 1 else a
-    m = np.pad(up > SOLID_A, 1)
-    if not m.any():
-        return 0.0
-    dt = cv2.distanceTransform(m.astype(np.uint8), cv2.DIST_L2, cv2.DIST_MASK_PRECISE)[1:-1, 1:-1]
-    ridge = (dt > 0) & (dt >= cv2.dilate(dt, _K3) - 1e-4)
-    v = dt[ridge]
-    return float(max(0.0, (2.0 * np.median(v) - 0.5) / s)) if v.size else 0.0
-
-
-def _components(a: np.ndarray, thr: float):
-    n, lab, stats, _ = cv2.connectedComponentsWithStats((a > thr).astype(np.uint8), connectivity=8)
-    if n <= 1:
-        return lab, np.zeros((0, 5), np.int64), np.zeros(0, np.int64)
-    st = stats[1:]
-    keep = st[:, cv2.CC_STAT_AREA] >= max(2, 0.01 * st[:, cv2.CC_STAT_AREA].max())
-    return lab, st[keep], np.flatnonzero(keep) + 1
-
-
-def _line_groups(st: np.ndarray, k: int) -> list[np.ndarray]:
-    """Indices of components per text line: split the vertical centres at the k − 1 widest gaps."""
-    if k <= 1 or len(st) < k:
-        return [np.arange(len(st))]
-    cy = st[:, cv2.CC_STAT_TOP] + st[:, cv2.CC_STAT_HEIGHT] / 2
-    order = np.argsort(cy)
-    gaps = np.diff(cy[order])
-    cuts = np.sort(np.argsort(gaps)[-(k - 1):]) + 1
-    return [order[s] for s in np.split(np.arange(len(order)), cuts)]
-
-
-def cap_height(alpha, lines: int = 1) -> float:
-    """Cap height in px: per line, the baseline is the median component bottom; the 90th percentile height above it of
-    the components sitting on it (descenders, quotes and dots left out). Median over lines."""
-    a = _a01(alpha)
-    _, st, _ = _components(a, SOLID_A)
-    if not len(st):
-        return 0.0
-    out = []
-    for g in _line_groups(st, max(1, lines)):
-        top, hh = st[g, cv2.CC_STAT_TOP].astype(np.float64), st[g, cv2.CC_STAT_HEIGHT].astype(np.float64)
-        bottom = top + hh
-        base = float(np.median(bottom))
-        on = np.abs(bottom - base) <= max(1.5, 0.08 * hh.max())
-        heights = base - top[on] if on.any() else hh
-        out.append(float(np.percentile(heights, 90)))
-    return float(np.median(out))
 
 
 def glyph_centres(alpha, text: str) -> list[float] | None:
@@ -164,8 +102,6 @@ def glyph_centres(alpha, text: str) -> list[float] | None:
             out.append(round(float((wts * xs).sum() / max(wts.sum(), 1e-9)), 3))
     return out
 
-
-# --- fill, gradient, fade -----------------------------------------------------------------------------------------
 
 def _disc(r: int) -> np.ndarray:
     return cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (2 * r + 1, 2 * r + 1))
@@ -446,8 +382,6 @@ def _fill_coverage(a: np.ndarray, F: np.ndarray, fill, sim: np.ndarray) -> np.nd
     return cov
 
 
-# --- effects ------------------------------------------------------------------------------------------------------
-
 def _predict(alpha, fill, effects, B, fade=None):
     """The frame the renderer would draw: compose_text over B (0..255), and the total α."""
     rgba = compose_text(alpha, fill, effects)
@@ -623,8 +557,6 @@ def fit_effects(I, B, alpha, fill_rgb, cap: float, *, valid=None, fade=None) -> 
     return effects
 
 
-# --- the element --------------------------------------------------------------------------------------------------
-
 def _effect_crop(raw, alpha_tex, frames, plate, others_at, pad: int, meta: TextureMeta):
     """I and B averaged over up to 4 of the matted frames, warped into the texture space padded by `pad`."""
     pool = [f for f in meta.frames if 0 <= f < min(len(raw), len(frames)) and np.isfinite(raw[f, :2]).all()]
@@ -764,14 +696,11 @@ def analyse_text_style(rgba, meta: TextureMeta | None, frames, plate, raw, text:
     return style, hexv, info
 
 
-# --- the pipeline phase -------------------------------------------------------------------------------------------
-
 def _font_job(k: str, p: dict, style: TextStyle | None, info: dict | None, colour: str | None = None):
     """The font-matching input of a text element: the glyph coverage the style analysis left (the texture's alpha
     when it failed, or for a tilted title: D14 skips its effect crop, so its coverage, with no plate to model a fade
     or a ramp on, drops the glyphs they lighten; V2: seed 10's faded right half went, the fit spread the whole string
     over the rest and started it 149 px left of its box), with its stroke ratio and glyph centres."""
-    from ..fonts.match import TextJob
     text = p.get("text") or ""
     if info is not None and not tilted_raw(p.get("raw")):
         alpha, centres, ratio = info["alpha"], info.get("centres"), style.stroke_ratio if style is not None else None
@@ -806,7 +735,6 @@ def style_props(props: dict, frames: np.ndarray, plate, *, workers: int = 4, fon
     codes only (they ship in project ZIPs and reach the browser); exception details go to the server log, paths
     cut."""
     from ..fonts import match as fontmatch
-    from ..fonts.registry import FontRegistry
     registry = fonts or FontRegistry()
     t0 = time.perf_counter()
     elements = [k for k, p in props.items() if not k.startswith("_") and isinstance(p, dict) and "canon" in p and "raw" in p]

@@ -8,7 +8,7 @@ from keepframe.ir.colour import hex_to_rgb8
 from keepframe.ir.schema import Background, Keyframe, Track
 from keepframe.ir.tracks import eval_props
 from keepframe.qa.metrics import glyph_colour_delta
-from tests.test_matting import _disc, _frames, _glyphs, _grad, _plate, _scene, _split
+from tests.support import matting_disc as _disc, matting_frames as _frames, matting_glyphs as _glyphs, matting_grad as _grad, matting_plate as _plate, matting_scene as _scene, matting_split as _split
 
 FILL = "#a8001c"
 N = 24

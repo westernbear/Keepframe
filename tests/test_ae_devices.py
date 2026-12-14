@@ -525,7 +525,7 @@ def test_corrupt_file_fails_loudly_without_overwriting(tmp_path, contents):
 
 def test_final_font_cap_keeps_order_and_drops_invalid_kept_entries(store, tmp_path):
     from tests.ae_fake_runner import run_jsx
-    from tests.test_ae_host_sync import HOST
+    from tests.support import HOST
 
     state = tmp_path / "ae.json"
     state.write_text(json.dumps({"app": {"fonts": [[

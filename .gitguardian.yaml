@@ -1,0 +1,3 @@
+secret:
+  ignored_paths:
+    - "keepframe/web/static/app/assets/**"

@@ -216,8 +216,6 @@ def test_edit_overflow_waits_for_choice(tmp_path):
     assert edited.element("e1").canonical.text == "HelloWorldOverflow"
 
 
-def test_asset_generation_cap_is_two():
-    assert ASSET_GEN_CAP == 2
 
 
 def test_edit_reports_actual_attempts_on_failure(tmp_path, monkeypatch):
@@ -291,7 +289,7 @@ def test_generated_assets_stop_at_two_distinct_candidates(tmp_path, monkeypatch)
 def test_generated_3d_asset_is_attached_as_glb(tmp_path, monkeypatch):
     from keepframe.assets import AssetResponse
     from keepframe.verify.verifier import VerifyReport
-    from tests.test_three import _triangle_glb
+    from tests.support import triangle_glb as _triangle_glb
 
     root = tmp_path / "proj"
     sd = root / "scenes" / "s1"

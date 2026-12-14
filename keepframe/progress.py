@@ -43,6 +43,8 @@ def remaining_eta(stage: str, total: int | None) -> int | None:
 
 
 def report_stage(name: str, detail: str | None = None) -> None:
+    if name not in STAGES:
+        raise ValueError(f"unknown stage {name!r}; stages are {', '.join(STAGES)}")
     extra = f" {detail}" if detail else ""
     log.info("stage=%s%s", name, extra)
     fn = _on_stage.get()

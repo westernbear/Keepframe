@@ -25,11 +25,10 @@ from typing import BinaryIO
 
 from ..ir.schema import FONT_FAMILY_RE, POSTSCRIPT_RE
 from ..log import get, scrub_paths
-from .registry import _FILE_RE
+from .registry import MAX_FONT_BYTES, _FILE_RE
 from .sfnt import MAX_SFNT_BYTES, child_env as _child_env   # no API keys reach the check child
 
 log = get("keepframe.fonts")
-MAX_FONT_BYTES = 20 * 2**20
 MAX_PROJECT_FONTS = 100
 FONT_UPLOAD_TOTAL_S = 600         # the whole body, on top of the connection's idle timeout
 MAX_GLYPHS = 65535
@@ -165,8 +164,6 @@ def sweep_scene_assets(scene_dir: Path) -> None:
     sweep(Path(scene_dir) / "assets", ".font-*.tmp")
 
 
-# --- checks on the raw bytes --------------------------------------------------------------------------------------
-
 def _check_magic(data: bytes, ext: str) -> None:
     if data[:4] == b"ttcf":
         raise FontRejected("bad_type", "font collections are not supported")
@@ -250,8 +247,6 @@ def check_woff2(data: bytes) -> None:
         if _bounded_brotli(data[meta_offset:meta_offset + meta_length], meta_orig) != meta_orig:
             raise FontRejected("bad_tables", "WOFF2 metadata shorter than declared")
 
-
-# --- table checks, in a child process ------------------------------------------------------------------------------
 
 def _clean(value: str | None, limit: int) -> str:
     return " ".join("".join(c if c.isprintable() else " " for c in (value or "")).split())[:limit]
@@ -478,8 +473,6 @@ def inspect_font(path: Path, filename: str) -> dict:
             "category": meta["category"], "ext": ext, "sha256": sha, "bytes": size, "latin": bool(meta["latin"]),
             "hangul": bool(meta["hangul"])}
 
-
-# --- the index ----------------------------------------------------------------------------------------------------
 
 @contextlib.contextmanager
 def _index_lock(fonts_dir: Path):

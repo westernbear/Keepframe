@@ -164,8 +164,6 @@ def baselines(face: FontFace, size_px: float, line_h: float, n: int, dy: float =
     return [math.floor(lu(dy) + b0 + k * lu(line_h) + 0.5) for k in range(n)]
 
 
-# --- font resolution -----------------------------------------------------------------------------------------
-
 @functools.lru_cache(maxsize=64)
 def _file_face(path: str, mtime: float, family: str, postscript: str | None) -> FontFace:
     info = _info(path, 0, mtime)
@@ -249,8 +247,6 @@ def split_runs(line: str, fonts: TextFonts) -> list[tuple[str, bool]]:
             runs.append((ch, fb))
     return runs
 
-
-# --- glyph layout and coverage ----------------------------------------------------------------------------------
 
 @functools.lru_cache(maxsize=64)
 def _pil_font(path: str, index: int, size: float, weight: int, mtime: float):
@@ -441,8 +437,6 @@ def glyph_alpha(lines: Sequence[str], size_px: float, faces: Sequence[FontFace],
                       _clamp(fallback_scale, *FALLBACK_SCALE, default=1.0) if fallback else 1.0)
     return _render_alpha(lines, size_px, fonts, tracking_em=tracking_em, shear_deg=shear_deg, box=box, dx=dx, dy=dy, pad=pad)
 
-
-# --- paint ----------------------------------------------------------------------------------------------------
 
 def _shift(a: np.ndarray, dx: float, dy: float) -> np.ndarray:
     if not dx and not dy:

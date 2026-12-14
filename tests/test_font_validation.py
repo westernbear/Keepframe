@@ -14,8 +14,8 @@ from keepframe.ir.store import current_scene, init_project, load_project, load_s
 from keepframe.jobs import JobStore, ThreadRunner
 from keepframe.session.agent import SessionTurn
 from keepframe.session.llm import NullClient
-from tests.test_web_agent import _post
-from tests.test_web_server import get, start
+from tests.support import post_json as _post
+from tests.support import get, start
 
 
 INVALID_INPUT_FAMILIES = ["x;color:red", "Noto_Sans", "x" * 65, "", "   ", None, 123]
@@ -116,7 +116,6 @@ def test_agent_job_callback_rejects_correct_without_new_version(font_project, mo
         submitted.append(args[0])
         return original_submit(*args, **kwargs)
     monkeypatch.setattr(store, "submit", track_submit)
-    monkeypatch.setattr("keepframe.web.server.JOBS", store)
     monkeypatch.setattr("keepframe.web.server.make_llm", lambda *_: NullClient())
 
     def submit_correction(_self, ctx, _message, _history):
@@ -125,7 +124,7 @@ def test_agent_job_callback_rejects_correct_without_new_version(font_project, mo
         return SessionTurn(reply="submitted", results=[{"payload": {"job": job}}])
 
     monkeypatch.setattr("keepframe.web.server.SessionAgent.turn", submit_correction)
-    srv = start(root.parent)
+    srv = start(root.parent, jobs=store)
     try:
         code, body = _post(srv, "/api/agent", {"project": "p1", "scene": "s1", "message": "correct"})
     finally:

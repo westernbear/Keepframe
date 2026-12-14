@@ -9,9 +9,11 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from ..log import get, scrub_paths
+from .system import font_match, resolve_families
 
 log = get("keepframe.fonts")
 ROOT = Path(__file__).resolve().parent
+MAX_FONT_BYTES = 20 * 2**20  # uploads (and therefore subset sources) are <= 20 MiB; bundled files <= 5.9 MB
 _FILE_RE = re.compile(r"^[0-9a-f]{64}\.(ttf|otf|woff2?)$")
 _HANGUL_BY_CATEGORY = {
     "geometric_sans": "Pretendard", "neo_grotesque": "Pretendard", "condensed_sans": "Pretendard",
@@ -112,11 +114,10 @@ class FontRegistry:
 
     def _system_face(self, family: str) -> FontFace | None:
         # fontconfig answers every query with a best match, so accept only an exact family name
-        from ..edit.textraster import _font_match, resolve_families
         if family.casefold() not in {n.casefold() for n in resolve_families(family)}:
             return None
         try:
-            path, index = _font_match(family, False)
+            path, index = font_match(family, False)
         except LookupError:
             return None
         return FontFace(family, "system", Path(path), index)

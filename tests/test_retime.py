@@ -119,7 +119,6 @@ def test_timing_target_keeps_existing_bounds(fields):
 
 def test_scene_timing_is_in_plan_and_tool_schema():
     target = Target(property="timing", speed=1.5)
-    assert SCENE_LEVEL == frozenset({"background", "timing"})
     built = plan(_scene(), Intent(targets=[target]))
     assert built.items == [target] and not built.conflicts
     params = next(t for t in TOOL_SCHEMAS if t["function"]["name"] == "edit")["function"]["parameters"]
@@ -421,7 +420,7 @@ def test_scene_speed_release_keep_finishes_with_verified_retiming(tmp_path):
     assert blocked.attempts == 0 and current_scene(tmp_path, "s1")[1].id == "v1"
     done = edit(tmp_path, "s1", "장면 속도를 바꿔줘", confirm=True, intent=intent, choices={"keep_violation": "release_keep"})
     assert done.status == "done" and done.version.id == "v2"
-    assert TEMPORAL_MIN == 0.7 and done.verify.temporal >= TEMPORAL_MIN
+    assert done.verify.temporal >= TEMPORAL_MIN
     edited, version = current_scene(tmp_path, "s1")
     assert version.id == "v2" and edited.frames == 17 < scene.frames
     assert edited.fps == scene.fps

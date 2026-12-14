@@ -6,16 +6,6 @@ const UPLOAD_LIMIT_BYTES = 512 * 1024 * 1024; // the server's upload cap
 const ANALYZE_START_KEY = "keepframe.analyze-start";
 const ANALYZE_ESTIMATE_KEY = "keepframe.analyze-estimate";
 
-export interface IngestState {
-  project: any;
-  mode: string;
-  estimateSnapshot: any;
-  fullConfirmed: boolean;
-  shortAcknowledged: boolean;
-  totalFrames: number;
-  fps: number;
-}
-
 function lastFrameIndex(totalFrames) { return Math.max(0, totalFrames - 1); }
 
 /** `startValue`/`endValue` are the raw range inputs (`[data-start]`, `[data-end]`). */

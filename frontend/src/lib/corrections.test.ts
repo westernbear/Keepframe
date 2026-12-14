@@ -24,9 +24,8 @@ describe('corrections', () => {
     expect(keepChanges(pending)).toEqual([{ pred: 'a', keep: false }, { pred: 'c', keep: true }])
   })
 
-  // Ported from tests/test_web_static.py::test_pending_solid_button_uses_edit_preview_and_confirmation (the edit
-  // form half: preview first, confirm submits the same intent; the inspector half is in inspector.test.ts, the
-  // click wiring is a phase-4 browser test)
+  // The edit-form half: preview first, confirm submits the same intent; the inspector half is in
+  // inspector.test.ts, and the click wiring is a phase-4 browser test.
   it('3D generation previews the edit first and only confirmation submits it', () => {
     const ctx = { projectId: 'p1', sceneId: 's1', versionId: 'v1', prompt: ' make 3d ', selectedId: 'e1', attachment: null, choices: {} }
     const preview = editBody({ ...ctx, confirm: false, pendingIntent: reference3dIntent('e1') })
@@ -52,7 +51,6 @@ describe('corrections', () => {
     expect(formatVerifyPair({})).toEqual({ k: '—', t: '—' })
   })
 
-  // Ported from tests/test_edit_background_facts.py::test_no_forced_choice_or_code_made_wording_left (edit-form part)
   it('keeps the removed tint/cancel wording out', () => {
     for (const gone of ['cancelled', 'background_kind', 'editChoice.tint', 'toolPending', 'bgTinted', 'editBgChoose']) {
       expect(source).not.toContain(gone)

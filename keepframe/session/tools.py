@@ -8,6 +8,7 @@ from typing import Any, Callable
 
 from ..analyze.constraints import KEEP_PRESETS
 from ..ir.store import current_scene, scene_dir
+from ..review.corrections import CORRECTION_OPS
 from ..log import describe as describe_exc, get
 from . import web
 
@@ -116,8 +117,8 @@ def _correction_problem(scene, op: str, a: Any) -> str | None:
 
 def _correct(ctx: SessionContext, args: dict[str, Any]) -> dict[str, Any]:
     op = args.get("op")
-    if op not in _CORRECT_ARGS:
-        return _fail(f"지원하지 않는 보정 연산 {op!r}입니다. reassign/mask/bbox/text 중 하나를 쓰세요.")
+    if op not in CORRECTION_OPS:
+        return _fail(f"지원하지 않는 보정 연산 {op!r}입니다. {'/'.join(CORRECTION_OPS)} 중 하나를 쓰세요.")
     correction_args = args.get("args", {})
     try:
         scene, _ = _current(ctx)
@@ -364,8 +365,8 @@ TOOL_SCHEMAS: list[dict[str, Any]] = [
     _fn("analyze", "레퍼런스 영상을 IR 장면으로 (재)분석한다.", {"mode": {"type": "string"}}, []),
     _fn(
         "correct",
-        "검수 보정 4연산(reassign/mask/bbox/text) 중 하나의 미리보기만 준비한다. 실행은 사용자가 브라우저에서 확인한 뒤에 일어난다.",
-        {"op": {"type": "string", "enum": ["reassign", "mask", "bbox", "text"]}, "args": {
+        f"검수 보정 {len(CORRECTION_OPS)}연산({'/'.join(CORRECTION_OPS)}) 중 하나의 미리보기만 준비한다. 실행은 사용자가 브라우저에서 확인한 뒤에 일어난다.",
+        {"op": {"type": "string", "enum": list(CORRECTION_OPS)}, "args": {
             "type": "object",
             "description": "op별 키만 넣는다. text: element_id(필수), text 또는 font. reassign: from_id, to_id, frames. "
                            "mask: object_id, frame, mask_png_base64. bbox: object_id, frame, bbox. 다른 키를 넣으면 거부된다.",

@@ -5,8 +5,7 @@
 (function () {
   const KF = window.KF;
   if (!KF) return;
-  const {el, esc, U, W, H, FPS, PORTRAIT, after} = KF;
-  const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+  const {el, esc, U, W, H, FPS, PORTRAIT, after, clamp, showAtZero} = KF;
 
   const css = `
 .m-flash-bg{position:absolute;inset:0;background:var(--bg)}
@@ -45,17 +44,6 @@
 .m-type-wrap{position:relative;text-align:left;font-family:var(--fh);font-weight:var(--hw);letter-spacing:-.03em;line-height:1.12;color:var(--fg);white-space:nowrap}
 .m-type-char{color:inherit}
 .m-type-char.hl{color:var(--primary)}
-.m-grid-title{margin-bottom:calc(10px*var(--U))}
-.m-grid-wrap{perspective:calc(2200px*var(--U));display:flex;justify-content:center;width:100%}
-.m-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:calc(24px*var(--U));width:min(calc(1440px*var(--U)),84%);transform-style:preserve-3d}
-.m-grid-wrap.is-portrait .m-grid{grid-template-columns:repeat(3,1fr);width:88%;gap:calc(20px*var(--U))}
-.m-pill{display:flex;align-items:center;justify-content:center;gap:calc(14px*var(--U));min-height:calc(112px*var(--U));
-  padding:calc(18px*var(--U)) calc(22px*var(--U));border-radius:var(--radius);background:var(--surface);border:1px solid var(--line);
-  font-family:var(--fh);font-weight:600;font-size:calc(34px*var(--U));letter-spacing:-.01em;color:var(--fg);text-align:center;box-sizing:border-box;
-  word-break:keep-all;box-shadow:0 calc(18px*var(--U)) calc(44px*var(--U)) rgba(0,0,0,.22);will-change:transform,opacity}
-.m-grid-wrap.is-portrait .m-pill{min-height:calc(128px*var(--U));font-size:calc(30px*var(--U))}
-.m-pill-icon{width:calc(30px*var(--U));height:calc(30px*var(--U));color:var(--primary);flex:0 0 auto}
-.m-pill-icon svg{width:100%;height:100%;display:block}
 `;
   const styleEl = document.createElement("style");
   styleEl.textContent = css;
@@ -63,7 +51,6 @@
 
   // GSAP does not render sets scheduled at exactly t=0 when the playhead starts there, so a shot that
   // opens the board must show its section with a plain inline style or frame 0 renders blank.
-  function showAtZero(root, c) { if (!c.t0) { root.style.opacity = "1"; root.style.visibility = "visible"; } }
 
   // caret blink driven by tl.set toggles (never CSS animation, so seeking stays deterministic)
   function blink(sub, node, t0, t1) {
@@ -73,7 +60,6 @@
     while (t + period < t1) { t += period; on = !on; sub.set(node, {opacity: on ? 1 : 0}, t); }
   }
 
-  // ---- 1. flash: rapid hard-cut feature flashes on a near-black frame ---------------------------------------
   KF.SHOTS.flash = (root, p, c) => {
     showAtZero(root, c);
     const sub = gsap.timeline();
@@ -113,7 +99,6 @@
     return sub;
   };
 
-  // ---- 2. blur_title: end-card text resolves from blur, sub phrase types on --------------------------------
   KF.SHOTS.blur_title = (root, p, c) => {
     showAtZero(root, c);
     const sub = gsap.timeline();
@@ -142,7 +127,6 @@
     return sub;
   };
 
-  // ---- 3. cards_dof: card row glides left, focus ring hops card to card, edges fall out of focus ------------
   KF.SHOTS.cards_dof = (root, p, c) => {
     showAtZero(root, c);
     const sub = gsap.timeline();
@@ -211,7 +195,6 @@
     return sub;
   };
 
-  // ---- 4. typewriter_hero: one huge line, typed character by character, caret blinks -----------------------
   KF.SHOTS.typewriter_hero = (root, p, c) => {
     showAtZero(root, c);
     const sub = gsap.timeline();
@@ -252,48 +235,4 @@
     return sub;
   };
 
-  // ---- 5. grid_reveal: logo-wall pills bloom from the centre outward ---------------------------------------
-  KF.SHOTS.grid_reveal = (root, p, c) => {
-    showAtZero(root, c);
-    const sub = gsap.timeline();
-    const cam = el("div", "cam center", root);
-    if (p.kicker) {
-      const k = el("div", "kicker", cam, esc(KF.cased(p.kicker)));
-      sub.fromTo(k, {opacity: 0, y: 16 * U}, {opacity: 1, y: 0, duration: 0.5, ease: "kfOut"}, 0.02);
-    }
-    if (p.title) {
-      const ws = KF.words(cam, p.title, "h2 m-grid-title", p.highlight);
-      KF.revealWords(sub, ws, 0.05, {dur: 0.6});
-    }
-    const wrap = el("div", "m-grid-wrap" + (PORTRAIT ? " is-portrait" : ""), cam);
-    const grid = el("div", "m-grid", wrap);
-    const raw = (p.items || []).slice(0, 12);
-    const items = raw.map(it => (typeof it === "string" ? {name: it} : {name: it.name || it.title || "", icon: it.icon}));
-    const cols = items.length <= 3 ? Math.max(1, items.length) : (PORTRAIT || W <= 1200 ? 3 : 4);
-    grid.style.gridTemplateColumns = `repeat(${cols}, 1fr)`;
-    const rows = Math.max(1, Math.ceil(items.length / cols));
-    const centreCol = (cols - 1) / 2, centreRow = (rows - 1) / 2;
-    const order = [];
-    items.forEach((it, i) => {
-      const pill = el("div", "m-pill", grid);
-      if (it.icon) el("span", "m-pill-icon", pill, KF.icon(it.icon));
-      el("span", "", pill, esc(it.name));
-      if (it.name.length > 16) pill.style.fontSize = KF.px(PORTRAIT ? 24 : 26);
-      else if (it.name.length > 11) pill.style.fontSize = KF.px(PORTRAIT ? 27 : 30);
-      const col = i % cols, row = Math.floor(i / cols);
-      const dist = Math.hypot(col - centreCol, row - centreRow);
-      const t = 0.18 + dist * 0.16;
-      order.push({t, col, i});
-      sub.fromTo(pill, {scale: 0.6, opacity: 0, y: 24 * U},
-        {scale: 1, opacity: 1, y: 0, duration: 0.55, ease: "back.out(1.6)"}, t);
-    });
-    sub.fromTo(grid, {rotationX: 16, rotationY: -10, scale: 0.94},
-      {rotationX: 0, rotationY: 0, scale: 1, duration: 1.15, ease: "kfOut"}, 0);
-    if (c.dur > 1.4) sub.to(grid, {rotationY: 2.5, duration: c.dur - 1.15, ease: "sine.inOut", immediateRender: false}, 1.15);
-    order.sort((a, b) => a.t - b.t).slice(0, 6).forEach(o => {
-      c.ev(o.t + 0.05, "pop", -13, clamp((o.col - centreCol) / Math.max(1, cols - 1), -0.5, 0.5));
-    });
-    KF.drift(sub, cam, c.dur, 0.025);   // gentle camera glide staying inside the 4% safe area on portrait canvases
-    return sub;
-  };
 })();

@@ -6,6 +6,9 @@ from ..ir.schema import FontGuess, Version
 from ..ir.store import current_scene, new_version, scene_dir
 from ..analyze.background import foreground_mask, foreground_mask_plate, pass1_plate
 from ..analyze.pipeline import rerun
+from ..ir.propkeys import key_kind, key_num
+
+CORRECTION_OPS = ("reassign", "mask", "bbox", "text")
 
 
 def _overrides_path(sd: Path) -> Path:
@@ -35,19 +38,19 @@ def _track_key(key: str) -> str:
 
 
 def _object_num(key: str) -> int:
-    if key.startswith("s"):
+    if key_kind(key) == "shape":
         raise ValueError("shape elements from OCR boxes cannot take region masks or partial ID reassignment; "
                          "use the text correction or reanalyze")
-    if not key.startswith("o"):
+    if key_kind(key) != "object":
         raise ValueError("region masks and partial ID reassignment require object tracks, not text or other elements")
-    return int(key[1:])
+    return key_num(key)
 
 
 def validate_correction_targets(root: Path, scene_id: str, op: str, args: dict) -> None:
     sd = scene_dir(root, scene_id)
     if op in {"mask", "bbox"}:
         key = _track_key(_object_of(sd, args["object_id"]))
-        if op == "bbox" and key.startswith("t"):
+        if op == "bbox" and key_kind(key) == "text":
             return
         _object_num(key)
     elif op == "reassign":
@@ -102,11 +105,11 @@ def add_bbox_prompt(root: Path, scene_id: str, frame: int, bbox: tuple[int, int,
     bbox = (x0, y0, x1, y1)
     key = _track_key(_object_of(sd, object_id))
     if scene.element(object_id).kind == "text":
-        if not key.startswith("t"):
+        if key_kind(key) != "text":
             raise ValueError("text boxes require a text track")
         path = sd / "stages/text.pkl"
         text = pickle.loads(path.read_bytes())
-        track = next(t for t in text["tracks"] if t.id == int(key[1:]))
+        track = next(t for t in text["tracks"] if t.id == key_num(key))
         if frame not in track.boxes:
             raise ValueError("text was not detected in this frame")
         track.boxes[frame].bbox = bbox

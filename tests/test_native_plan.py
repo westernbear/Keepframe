@@ -9,15 +9,9 @@ from keepframe.ir.synth import make_synthetic_scene
 from keepframe.jobs import JobStore, run_job
 from keepframe.render.native import prepare_native_job
 from keepframe.render.plan import PlanConflict, RenderMode, approve_render_plan, create_render_plan
+from tests.support import RecordingRunner
+from tests.support import approved_plan as _approved_plan, native_project as _project
 
-
-class RecordingRunner:
-    def __init__(self):
-        self.specs = []
-
-    def enqueue(self, job, *, spec=None, fn=None):
-        self.specs.append(spec)
-        job.status = "queued"
 
 
 class FailOnceRunner(RecordingRunner):
@@ -28,34 +22,6 @@ class FailOnceRunner(RecordingRunner):
         job.status = "queued"
 
 
-def _project(tmp_path: Path, *, approved: bool = True):
-    root = tmp_path / "p1"
-    scene = make_synthetic_scene(root / "scenes" / "s1", seed=8, with_text=False, frames=12)
-    scene = scene.model_copy(update={"id": "s1"})
-    init_project(
-        root,
-        {"file": "source.mp4", "fps": scene.fps, "size": list(scene.size), "mode": "range", "range": [0, 11]},
-        scene,
-    )
-    (root / "source.mp4").write_bytes(b"source")
-    (root / "meta.json").write_text(
-        json.dumps({"id": "p1", "status": "approved" if approved else "review", "version": "v1", "scene": "s1"}),
-        encoding="utf-8",
-    )
-    return root
-
-
-def _approved_plan(root: Path, mode: RenderMode):
-    plan = create_render_plan(
-        root,
-        project_id="p1",
-        scene_id="s1",
-        version_id="v1",
-        backend="native",
-        mode=mode,
-    )
-    approve_render_plan(root, plan.id, digest=plan.digest, revision=0)
-    return plan
 
 
 def test_preview_job_uses_only_plan_scoped_snapshot_paths(tmp_path):

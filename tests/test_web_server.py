@@ -2,21 +2,7 @@ import json
 from pathlib import Path
 from urllib.request import urlopen, Request
 from urllib.error import HTTPError
-
-def start(tmp_path, **kwargs):
-    from keepframe.web.server import make_server
-    srv = make_server(tmp_path, port=0, **kwargs)
-    import threading
-    threading.Thread(target=srv.serve_forever, daemon=True).start()
-    return srv
-
-def get(srv, path):
-    url = f"http://127.0.0.1:{srv.server_address[1]}{path}"
-    try:
-        with urlopen(url) as r:
-            return r.status, r.headers.get_content_type(), r.read()
-    except HTTPError as e:
-        return e.code, e.headers.get_content_type(), e.read()
+from tests.support import get, start
 
 def test_admin_is_404_without_flag(tmp_path):
     srv = start(tmp_path)
@@ -86,7 +72,7 @@ def test_demo_redirects_to_review_and_serves_state(tmp_path):
 
 def test_spa_entry_revalidates_and_hashed_assets_are_immutable(tmp_path):
     import re
-    from keepframe.web.server import STATIC
+    from keepframe.web.spa import STATIC
 
     html = (STATIC / "app" / "index.html").read_text(encoding="utf-8")
     js = re.search(r'src="(/static/app/assets/[^"]+\.js)"', html).group(1)
@@ -172,13 +158,12 @@ def test_delete_project_checks_origin_id_and_running_jobs(tmp_path, monkeypatch)
     from keepframe.jobs import JobStore
     from keepframe.web.workspace import write_meta
     store = JobStore(runner=_IdleRunner())
-    monkeypatch.setattr("keepframe.web.server.JOBS", store)
     for pid in ("p1", "p2"):
         (tmp_path / pid).mkdir()
         (tmp_path / pid / "meta.json").write_text(json.dumps({"id": pid, "title": pid, "status": "uploaded"}))
     job = store.submit("analyze", lambda: {}, project_id="p2")
     write_meta(tmp_path, "p2", status="analyzing", job_id=job.id)
-    srv = start(tmp_path)
+    srv = start(tmp_path, jobs=store)
     try:
         assert _send(srv, "DELETE", "/api/projects/p1", origin=False)[0] == 403
         assert _send(srv, "DELETE", "/api/projects/..%2Fx")[0] == 400
@@ -200,7 +185,7 @@ def test_delete_project_checks_origin_id_and_running_jobs(tmp_path, monkeypatch)
 def test_accept_language_detection_on_spa_and_admin_pages(tmp_path):
     from keepframe.admin.auth import MemoryAuth
     from keepframe.admin.memory import MemoryAdmin
-    from keepframe.web.server import detect_lang
+    from keepframe.web.spa import detect_lang
 
     assert detect_lang(None) == "en"
     assert detect_lang("") == "en"

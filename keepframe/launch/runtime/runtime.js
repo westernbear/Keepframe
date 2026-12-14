@@ -25,7 +25,6 @@
   const px = v => (v * U).toFixed(1) + "px";
   const cased = s => T.case === "upper" ? String(s).toUpperCase() : String(s);
 
-  // ---- type: words in masks -------------------------------------------------------------------------------
   function words(parent, text, cls, highlight) {
     const box = el("div", "words " + (cls || ""), parent);
     const hl = (highlight || "").toLowerCase().split(/\s+/).filter(Boolean);
@@ -50,7 +49,6 @@
     sub.to(ws.inner, {yPercent: -115, duration: 0.32, ease: "kfIn", stagger: 0.025, immediateRender: false}, t);
   }
 
-  // ---- reusable visuals -----------------------------------------------------------------------------------
   function browser(parent, shot, w) {
     const win = el("div", "win", parent);
     win.style.width = w + "px";
@@ -86,7 +84,6 @@
       {scale: 1 + amt * Math.max(1, k), x: -glideDir * pan, y: -H * 0.008 * k, duration: dur, ease: "sine.inOut"}, 0);
   }
 
-  // ---- shot templates: (root, p, ctx) -> sub-timeline; events via ev(ctx.t0 + local) -------------------------
   const SHOTS = {};
 
   SHOTS.title = (root, p, c) => {
@@ -394,7 +391,6 @@
     return sub;
   };
 
-  // ---- transitions between shots: (prev, next, t, d) ---------------------------------------------------------
   const overlay = document.getElementById("overlay");
   // each returns [time the incoming shot appears, time the outgoing shot disappears]
   const TRANS = {
@@ -450,7 +446,6 @@
     },
   };
 
-  // ---- background, grain, vignette --------------------------------------------------------------------------
   const bg = document.getElementById("bg");
   if (T.background === "mesh" || T.background === "grid") {
     (T.blobs || [T.primary, T.accent || T.primary, T.primary]).forEach((col, i) => {
@@ -482,10 +477,15 @@
   }
 
   // templates in other files register here before KF.build() (see runtime/shots_more.js)
-  window.KF = {B, T, W, H, FPS, U, PORTRAIT, tl, SHOTS, TRANS, el, esc, ev, px, cased, words, revealWords, hideWords,
-               browser, icon, CURSOR, drift, after, ICONS};
+  const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+  const COLORS = /^#[0-9a-f]{3,8}$|^rgba?\([\d\s.,%]+\)$|^var\(--[\w-]+\)$|^linear-gradient\(/i;
+  const col = (v, d) => (typeof v === "string" && COLORS.test(v.trim()) ? v.trim() : d);
+  const num = (v, d) => (Number.isFinite(+v) ? +v : d);
+  // GSAP does not render sets scheduled at exactly t=0 when the playhead starts there.
+  const showAtZero = (root, c) => { if (!c.t0) { root.style.opacity = "1"; root.style.visibility = "visible"; } };
+  window.KF = {B, W, H, FPS, U, PORTRAIT, SHOTS, el, esc, px, cased, words, revealWords, hideWords,
+               icon, CURSOR, drift, after, clamp, showAtZero, col, num};
   window.KF.build = function () {
-  // ---- build ------------------------------------------------------------------------------------------------
     const sections = B.shots.map((s, i) => {
       const sec = el("section", "shot", stage.querySelector("#shots")); sec.id = s.id;
       const pal = s.theme || (T.shot_bgs && T.shot_bgs[i % T.shot_bgs.length]);   // per-shot or colourful polarity palette
@@ -526,6 +526,7 @@
       const c = {t0, beat0: s.start - t0 + lead, beat: B.beat || 0.5, dur: s.start + s.dur - t0 + lead, motion: s.motion || null, exit: !!next && (next.in || "cut") === "cut",
                  ev: (t, k, g, p) => { if (t >= lead) ev(t0 + t - lead, k, g, p, {shot: s.id}); }};
       let sub;
+      if (!SHOTS[s.template]) window.__messages.push({code: "unknown_template", text: s.template + " in shot " + s.id});
       try { sub = (SHOTS[s.template] || SHOTS.title)(sections[i], s.params || {}, c); }
       catch (e) { console.error(e); sub = gsap.timeline(); window.__messages.push({code: "shot_failed", text: s.id + ": " + e.message}); }
       shotDriftFactor = 1;

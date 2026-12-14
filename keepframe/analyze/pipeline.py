@@ -1,12 +1,14 @@
 from __future__ import annotations
-import json, pickle, os, shutil, time, unicodedata
+import json, pickle, os, time, unicodedata
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, asdict
 from pathlib import Path
 import cv2, numpy as np
-from ..ir.schema import FONT_FAMILY_RE, Canonical, DEFAULTS, Element, GlyphReveal, Keyframe, PROPS, Project, Scene, TextStyle, TextureMeta, Track, UIModel, Version
-from ..ir.store import current_scene, init_project_scenes, load_project, new_version, _save_project, scene_dir as _scene_dir
-from ..review.overlay import snapshot_from_stages
+from ..ir.colour import hex_to_rgb8
+from ..ir.propkeys import key_kind
+from ..ir.schema import FONT_FAMILY_RE, Canonical, DEFAULTS, Element, Keyframe, PROPS, Project, Scene, Track, UIModel, Version
+from ..ir.store import (current_scene, init_project_scenes, load_project, new_version, snapshot_from_stages,
+                        _save_project, scene_dir as _scene_dir)
 from ..log import describe, get, scrub_paths
 from ..progress import STAGES, report_stage
 from . import matting, textstyle
@@ -14,7 +16,7 @@ from .background import PASS1_PATH, background_plate, estimate_background, foreg
 from .captions import MAX_TILES, caption_scene
 from .reading import CountingLLM, read_titles
 from .constraints import DEFAULT_KEEP_PRESET, apply_keep_preset, carry_keep, extract_constraints
-from .keyframes import fill_gaps, tracks_from_raw
+from .elements import _elements_from_props, _font_registry
 from . import videoasset
 from .movers import mover_cover, mover_frames, mover_props, mover_video
 from .plate import FALLBACK_CONF, FRAMES_PATH, MOVERS_FAILED, PLATE_FAILED, PlateModel, background_for, build_plate, busy_plate, fallback_plate, load_plate, save_plate, write_video
@@ -28,7 +30,7 @@ from .plane import tilted_raw
 from .titles import MERGE_WORSE, guard_titles, merge_titles, text_groups
 from .tracking import track_regions, _merge_adjacent_tracks, _trim_tail_crumbs
 from .video import read_frames
-from ..assets import AssetClient
+from ..assets import AssetClient, configured_asset_url
 
 log = get("keepframe.analyze")
 try:
@@ -60,17 +62,15 @@ class AnalyzeOptions:
     copy: list[str] | None = None
     ocr: bool = True
     refine: bool = True
-    refine_iters: int = 200
-    min_area: int = 30
     use_ecc: bool = True
     ui: bool = False
     ocr_max_side: int | None = None
     generate_3d: bool = True
 
 
-def _rgb(hexs: str):
-    h = hexs.lstrip("#")
-    return tuple(int(h[i:i + 2], 16) for i in (0, 2, 4))
+def options_from_dict(data: dict) -> AnalyzeOptions:
+    """Stored/job options: unknown keys (removed fields, older writers) are ignored, not fatal."""
+    return AnalyzeOptions(**{k: v for k, v in (data or {}).items() if k in AnalyzeOptions.__dataclass_fields__})
 
 
 def _load_overrides(sd: Path) -> dict:
@@ -97,7 +97,7 @@ def _pk(sd: Path, name: str, obj=None):
 
 
 def _stage_background(frames, opts, sd):
-    bg, bconf = (_rgb(opts.bg_override), 1.0) if opts.bg_override else estimate_background(frames)
+    bg, bconf = (hex_to_rgb8(opts.bg_override), 1.0) if opts.bg_override else estimate_background(frames)
     plate = None
     if not opts.bg_override:
         candidate = background_plate(frames)
@@ -187,6 +187,7 @@ def _plate_stage(frames, fps, rbf, boxes, text_tracks, shape_tracks, obj_tracks,
     stored (BUSY_JSON) for reruns that reuse those regions (`fresh` False). Only a fitted gradient wins (R57);
     anything failing there keeps pass 1's regions and tracks."""
     path = sd / BUSY_JSON
+    notes: list[str] = []
     if not fresh:
         busy = _busy_decision(sd)
     else:
@@ -196,6 +197,7 @@ def _plate_stage(frames, fps, rbf, boxes, text_tracks, shape_tracks, obj_tracks,
             moving = None if opts.bg_override else busy_plate(frames, rbf, boxes, text_tracks, shape_tracks, bconf=bconf)
         except Exception:   # fail soft: pass 1's regions
             log.exception("busy plate failed")
+            notes.append(f"busy plate detection skipped ({PLATE_FAILED})")
             moving = None
         if moving is not None:
             t0 = time.perf_counter()
@@ -210,14 +212,15 @@ def _plate_stage(frames, fps, rbf, boxes, text_tracks, shape_tracks, obj_tracks,
                 log.info("plate busy regions again %.2fs objects=%s", time.perf_counter() - t0, len(obj_tracks))
             except Exception:   # fail soft: pass 1's regions and tracks, in the caches too
                 log.exception("busy plate regions failed; pass 1 regions kept")
+                notes.append(f"busy plate regions failed; pass 1 regions kept ({PLATE_FAILED})")
                 _pk(sd, "regions", rbf)
                 _pk(sd, "tracks", obj_tracks)
             report_stage("plate")
     model = _stage_plate(frames, fps, rbf, boxes, text_tracks, shape_tracks, obj_tracks, bg, bconf, pass1, opts, sd, busy)
     if fresh and busy is None:
         try:
-            held = _held_in_pass1(model, pass1, frames)
-            if held >= opts.min_area:   # pass 1's regions only outline an element that held still: cut them again
+            held = held_in_pass1(model, pass1, frames)
+            if held >= 30:   # pass 1's regions only outline an element that held still: cut them again
                 t0 = time.perf_counter()
                 again = _stage_regions(frames, bg, boxes, opts, sd, plate=model.at(0), text_tracks=text_tracks, shape_tracks=shape_tracks)
                 tracks = _stage_tracking(again, sd, frames)
@@ -226,15 +229,18 @@ def _plate_stage(frames, fps, rbf, boxes, text_tracks, shape_tracks, obj_tracks,
                 log.info("plate held %s px of a still element in pass 1: regions again %.2fs", held, time.perf_counter() - t0)
         except Exception:   # fail soft: pass 1's regions and tracks, in the caches too
             log.exception("still-element regions failed; pass 1 regions kept")
+            notes.append(f"still-element regions failed; pass 1 regions kept ({PLATE_FAILED})")
             _pk(sd, "regions", rbf)
             _pk(sd, "tracks", obj_tracks)
+    if notes:
+        model.stats["message"] = "; ".join(x for x in (model.stats.get("message"), *notes) if x)
     return model, rbf, obj_tracks
 
 
 HELD_SHARE = 0.9   # a pixel of pass 1 is a still element when nearly every sampled frame shows it (not a scroll's smear)
 
 
-def _held_in_pass1(model: PlateModel, pass1, frames) -> int:
+def held_in_pass1(model: PlateModel, pass1, frames) -> int:
     """Pixels inside the plate's filled holes where pass 1 (a median over time) still shows something that ≥ HELD_SHARE
     of the sampled frames show too: an element that held still through the scene (a footer through a whole shot), which
     pass 1's regions only outline. Content moving through a spot more than half the time also sits in the median, but
@@ -364,39 +370,9 @@ def fallback_ids(props: dict, ids: dict) -> set[str]:
         fragments = p.get("fragments") or {}
         out |= {ids[fk] for fk, fp in fragments.items() if fk in ids and isinstance(fp, dict) and _fell_back(fp)}
         if k in ids and (_fell_back(p) or any(isinstance(fp, dict) and fp.get("mover_dropped") for fp in fragments.values())
-                         or (textures_failed and not k.startswith("solid")) or (texts_failed and p.get("kind") == "text")):
+                         or (textures_failed and key_kind(k) != "solid") or (texts_failed and p.get("kind") == "text")):
             out.add(ids[k])
     return out
-
-
-def _font_registry(sd: Path):
-    """The project's fonts (uploads + bundled) for a scene directory `<root>/scenes/<id>`; bundled only elsewhere."""
-    from ..fonts.registry import FontRegistry
-    sd = Path(sd)
-    try:
-        return FontRegistry.for_project(sd.parent.parent if sd.parent.name == "scenes" else None)
-    except Exception as e:   # an unreadable font index: bundled fonts only
-        log.warning("project fonts unusable (%s); bundled fonts only", describe(e))
-        return FontRegistry()
-
-
-def _pin_font(font, sd: Path, registry):
-    """An uploaded face the analysis chose, copied into the scene's flat assets (`assets/font-<sha16>.<ext>`, which
-    render plans pin) and named by `FontGuess.file`; the guess unchanged otherwise or on any error."""
-    if font is None or font.source != "uploaded":
-        return font
-    from ..fonts.upload import pin_face
-    try:
-        face = registry.face(font.family_guess, font.weight)
-        asset = pin_face(sd, face)
-    except Exception as e:   # fail soft: the composer still finds the family in the project's registry
-        log.warning("uploaded font %s not copied into the scene: %s", font.family_guess, scrub_paths(e))
-        return font
-    if asset is None:
-        return font
-    static = face.weight_range[0] == face.weight_range[1]
-    return font.model_copy(update={"file": asset, "source": "uploaded",
-                                   "postscript": face.postscript if static else font.postscript})
 
 
 def _plate_inputs(model: PlateModel):
@@ -425,7 +401,7 @@ def _stage_regions(frames, bg, boxes, opts, sd, plate=None, text_tracks=None, sh
     for i in range(n):
         if i == 0 or i + 1 == n or (i + 1) % max(1, n // 10) == 0:
             report_stage("regions", f"{i + 1}/{n}")
-        rbf.append(merge_adjacent_regions(i, frames[i], extract_regions(i, frames[i], fg[i], pal, min_area=opts.min_area, exclude_mask=text_exclusion_mask(boxes[i], fg[i].shape, extra_boxes=reveal_boxes.get(i, [])),
+        rbf.append(merge_adjacent_regions(i, frames[i], extract_regions(i, frames[i], fg[i], pal, exclude_mask=text_exclusion_mask(boxes[i], fg[i].shape, extra_boxes=reveal_boxes.get(i, [])),
                                    overrides=ov_by_frame.get(i))))
     log.info("regions frames=%s labels=%s", n, sum(len(r) for r in rbf))
     return _pk(sd, "regions", rbf)
@@ -647,12 +623,12 @@ def _stage_sprites(frames, bg, text_tracks, shape_tracks, obj_tracks, opts, sd, 
                 dev = resolve_device()
                 n, hh, ww = frames.shape[:3]
                 log.info("refine start device=%s sprites=%s frames=%s %sx%s iters=%s",
-                         dev, len(keys), n, hh, ww, opts.refine_iters)
+                         dev, len(keys), n, hh, ww, 200)
                 report_stage("sprites", f"refine {len(keys)} sprites {dev}")
                 t0 = time.perf_counter()
                 refined = refine_affine(frames, bg, {k: props[k]["raw"] for k in keys}, {k: props[k]["canon"] for k in keys},
                                         {k: (0.5, 0.5) for k in keys}, {k: props[k]["z"] for k in keys},
-                                        iters=opts.refine_iters, device=dev, plate=plate)
+                                        iters=200, device=dev, plate=plate)
                 log.info("refine done device=%s sprites=%s frames=%s %.2fs", dev, len(keys), n,
                          time.perf_counter() - t0)
                 for k in keys:
@@ -689,63 +665,6 @@ def _stage_sprites(frames, bg, text_tracks, shape_tracks, obj_tracks, opts, sd, 
         p["z"] = max((v.get("z", 0) for v in p["fragments"].values()), default=0)
         props[f"solid{i + 1}"] = p
     return _pk(sd, "props", props)
-
-
-def _write_replacing(path: Path, write) -> None:
-    """`write(tmp)` into a temporary beside `path` (made by the writer: the usual file mode), then os.replace: a name
-    that is a hard link (an edit candidate's view of the scene's assets) is replaced, never written through."""
-    import threading
-    tmp = path.with_name(f".{path.stem}.{os.getpid()}.{threading.get_ident()}.tmp{path.suffix}")
-    try:
-        write(tmp)
-        os.replace(tmp, path)
-    finally:
-        tmp.unlink(missing_ok=True)
-
-
-def _elements_from_props(props: dict, sd: Path, ids: dict) -> tuple[list[Element], dict[str, np.ndarray]]:
-    keys = [k for k in props if not k.startswith("_")]
-    keys.sort(key=lambda k: (props[k]["first"], float(np.nanmean(props[k]["raw"][:, 0]))))
-    elements, raws = [], {}
-    from ..fonts.upload import sweep_scene_assets
-    sweep_scene_assets(sd)   # an interrupted font copy left behind
-    registry = _font_registry(sd) if any(getattr(props[k].get("font"), "source", None) == "uploaded" for k in keys) else None
-    for k in keys:
-        eid = ids.get(k) or f"e{len(ids) + 1}"
-        ids[k] = eid
-        p = props[k]
-        raw_full = fill_gaps(p["raw"])
-        valid = np.flatnonzero(~np.isnan(raw_full[:, 0]))
-        first, last = int(valid[0]), int(valid[-1])
-        tracks, fe = tracks_from_raw(raw_full[first:last + 1], first, p["canon"].shape[:2])
-        (sd / "assets").mkdir(parents=True, exist_ok=True)
-        _write_replacing(sd / "assets" / f"{eid}.png",
-                         lambda t: cv2.imwrite(str(t), cv2.cvtColor(p["canon"], cv2.COLOR_RGBA2BGRA)))
-        _write_replacing(sd / "assets" / f"{eid}_raw.npz", lambda t: np.savez_compressed(
-            t, raw=raw_full, first=first, cols=np.array(PROPS[:raw_full.shape[1]])))
-        h, w = p["canon"].shape[:2]   # textures v2 pad the canonical by 2p; centre and anchor stay
-        meta = p.get("texture_meta")
-        video = None
-        if p.get("video") and (sd / p["video"]).is_file():   # a video sprite: its WebM beside the poster
-            video = f"assets/{eid}.video.webm"
-            try:
-                _write_replacing(sd / video, lambda t: shutil.copyfile(sd / p["video"], t))
-            except OSError as e:   # fail soft: the still sprite, its code, lower confidence (props.pkl keeps the try)
-                log.warning("video sprite %s not copied: %s", eid, describe(e))
-                (sd / video).unlink(missing_ok=True)
-                video = None
-                p.pop("video")
-                p["video_error"] = "video_failed"
-        canonical = Canonical(width=w, height=h, texture=f"assets/{eid}.png", video=video,
-                              text=p.get("text"), font=_pin_font(p.get("font"), sd, registry), color=p.get("color"),
-                              style=TextStyle(**p["style"]) if p.get("style") else None,
-                              texture_meta=TextureMeta(**meta) if meta else None,
-                              glyphs=GlyphReveal(**p["glyphs"]) if p.get("glyphs") else None)
-        elements.append(Element(id=eid, kind=p["kind"], canonical=canonical, visible=(first, last), tracks=tracks,
-                                z=Track(keys=[Keyframe(t=0, v=p.get("z", 0))]), raw=f"assets/{eid}_raw.npz", fit_error=fe,
-                                pending_asset=p.get("pending_asset")))
-        raws[eid] = raw_full
-    return elements, raws
 
 
 def _finish(sd: Path, scene: Scene, frames: np.ndarray, raws: dict, messages: list[str], previous: Scene | None = None, captioner=None,
@@ -792,7 +711,7 @@ def _finish(sd: Path, scene: Scene, frames: np.ndarray, raws: dict, messages: li
 
 
 def _parse_ui(frames: np.ndarray, scene: Scene, sd: Path) -> Scene:
-    if not os.environ.get("KEEPFRAME_ASSET_API_URL"):
+    if not configured_asset_url():
         return scene
     # Per frame pair, not two int16 copies of the stack; integer sums are exact in float64, so the means match.
     change = np.array([np.mean(np.abs(b.astype(np.int16) - a.astype(np.int16))) for a, b in zip(frames, frames[1:])])
@@ -863,17 +782,120 @@ def _apply_ui(frames: np.ndarray, scene: Scene, sd: Path, scene_id: str, message
     return scene
 
 
-def analyze_scene_frames(
-    frames: np.ndarray,
-    fps: float,
-    out_root: Path,
-    scene_id: str,
-    options: AnalyzeOptions | None = None,
-    ocr: Ocr | None = None,
-    captioner=None,
-    *,
-    _deferred_finish=None,
-) -> Scene:
+@dataclass
+class _StageOutputs:
+    bg: tuple
+    plate: object
+    boxes: list
+    text_tracks: list
+    shape_tracks: list
+    msg: str | None
+    rbf: list
+    obj_tracks: list
+    model: object
+    solids: list
+    movers: object
+    props: dict
+    notes: list
+    dropped: list
+    ocr: object
+    t: float
+
+
+def _run_stages(frames, fps, opts, sd, ocr=None, captioner=None, boundary=0, fresh=True) -> _StageOutputs:
+    """The stage sequence behind analyze and rerun: stages before `boundary` (a STAGES index) load
+    from their caches, the rest run. `fresh` (analyze) also reports the background stage."""
+    idx = STAGES.index
+    n = frames.shape[0]
+    t = time.perf_counter()
+    if boundary <= idx("background"):
+        if fresh:
+            report_stage("background")
+        bg, bconf, plate = _stage_background(frames, opts, sd)
+    else:
+        bgj = json.loads((sd / "stages" / "background.json").read_text())
+        bg, bconf = tuple(bgj["rgb"]), bgj.get("confidence", 1.0)
+        plate = pass1_plate(sd) if bgj.get("plate", False) else None
+    t = _stage_done("background", t)
+    msg = None
+    built: list = []   # the engine the text stage loads, if any: the sprites stage re-reads titles with it
+    if boundary <= idx("text"):
+        report_stage("text")
+        boxes, text_tracks, shape_tracks, msg = _stage_text(frames, bg, opts, ocr, sd, captioner, built=built, fps=fps)
+        ocr = ocr if ocr is not None else next(iter(built), None)
+    else:
+        text = _pk(sd, "text")
+        boxes, text_tracks = text["boxes"], text["tracks"]
+        shape_tracks = text.get("shape_tracks", [])
+    t = _stage_done("text", t)
+    if boundary <= idx("regions"):
+        report_stage("regions")
+        rbf = _stage_regions(frames, bg, boxes, opts, sd, plate=plate, text_tracks=text_tracks, shape_tracks=shape_tracks)
+    else:
+        rbf = _pk(sd, "regions")
+    t = _stage_done("regions", t)
+    if boundary <= idx("tracking"):
+        report_stage("tracking")
+        obj_tracks = _stage_tracking(rbf, sd, frames)
+    else:
+        obj_tracks = _pk(sd, "tracks")
+    t = _stage_done("tracking", t)
+    model = _cached_plate(sd) if boundary > idx("plate") else None
+    rebuilt = model is None   # rerun from the plate or earlier, or a project analysed before plate v2 / movers
+    if rebuilt:
+        report_stage("plate")
+        model, rbf, obj_tracks = _plate_stage(frames, fps, rbf, boxes, text_tracks, shape_tracks, obj_tracks, bg, bconf, plate,
+                                              opts, sd, fresh=boundary <= idx("regions"))
+    bg, plate = _plate_inputs(model)
+    obj_tracks = _foreground(obj_tracks, model)
+    t = _stage_done("plate", t)
+    redo = rebuilt or not (sd / "stages" / "solids.pkl").exists()   # solids and sprites depend on the plate and movers
+    notes: list[str] = []
+    dropped: list = []
+    movers = model.movers
+    if boundary <= idx("solids") or redo:
+        report_stage("solids")
+        solids, movers = _stage_solids(frames, bg, boxes, obj_tracks, sd, plate=plate, movers=movers, notes=notes,
+                                       plate_at=_moving(model), dropped=dropped)
+    else:
+        solids = _pk(sd, "solids")
+    t = _stage_done("solids", t)
+    if boundary <= idx("sprites") or redo:
+        report_stage("sprites")
+        props = _stage_sprites(frames, bg, text_tracks, shape_tracks, obj_tracks, opts, sd, n, plate=plate, solids=solids,
+                               movers=movers, plate_model=model, fps=fps, dropped=dropped, ocr=ocr)
+    else:
+        props = _pk(sd, "props")
+    t = _stage_done("sprites", t)
+    return _StageOutputs(bg, plate, boxes, text_tracks, shape_tracks, msg, rbf, obj_tracks, model, solids, movers,
+                         props, notes, dropped, ocr, t)
+
+
+def _scene_from_props(props, sd, ids, frames, fps, scene_id, model, msg, notes, opts, solids):
+    """Props to a scene plus its report messages: the keyframes tail both analyze and rerun share."""
+    report_stage("keyframes")
+    elements, raws = _elements_from_props(props, sd, ids)
+    (sd / "stages" / "ids.json").write_text(json.dumps(ids, indent=2))
+    n, H, W = frames.shape[:3]
+    scene = Scene(id=scene_id, size=(W, H), fps=fps, frames=n, background=background_for(model, sd), elements=elements)
+    messages = [scrub_paths(m) for m in (msg, model.stats.get("message"), model.stats.get("movers_message"), model.stats.get("background_message"), *notes,
+                            props.get("_message"), props.get("_movers_message"), props.get("_titles_message"),
+                            props.get("_textures_message"), props.get("_style_message")) if m]
+    messages += _mover_messages(props, ids) + _texture_messages(props, ids)
+    messages.append(f"3D 후보 {len(solids)}개")
+    if opts.ui:
+        scene = _apply_ui(frames, scene, sd, scene_id, messages=messages)
+    return scene, raws, messages
+
+
+@dataclass
+class _PendingScene:
+    """A staged scene whose finish waits for the analysis-wide 3D generation pass (see `analyze`)."""
+    scene: Scene
+    finish_args: dict
+
+
+def _analyze_stages(frames, fps, out_root, scene_id, options=None, ocr=None, captioner=None) -> _PendingScene:
     opts = options or AnalyzeOptions()
     out_root = Path(out_root)
     captioner = CountingLLM(captioner) if captioner is not None else None   # one count and cap per scene
@@ -889,59 +911,28 @@ def analyze_scene_frames(
     np.save(sd / "stages" / "frames.npy", frames)
     n, H, W = frames.shape[:3]
     log.info("frames n=%s size=%sx%s fps=%s", n, W, H, fps)
-    t = time.perf_counter()
-    report_stage("background")
-    bg, bconf, plate = _stage_background(frames, opts, sd)
-    log.info("background rgb=%s confidence=%s", list(bg), bconf)
-    t = _stage_done("background", t)
-    report_stage("text")
-    built: list = []   # the engine the text stage loads, if any: one RapidOCR per analysis
-    boxes, text_tracks, shape_tracks, msg = _stage_text(frames, bg, opts, ocr, sd, captioner, built=built, fps=fps)
-    ocr = ocr if ocr is not None else next(iter(built), None)
-    t = _stage_done("text", t)
-    report_stage("regions")
-    rbf = _stage_regions(frames, bg, boxes, opts, sd, plate=plate, text_tracks=text_tracks, shape_tracks=shape_tracks)
-    t = _stage_done("regions", t)
-    report_stage("tracking")
-    obj_tracks = _stage_tracking(rbf, sd, frames)
-    t = _stage_done("tracking", t)
-    report_stage("plate")
-    model, rbf, obj_tracks = _plate_stage(frames, fps, rbf, boxes, text_tracks, shape_tracks, obj_tracks, bg, bconf, plate, opts, sd)
-    bg, plate = _plate_inputs(model)
-    obj_tracks = _foreground(obj_tracks, model)
-    t = _stage_done("plate", t)
-    report_stage("solids")
-    notes: list[str] = []
-    dropped: list = []
-    solids, movers = _stage_solids(frames, bg, boxes, obj_tracks, sd, plate=plate, movers=model.movers, notes=notes,
-                                   plate_at=_moving(model), dropped=dropped)
-    t = _stage_done("solids", t)
-    report_stage("sprites")
-    props = _stage_sprites(frames, bg, text_tracks, shape_tracks, obj_tracks, opts, sd, n, plate=plate, solids=solids,
-                           movers=movers, plate_model=model, fps=fps, dropped=dropped, ocr=ocr)
-    t = _stage_done("sprites", t)
+    out = _run_stages(frames, fps, opts, sd, ocr=ocr, captioner=captioner)
     ids_path = sd / "stages" / "ids.json"
     ids: dict = json.loads(ids_path.read_text()) if existing and ids_path.exists() else {}
-    report_stage("keyframes")
-    elements, raws = _elements_from_props(props, sd, ids)
-    (sd / "stages" / "ids.json").write_text(json.dumps(ids, indent=2))
-    scene = Scene(id=scene_id, size=(W, H), fps=fps, frames=n, background=background_for(model, sd), elements=elements)
-    messages = [scrub_paths(m) for m in (msg, model.stats.get("message"), model.stats.get("movers_message"), model.stats.get("background_message"), *notes,
-                            props.get("_message"), props.get("_movers_message"), props.get("_titles_message"),
-                            props.get("_textures_message"), props.get("_style_message")) if m]
-    messages += _mover_messages(props, ids) + _texture_messages(props, ids)
-    messages.append(f"3D 후보 {len(solids)}개")
-    if opts.ui:
-        scene = _apply_ui(frames, scene, sd, scene_id, messages=messages)
+    scene, raws, messages = _scene_from_props(out.props, sd, ids, frames, fps, scene_id, out.model, out.msg, out.notes, opts, out.solids)
     finish_args = dict(sd=sd, scene=scene, frames=frames, raws=raws, messages=messages, captioner=captioner,
-                       props=props, ids=ids, generate_3d=opts.generate_3d, previous=previous, kf_secs=time.perf_counter() - t)
-    if _deferred_finish is None:
-        scene = _finish(**finish_args)
-    else:
-        _deferred_finish.append(finish_args)
+                       props=out.props, ids=ids, generate_3d=opts.generate_3d, previous=previous, kf_secs=time.perf_counter() - out.t)
     (sd / "stages" / "options.json").write_text(json.dumps(asdict(opts)))
-    if _deferred_finish is None:
-        log.info("pipeline done scene=%s elements=%s frames=%s", scene.id, len(scene.elements), n)
+    return _PendingScene(scene, finish_args)
+
+
+def analyze_scene_frames(
+    frames: np.ndarray,
+    fps: float,
+    out_root: Path,
+    scene_id: str,
+    options: AnalyzeOptions | None = None,
+    ocr: Ocr | None = None,
+    captioner=None,
+) -> Scene:
+    pending = _analyze_stages(frames, fps, out_root, scene_id, options, ocr, captioner)
+    scene = _finish(**pending.finish_args)
+    log.info("pipeline done scene=%s elements=%s frames=%s", scene.id, len(scene.elements), scene.frames)
     return scene
 
 
@@ -1040,23 +1031,25 @@ def analyze(
     by_pair = {(item.get("from"), item.get("to")): item for item in transitions or []}
     analyzed: list[Scene] = []
     stored: list[tuple[Scene, tuple[int, int], dict | None]] = []
-    deferred_finish = []
+    pending_scenes: list[_PendingScene] = []
     for index, item in enumerate(layout):
         scene_id = str(item.get("id") or f"s{index + 1}")
         first, last = int(item["frames"][0]), int(item["frames"][1])
         local_first, local_last = first - start, last - start
         if local_first < 0 or local_last >= len(frames) or local_first > local_last:
             raise ValueError("scene range is outside analyzed frames")
-        scene = analyze_scene_frames(frames[local_first : local_last + 1], fps, out_root, scene_id, opts, ocr,
-                                     captioner=captioner, _deferred_finish=deferred_finish)
-        analyzed.append(scene)
+        pending = _analyze_stages(frames[local_first : local_last + 1], fps, out_root, scene_id, opts, ocr,
+                                  captioner=captioner)
+        pending_scenes.append(pending)
+        analyzed.append(pending.scene)
         next_id = str(layout[index + 1].get("id") or f"s{index + 2}") if index + 1 < len(layout) else None
         transition = by_pair.get((scene_id, next_id)) if next_id else None
-        stored.append((scene, (first, last), transition))
+        stored.append((pending.scene, (first, last), transition))
     from .solid_assets import prepare_solid_assets
+    deferred_finish = [pending.finish_args for pending in pending_scenes]
     skipped = prepare_solid_assets(deferred_finish, generate=opts.generate_3d)
-    for job, pending in zip(deferred_finish, skipped):
-        finished = _finish(**job, generation_skipped=pending)
+    for job, generation_skipped in zip(deferred_finish, skipped):
+        finished = _finish(**job, generation_skipped=generation_skipped)
         log.info("pipeline done scene=%s elements=%s frames=%s", finished.id, len(finished.elements), finished.frames)
     height, width = frames.shape[1:3]
     links = link_adjacent_scenes(analyzed, out_root)
@@ -1087,7 +1080,7 @@ def rerun(root: Path, scene_id: str, from_stage: str, note: str, options: Analyz
     captioner = CountingLLM(captioner) if captioner is not None else None
     project = load_project(root)
     prev, _ = current_scene(root, scene_id)
-    opts = options or AnalyzeOptions(**json.loads((sd / "stages" / "options.json").read_text()))
+    opts = options or options_from_dict(json.loads((sd / "stages" / "options.json").read_text()))
     boundary = STAGES.index(from_stage)
     t = time.perf_counter()
     if boundary <= STAGES.index("frames"):
@@ -1101,79 +1094,11 @@ def rerun(root: Path, scene_id: str, from_stage: str, note: str, options: Analyz
         fps = prev.fps
     from .solid_assets import index_legacy_solid_models
     index_legacy_solid_models(sd)
-    n, H, W = frames.shape[:3]
     t = _stage_done("frames", t)
-    plate = None
-    if boundary <= STAGES.index("background"):
-        bg, bconf, plate = _stage_background(frames, opts, sd)
-    else:
-        bgj = json.loads((sd / "stages" / "background.json").read_text())
-        bg, bconf = tuple(bgj["rgb"]), bgj.get("confidence", 1.0)
-        if bgj.get("plate", False):
-            plate = pass1_plate(sd)
-    t = _stage_done("background", t)
-    msg = None
-    built: list = []   # the engine a rerun of the text stage loads: the sprites stage re-reads titles with it
-    if boundary <= STAGES.index("text"):
-        report_stage("text")
-        boxes, text_tracks, shape_tracks, msg = _stage_text(frames, bg, opts, None, sd, captioner, built=built, fps=fps)
-    else:
-        text = _pk(sd, "text")
-        boxes, text_tracks = text["boxes"], text["tracks"]
-        shape_tracks = text.get("shape_tracks", [])
-    t = _stage_done("text", t)
-    if boundary <= STAGES.index("regions"):
-        report_stage("regions")
-        rbf = _stage_regions(frames, bg, boxes, opts, sd, plate=plate, text_tracks=text_tracks, shape_tracks=shape_tracks)
-    else:
-        rbf = _pk(sd, "regions")
-    t = _stage_done("regions", t)
-    if boundary <= STAGES.index("tracking"):
-        report_stage("tracking")
-        obj_tracks = _stage_tracking(rbf, sd, frames)
-    else:
-        obj_tracks = _pk(sd, "tracks")
-    t = _stage_done("tracking", t)
-    model = _cached_plate(sd) if boundary > STAGES.index("plate") else None
-    rebuilt = model is None   # rerun from the plate or earlier, or a project analysed before plate v2 / movers
-    if rebuilt:
-        report_stage("plate")
-        model, rbf, obj_tracks = _plate_stage(frames, fps, rbf, boxes, text_tracks, shape_tracks, obj_tracks, bg, bconf, plate,
-                                              opts, sd, fresh=boundary <= STAGES.index("regions"))
-    bg, plate = _plate_inputs(model)
-    obj_tracks = _foreground(obj_tracks, model)
-    t = _stage_done("plate", t)
-    redo = rebuilt or not (sd / "stages" / "solids.pkl").exists()   # solids and sprites depend on the plate and movers
-    notes: list[str] = []
-    dropped: list = []
-    movers = model.movers
-    if boundary <= STAGES.index("solids") or redo:
-        report_stage("solids")
-        solids, movers = _stage_solids(frames, bg, boxes, obj_tracks, sd, plate=plate, movers=movers, notes=notes,
-                                       plate_at=_moving(model), dropped=dropped)
-    else:
-        solids = _pk(sd, "solids")
-    t = _stage_done("solids", t)
-    if boundary <= STAGES.index("sprites") or redo:
-        report_stage("sprites")
-        props = _stage_sprites(frames, bg, text_tracks, shape_tracks, obj_tracks, opts, sd, n, plate=plate, solids=solids,
-                               movers=movers, plate_model=model, fps=fps, dropped=dropped, ocr=next(iter(built), None))
-    else:
-        props = _pk(sd, "props")
-    t = _stage_done("sprites", t)
+    out = _run_stages(frames, fps, opts, sd, captioner=captioner, boundary=boundary, fresh=False)
     ids = json.loads((sd / "stages" / "ids.json").read_text())
     ids.update(_load_overrides(sd).get("ids", {}))
-    report_stage("keyframes")
-    elements, raws = _elements_from_props(props, sd, ids)
-    (sd / "stages" / "ids.json").write_text(json.dumps(ids, indent=2))
-    scene = Scene(id=scene_id, size=(W, H), fps=fps, frames=n, background=background_for(model, sd), elements=elements)
-    messages = [scrub_paths(m) for m in (msg, model.stats.get("message"), model.stats.get("movers_message"), model.stats.get("background_message"), *notes,
-                            props.get("_message"), props.get("_movers_message"), props.get("_titles_message"),
-                            props.get("_textures_message"), props.get("_style_message")) if m]
-    messages += _mover_messages(props, ids) + _texture_messages(props, ids)
-    messages.append(f"3D 후보 {len(solids)}개")
-    if opts.ui:
-        scene = _apply_ui(frames, scene, sd, scene_id, messages=messages)
+    scene, raws, messages = _scene_from_props(out.props, sd, ids, frames, fps, scene_id, out.model, out.msg, out.notes, opts, out.solids)
     for e in scene.elements:   # keep manual text edits across reruns
         try:
             old = prev.element(e.id)
@@ -1184,5 +1109,5 @@ def rerun(root: Path, scene_id: str, from_stage: str, note: str, options: Analyz
         except KeyError:
             pass
     scene = _finish(sd, scene, frames, raws, messages, previous=prev, captioner=captioner,
-                    props=props, ids=ids, generate_3d=False, kf_secs=time.perf_counter() - t)
+                    props=out.props, ids=ids, generate_3d=False, kf_secs=time.perf_counter() - out.t)
     return new_version(root, scene_id, scene, note=note, auto=False, analysis_file=snapshot_from_stages(sd, scene))

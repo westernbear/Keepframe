@@ -17,7 +17,7 @@ from keepframe.ir.colour import delta_e, hex_to_rgb8, srgb_to_lab
 from keepframe.ir.schema import (Background, Canonical, Element, FontGuess, Keyframe, Scene, TextEffect, TextStyle,
                                  Track)
 from keepframe.ir.store import current_scene, init_project, scene_dir
-from tests.test_font_upload import _fake_render, _ttf
+from tests.support import fake_render as _fake_render, make_ttf as _ttf
 
 REG = FontRegistry()
 RED, BLUE = "#ff3020", "#0030ff"

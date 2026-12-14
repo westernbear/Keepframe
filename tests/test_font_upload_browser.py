@@ -2,8 +2,8 @@
 reports refusals in Korean and English."""
 import pytest
 
-from tests.test_agent_layout_browser import seed_agent
-from tests.test_font_upload import _ttf
+from tests.support import seed_agent
+from tests.support import make_ttf as _ttf
 
 pytestmark = pytest.mark.browser
 

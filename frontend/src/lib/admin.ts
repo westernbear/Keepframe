@@ -10,11 +10,6 @@ export function loadErrorText(err: { status?: number; message?: string }) {
   return err.message || T('admin.loadFailed')
 }
 
-// The API layer already turned error codes into text, so `message` is shown as is.
-export const failureText = (err: { message?: string }, fallbackKey: string) => err.message || T(fallbackKey)
-
-// --- tenants
-
 const TENANT_STATUS_KEYS = { ok: 'admin.status.ok', quota: 'admin.status.quota', suspended: 'admin.status.suspended' }
 const ROLE_KEYS = { admin: 'admin.role.admin', billing: 'admin.role.billing', review_lead: 'admin.role.reviewLead', maker: 'admin.role.maker' }
 const QUOTA_FULL_PCT = 100
@@ -42,7 +37,6 @@ export function roleCounts(members: { role: string }[]) {
   return Object.entries(counts)
 }
 
-// --- queue
 
 export type QueueJob = { id: string; status: string; retries?: number; gpu?: string; error?: string }
 
@@ -77,13 +71,11 @@ export function queueCounts(jobs: QueueJob[]) {
 /** The job selected on load: the first failed one, else the first. */
 export const initialJob = <J extends QueueJob>(jobs: J[]) => jobs.find(isFailed) || jobs[0]
 
-// --- quarantine
 
 const TENANT_LABEL = { org_solo: 'Solo', org_northwind: 'Northwind', org_hanbit: 'Hanbit' }
 export const tenantLabel = (id: string): string => TENANT_LABEL[id] || id
 export const quarantineCount = (n: number) => Tf('admin.quarantine.count', { n })
 
-// --- audit (actions arrive as Korean server strings)
 
 const ACTION_KEYS = {
   '업로드 검역': 'admin.audit.action.quarantineUpload',
@@ -108,7 +100,6 @@ export function actionTone(action: string) {
   return ''
 }
 
-// --- LLM settings
 
 export const MODEL_RELOAD_DEBOUNCE_MS = 400
 export const AZURE_SCOPE = 'https://cognitiveservices.azure.com/.default'

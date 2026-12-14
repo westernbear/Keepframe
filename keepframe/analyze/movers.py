@@ -10,13 +10,13 @@ from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 import cv2, numpy as np
 from ..ir.colour import delta_e, srgb8_to_lab
-from .plate import MIN_SEEN, OCR_PAD, SENTINEL, _fill_enclosed, _kernel, _workers, fill_holes, masked_median, sample_frames
+from .plateutil import (MASK_DE, MIN_SEEN, OCR_PAD, SENTINEL, _fill_enclosed, _kernel, _workers, fill_holes,
+                        masked_median, sample_frames)
 from .sprites import RAW_COLS
 from .text import reveal_exclusion_boxes
 
 SCALE = 0.25              # work size of the instability map
 UNSTABLE_DE = 6.0         # ΔE76 vs the median that makes a sample unstable
-MASK_DE = 8.0             # ΔE76 vs the plate behind it that puts a pixel in a mover's mask …
 KNOWN_DE = 3.0            # … or this, where that plate is a polynomial refill (ring RMS ≤ 2: known that well) …
 NOISE_K = 3.0             # … but never below this many times the median frame-vs-plate ΔE76 just outside it
 NOISE_PX = 8              # width of that ring (full px)

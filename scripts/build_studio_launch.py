@@ -16,12 +16,12 @@ from typing import Any, Sequence
 
 from playwright.sync_api import sync_playwright
 
-from ..analyze.constraints import apply_keep_preset, extract_constraints
-from ..brand.schema import Brand
-from ..edit.apply import write_text_texture
-from ..fonts.raster import natural_box, resolve_fonts
-from ..fonts.registry import FontRegistry
-from ..ir.schema import (
+from keepframe.analyze.constraints import apply_keep_preset, extract_constraints
+from keepframe.brand.schema import Brand
+from keepframe.edit.apply import write_text_texture
+from keepframe.fonts.raster import natural_box, resolve_fonts
+from keepframe.fonts.registry import FontRegistry
+from keepframe.ir.schema import (
     Background,
     Canonical,
     Element,
@@ -34,9 +34,9 @@ from ..ir.schema import (
     TextStyle,
     Track,
 )
-from ..ir.store import init_project_scenes
-from ..ir.tracks import PRESET_EASES
-from ..style.schema import StyleDNA
+from keepframe.ir.store import init_project_scenes
+from keepframe.ir.tracks import PRESET_EASES
+from keepframe.style.schema import StyleDNA
 
 CANVAS = "#0b0b0c"
 SURFACE_1 = "#121214"
@@ -857,7 +857,7 @@ def build_launch_project(
     meta = {
         "brand_name": brand.name,
         "brand_url": brand.url,
-        "generator": "keepframe.creation.studio",
+        "generator": "scripts/build_studio_launch.py",
         "reference_scene_id": ref_dna.scene_id if ref_dna else None,
         **(source_meta or {}),
     }

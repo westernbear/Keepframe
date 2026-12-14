@@ -2,6 +2,7 @@ import numpy as np, pytest
 from keepframe.analyze import videoasset
 from keepframe.analyze.videoasset import VideoReader, encode_webm, fill_video_plate
 from keepframe.ir.colour import delta_e, srgb8_to_lab
+from tests.support import videoasset_bars as _bars, videoasset_video_scene as _video_scene
 
 pytestmark = pytest.mark.skipif(not videoasset.ffmpeg_vp9_ok(), reason="ffmpeg with libvpx-vp9 required")
 
@@ -66,31 +67,6 @@ def test_fill_video_plate_takes_the_nearest_uncovered_frame(tmp_path):
     assert np.array_equal(np.load(tmp_path / "p.npy", mmap_mode="r"), out)
 
 
-def _bars(n, w, h, alpha=False):
-    """Frame f is one flat colour (and, with alpha, opaque on its left half only)."""
-    out = np.zeros((n, h, w, 4 if alpha else 3), np.uint8)
-    for f in range(n):
-        out[f, ..., :3] = ((37 * f) % 256, 255 - (23 * f) % 256, (90 + 41 * f) % 256)
-        if alpha:
-            out[f, :, : w // 2, 3] = 255
-    return out
-
-
-def _video_scene(tmp_path, n=6):
-    from keepframe.ir.schema import Background, Canonical, Element, Keyframe, Scene, Track
-    import cv2
-    (tmp_path / "assets").mkdir(exist_ok=True)
-    encode_webm(_bars(n, 64, 48), 30.0, tmp_path / "assets" / "background.webm", alpha=False)
-    encode_webm(_bars(n, 20, 16, alpha=True), 30.0, tmp_path / "assets" / "e1.video.webm", alpha=True)
-    cv2.imwrite(str(tmp_path / "assets" / "background.png"), np.full((48, 64, 3), 9, np.uint8))
-    poster = np.full((16, 20, 4), 200, np.uint8)
-    poster[..., 3] = 255
-    cv2.imwrite(str(tmp_path / "assets" / "e1.png"), poster)
-    el = Element(id="e1", kind="sprite", visible=(2, n - 1), z=Track(keys=[Keyframe(t=0, v=-1)]),
-                 canonical=Canonical(width=20, height=16, texture="assets/e1.png", video="assets/e1.video.webm"),
-                 tracks={"x": Track(keys=[Keyframe(t=0, v=20.0)]), "y": Track(keys=[Keyframe(t=0, v=20.0)])})
-    return Scene(id="v", size=(64, 48), fps=30.0, frames=n, elements=[el],
-                 background=Background(kind="video", value="assets/background.webm", poster="assets/background.png"))
 
 
 def test_compositor_plays_video_background_and_sprite(tmp_path):

@@ -31,7 +31,7 @@ from pathlib import Path
 import cv2
 import numpy as np
 
-from ..ir.colour import delta_e, srgb8_to_lab
+from ..ir.colour import delta_e, hex_to_rgb8, srgb8_to_lab
 from ..log import describe, get
 
 log = get("keepframe.launch")
@@ -63,7 +63,6 @@ PLACEHOLDER_WORDS = re.compile(
     r"(?i)\b(search|type|ask|filter|find|message|enter|command|quick ?link|prompt|query)")
 CJK = re.compile(r"[\u3000-\u9fff\uac00-\ud7af]")
 
-# --------------------------------------------------------------------------- I/O
 
 def _read_rgb(path) -> np.ndarray:
     data = np.fromfile(str(path), dtype=np.uint8)
@@ -81,16 +80,9 @@ def _write_png(path, rgb: np.ndarray) -> None:
     buf.tofile(str(path))
 
 
-# --------------------------------------------------------------------- colours
-
 def _hex(rgb) -> str:
     r, g, b = (int(round(float(v))) for v in np.clip(np.asarray(rgb), 0, 255))
     return f"#{r:02x}{g:02x}{b:02x}"
-
-
-def _rgb(color: str) -> tuple[int, int, int]:
-    s = color.lstrip("#")
-    return tuple(int(s[i:i + 2], 16) for i in (0, 2, 4))  # type: ignore[return-value]
 
 
 def _median_colour(pixels: np.ndarray) -> np.ndarray:
@@ -120,8 +112,6 @@ def _saturation(rgb) -> float:
     hi, lo = max(r, g, b), min(r, g, b)
     return 0.0 if hi <= 0 else (hi - lo) / hi
 
-
-# ----------------------------------------------------------------------- boxes
 
 def _box(x0, y0, x1, y1) -> list[int]:
     return [int(round(x0)), int(round(y0)), int(max(0, x1 - x0)), int(max(0, y1 - y0))]
@@ -168,8 +158,6 @@ def _under(path: Path, root: Path) -> bool:
     except ValueError:
         return False
 
-
-# ------------------------------------------------------------------------- OCR
 
 def _join(a: str, b: str, gap: float, height: float) -> str:
     if not a:
@@ -222,8 +210,6 @@ def _ocr_lines(rgb: np.ndarray, ocr) -> list[dict]:
     result = ocr(rgb)
     return [ln for ln in _merge_ocr(result) if _keep_line(ln, rgb.shape[:2])]
 
-
-# ------------------------------------------------------------------ text style
 
 def _ring(crop: np.ndarray, pad: int) -> np.ndarray:
     h, w = crop.shape[:2]
@@ -291,8 +277,6 @@ def _size_from_ink(ink_h: float, text: str) -> float:
     top = 0.75 if has_asc else 0.545
     return float(np.clip(ink_h / max(top + (0.24 if has_desc else 0.0), 0.3), 6.0, 160.0))
 
-
-# ---------------------------------------------------------------------- panels
 
 def _quantize(rgb: np.ndarray, k: int) -> np.ndarray:
     h, w = rgb.shape[:2]
@@ -473,8 +457,6 @@ def _build_panels(rgb: np.ndarray, bg: np.ndarray) -> list[dict]:
     return panels
 
 
-# -------------------------------------------------------------- content nodes
-
 def _crop_name(stem: str, kind: str, index: int) -> str:
     return f"{stem}_{kind}{index}.png"
 
@@ -545,7 +527,7 @@ def _residual_images(rgb: np.ndarray, panels: list[dict], text_mask: np.ndarray,
     flat[:] = np.uint8(bg)
     for p in sorted(panels, key=lambda d: -_area(d["box"])):
         x, y, w, h = p["box"]
-        flat[y:y + h, x:x + w] = np.uint8(_rgb(p["fill"]))
+        flat[y:y + h, x:x + w] = np.uint8(hex_to_rgb8(p["fill"]))
     err = np.abs(rgb.astype(np.int16) - flat.astype(np.int16)).mean(axis=2)
     mask = ((err > 28) & ~text_mask).astype(np.uint8)
     mask = cv2.morphologyEx(mask, cv2.MORPH_OPEN, np.ones((3, 3), np.uint8))
@@ -617,8 +599,6 @@ def _icon_nodes(rgb: np.ndarray, lines: list[dict], panels: list[dict],
             break
     return out
 
-
-# ------------------------------------------------------------------- grouping
 
 def _assign_parent(node: dict, panels: list[dict]) -> None:
     cx, cy = _centre(node["box"])
@@ -725,8 +705,6 @@ def _list_group(rows: list[dict], groups: list[dict]) -> dict:
             "members": [r["id"] for r in rows], "box": _union([r["box"] for r in rows])}
 
 
-# ---------------------------------------------------------------- spec build
-
 def _classify(panels: list[dict], texts: list[dict], bg_fill: np.ndarray) -> None:
     """Turn input-like panels and small filled panels with centred text into nodes."""
     texts_by_panel = defaultdict(list)
@@ -789,7 +767,7 @@ def _promote_inputs(panels: list[dict], texts: list[dict], H: int) -> None:
         box = _box(x - pad_x, y - pad_y, x + w + pad_x, y + h + pad_y)
         p = {"id": f"p{len(panels) + 1}", "type": "input", "box": box, "text": "",
              "placeholder": t["text"], "fill": t["_bg"], "radius": min(8, h // 2),
-             "parent": t["parent"], "role": None, "_fill": np.array(_rgb(t["_bg"]), np.float32)}
+             "parent": t["parent"], "role": None, "_fill": np.array(hex_to_rgb8(t["_bg"]), np.float32)}
         panels.append(p)
         inputs.append(p)
         t["_drop"] = True
@@ -821,7 +799,7 @@ def _spec(rgb: np.ndarray, lines: list[dict], png: Path, base: Path, assets: Pat
         texts.append({"id": f"t{i + 1}", "type": "text", "box": _box(ix0, iy0, ix1, iy1),
                       "text": ln["text"], "size": round(size, 1), "weight": st["weight"],
                       "color": st["color"], "align": "left", "parent": None,
-                      "_color": np.array(_rgb(st["color"]), np.float32), "_ratio": st.get("ratio", 0.0),
+                      "_color": np.array(hex_to_rgb8(st["color"]), np.float32), "_ratio": st.get("ratio", 0.0),
                       "_bg": st["bg"]})
 
     for n in [*panels, *images, *icons, *texts]:
@@ -900,8 +878,6 @@ def _write_ui(ui: dict, path: Path) -> None:
     path.write_text(json.dumps(payload, indent=2, ensure_ascii=False), encoding="utf-8")
 
 
-# --------------------------------------------------------------------- render
-
 def _node_html(n: dict, scale: float, base: Path) -> str:
     x, y, w, h = (v * scale for v in n["box"])
     style = [f"left:{x:.2f}px", f"top:{y:.2f}px", f"width:{w:.2f}px", f"height:{h:.2f}px"]
@@ -924,7 +900,7 @@ def _node_html(n: dict, scale: float, base: Path) -> str:
         style.append(f"background:{n.get('fill') or '#ffffff'}")
         if n.get("radius"):
             style.append(f"border-radius:{n['radius'] * scale:.2f}px")
-        col = _blend(_rgb(n.get("fill") or "#ffffff"), (255, 255, 255), 0.55)
+        col = _blend(hex_to_rgb8(n.get("fill") or "#ffffff"), (255, 255, 255), 0.55)
         style += ["display:flex", "align-items:center", f"padding:0 {max(6, n['box'][3] * 0.3) * scale:.2f}px",
                   "box-sizing:border-box", f"color:{_hex(col)}", f"font-size:{max(8, n['box'][3] * 0.38) * scale:.2f}px"]
         inner = html.escape(n.get("placeholder") or n.get("text", ""))
@@ -992,8 +968,6 @@ html, body {{ margin: 0; padding: 0; background: {ui['bg']}; }}
     out.write_text(doc, encoding="utf-8")
     return out
 
-
-# ------------------------------------------------------------------- fidelity
 
 def _render_png(html_path: Path, png_out: Path, w: int, h: int) -> None:
     from playwright.sync_api import sync_playwright
@@ -1069,8 +1043,6 @@ def fidelity(ui: dict, png) -> dict:
         out["message"] = {"code": "fidelity_failed", "text": str(e)[:200]}
     return out
 
-
-# ------------------------------------------------------------------------ CLI
 
 def main(argv=None) -> int:
     import argparse

@@ -11,6 +11,7 @@ from keepframe.creation.plan import build_plan, fallback_plan
 from keepframe.ir.schema import Background, Canonical, Element, FontGuess, Scene
 from keepframe.ir.synth import make_reference_scene
 from keepframe.session.llm import AssistantReply
+from tests.support import candidates as _candidates, make_brand as _brand
 
 
 def _reference(tmp_path: Path, *, n_titles: int = 4) -> Scene:
@@ -21,19 +22,6 @@ def _reference(tmp_path: Path, *, n_titles: int = 4) -> Scene:
     return scene
 
 
-def _brand() -> Brand:
-    return Brand(
-        url="https://acme.test", name="Acme Cloud", tagline="Analytics for teams.",
-        description="Acme Cloud launches analytics for teams. Try it today.",
-        logo=LogoRef(source="json_ld", file="logo.png", format="png", width=64, height=64),
-    )
-
-
-def _candidates(scene: Scene):
-    # fallback_plan's order: size desc, then visible[0], then id.
-    texts = [el for el in scene.elements if el.kind == "text" and el.canonical.text]
-    size = lambda el: float((el.canonical.font.size_px if el.canonical.font else None) or 32.0)
-    return sorted(texts, key=lambda el: (-size(el), el.visible[0], el.id))
 
 
 class FakeLLM:

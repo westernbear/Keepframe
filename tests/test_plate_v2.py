@@ -1,19 +1,15 @@
 import time
 import cv2, numpy as np, pytest
 from keepframe.analyze.background import background_plate, estimate_background
-from keepframe.analyze.plate import (build_plate, fill_holes, find_holes, masked_median, occupancy, sample_frames)
+from keepframe.analyze.plate import build_plate, find_holes, occupancy
+from keepframe.analyze.plateutil import fill_holes, masked_median, sample_frames
 from keepframe.analyze.regions import Region
 from keepframe.analyze.text import TextBox, TextTrack
 from keepframe.ir.colour import delta_e, srgb_to_lab
 from keepframe.ir.schema import Keyframe, Track
 from keepframe.ir.synth import ground_truth, make_reference_scene, render_frames, true_plate
+from tests.support import de_pair as _de, region_from_mask as _region
 
-
-def _region(f, mask):
-    ys, xs = np.nonzero(mask)
-    x0, x1, y0, y1 = int(xs.min()), int(xs.max()) + 1, int(ys.min()), int(ys.max()) + 1
-    return Region(frame=f, label=1, color=(0.0, 0.0, 0.0), bbox=(x0, y0, x1, y1), area=int(mask.sum()),
-                  centroid=(float(xs.mean()), float(ys.mean())), mask=mask[y0:y1, x0:x1].copy())
 
 
 def _render(scene, root):
@@ -29,9 +25,6 @@ def _truth_regions(scene, root, ids):
                 rbf[f].append(_region(f, a > 0.02))
     return rbf, gt
 
-
-def _de(a, b):
-    return delta_e(srgb_to_lab(np.asarray(a, np.float64)), srgb_to_lab(np.asarray(b, np.float64)))
 
 
 def _dilated(mask, px=8):
@@ -228,6 +221,7 @@ def test_flat_plate_with_covered_logo_is_color_and_override_skips_work(monkeypat
     assert (over.kind, over.rgb, over.confidence) == ("color", (17, 34, 51), 1.0)
 
 
+@pytest.mark.perf
 def test_plate_v2_speed():
     n, H, W = 48, 1080, 1920
     yy, xx = np.mgrid[0:H, 0:W]
