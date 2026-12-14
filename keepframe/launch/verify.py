@@ -160,9 +160,9 @@ def verify_launch(
                     g = cv2.cvtColor(fr, cv2.COLOR_BGR2GRAY).astype(np.float32) / 255.0
                     stds.append(float(g.std()))
                 idx += 1
-            n_frames = idx
+            n_frames = total if total > 0 else idx
             duration = round(n_frames / fps, 3) if fps > 0 else 0.0
-            if n_frames >= 2 and width > 0 and height > 0 and stds:
+            if idx >= 2 and width > 0 and height > 0 and stds:
                 decodable = True
                 dead_air_frac = round(float(np.mean([s < 0.01 for s in stds])), 4)
         except Exception as exc:  # noqa: BLE001
@@ -172,7 +172,10 @@ def verify_launch(
 
     dead_air_ok = decodable and dead_air_frac <= 0.10
     crit_codes = {"overlap", "unsafe", "small", "short_read"}
+    layout_crit_codes = {"overlap", "unsafe", "small"}
     qc_critical = sum(1 for item in (qc_issues or []) if isinstance(item, dict) and item.get("code") in crit_codes)
+    qc_layout_critical = sum(1 for item in (qc_issues or []) if isinstance(item, dict) and item.get("code") in layout_crit_codes)
+    layout_ok = qc_layout_critical == 0
 
     audio_info = _probe_audio(out_video) if decodable else {"has_audio": False, "lufs": None, "true_peak_dbtp": None}
     audio_ok = True
@@ -191,6 +194,8 @@ def verify_launch(
         "dead_air_frac": dead_air_frac,
         "dead_air_ok": dead_air_ok,
         "qc_critical": qc_critical,
+        "qc_layout_critical": qc_layout_critical,
+        "layout_ok": layout_ok,
         "audio": audio_info,
         "audio_ok": audio_ok,
     }
@@ -295,7 +300,7 @@ def verify_launch(
 
     brand_ok = bool(brand_name_present and logo_used and language_match)
 
-    passed = bool(decodable and dead_air_ok and audio_ok and originality_ok and brand_ok)
+    passed = bool(decodable and dead_air_ok and layout_ok and audio_ok and originality_ok and brand_ok)
 
     return {
         "schema": SCHEMA,

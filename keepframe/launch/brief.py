@@ -10,18 +10,34 @@ _ALPHA_RE = re.compile(r"[A-Za-z\uac00-\ud7a3]")
 _HEX_RE = re.compile(r"#([0-9a-fA-F]{6}|[0-9a-fA-F]{3})\b")
 
 _KV_MAP = {
-    "name": "name", "product": "name", "brand": "name", "제품": "name", "제품명": "name", "서비스": "name", "서비스명": "name", "브랜드": "name",
+    "name": "name", "product": "name", "brand": "name", "제품": "name", "제품명": "name", "서비스": "name", "서비스명": "name", "브랜드": "name", "브랜드명": "name",
     "headline": "headline", "title": "headline", "슬로건": "headline", "한줄소개": "headline", "헤드라인": "headline", "제목": "headline",
-    "subheadline": "subheadline", "tagline": "subheadline", "subtitle": "subheadline", "부제": "subheadline", "부제목": "subheadline", "서브": "subheadline",
-    "description": "description", "summary": "description", "about": "description", "설명": "description", "소개": "description",
+    "subheadline": "subheadline", "tagline": "subheadline", "subtitle": "subheadline", "부제": "subheadline", "부제목": "subheadline", "서브": "subheadline", "서브헤드라인": "subheadline", "서브타이틀": "subheadline", "태그라인": "subheadline", "카피": "subheadline",
+    "description": "description", "summary": "description", "about": "description", "설명": "description", "소개": "description", "요약": "description",
     "cta": "cta", "행동유도": "cta", "버튼": "cta",
-    "color": "color", "brand_color": "color", "accent": "color", "색상": "color", "컬러": "color", "브랜드컬러": "color",
+    "color": "color", "brand_color": "color", "accent": "color", "색상": "color", "컬러": "color", "색": "color", "브랜드컬러": "color", "포인트컬러": "color",
     "demo": "demo_prompt", "demo_prompt": "demo_prompt", "데모": "demo_prompt", "예시": "demo_prompt",
     "features": "features_header", "기능": "features_header", "주요기능": "features_header", "특징": "features_header",
 }
 
-_KO_STAT_RE = re.compile(r"(\d+(?:\.\d+)?)\s*(배|%|만\+?|천\+?|억\+?|초|분|시간|x|×|\+)\s*([가-힣A-Za-z\s-]{2,24})")
-_EN_STAT_RE = re.compile(r"(\d+(?:\.\d+)?)\s*(x|%|×|k\+|m\+|ms|s|min|\+)?\s+([A-Za-z][A-Za-z0-9\s-]{3,36})", re.I)
+_KO_STAT_RE = re.compile(r"(\d+(?:\.\d+)?)\s*(배|%|만\+?|천\+?|억\+?|초|분|시간|x|×|\+)[ \t]*([가-힣A-Za-z \t-]{2,28})")
+_EN_STAT_RE = re.compile(r"(\d+(?:\.\d+)?)\s*(x|%|×|k\+|m\+|ms|s|min|\+)?[ \t]+([A-Za-z][A-Za-z0-9 \t-]{3,42})", re.I)
+_EN_DANGLING = {"with", "and", "or", "for", "the", "a", "an", "of", "in", "on", "to", "by", "at", "from", "as", "into"}
+
+
+def _trim_stat_label(label: str, max_chars: int = 34) -> str:
+    s = re.sub(r"[ \t]+", " ", label.splitlines()[0]).strip(" .,:;·-")
+    if len(s) > max_chars:
+        cut = s[:max_chars]
+        if " " in cut:
+            cut = cut.rsplit(" ", 1)[0]
+        s = cut.strip(" .,:;·-")
+    words = s.split(" ")
+    while len(words) > 2 and words[-1].lower().strip(".,;:-") in _EN_DANGLING:
+        words.pop()
+    s = " ".join(words)
+    s = re.sub(r"(?:\s+(?:와|과|및)|[와과])$", "", s).strip(" .,:;·-")
+    return s
 
 
 def normalize_hex(value: str | None) -> str | None:
@@ -54,24 +70,25 @@ def extract_stats(text: str) -> list[dict[str, Any]]:
     out: list[dict[str, Any]] = []
     seen: set[str] = set()
     for m in _KO_STAT_RE.finditer(text):
-        val_raw, suf, label = m.group(1), m.group(2), m.group(3).strip(" .,:;·-")
-        label = re.sub(r"(?:\s+(?:와|과|및)|[와과])$", "", label).strip()
+        val_raw, suf, raw_label = m.group(1), m.group(2), m.group(3)
+        label = _trim_stat_label(raw_label, 28)
         if not label or not _HANGUL_RE.search(label):
             continue
         val: float | int = float(val_raw) if "." in val_raw else int(val_raw)
         key = f"{val}{suf}:{label.casefold()}"
         if key not in seen:
             seen.add(key)
-            out.append({"value": val, "suffix": suf.replace("×", "x"), "label": label[:36]})
+            out.append({"value": val, "suffix": suf.replace("×", "x"), "label": label})
     for m in _EN_STAT_RE.finditer(text):
-        val_raw, suf, label = m.group(1), (m.group(2) or ""), m.group(3).strip(" .,:;·-")
+        val_raw, suf, raw_label = m.group(1), (m.group(2) or ""), m.group(3)
+        label = _trim_stat_label(raw_label, 34)
         if len(label.split()) < 1 or len(label) < 4:
             continue
         val = float(val_raw) if "." in val_raw else int(val_raw)
         key = f"{val}{suf}:{label.casefold()}"
         if key not in seen:
             seen.add(key)
-            out.append({"value": val, "suffix": suf.replace("×", "x"), "label": label[:36]})
+            out.append({"value": val, "suffix": suf.replace("×", "x"), "label": label})
     return out[:6]
 
 

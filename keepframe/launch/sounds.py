@@ -802,11 +802,14 @@ def _incompetech_pieces(cache: Path, messages: list | None) -> list[dict]:
 
 
 _NOT_LAUNCH = {"eerie", "unnerving", "scary", "suspenseful", "somber", "humorous", "creepy", "sad", "dark", "action"}
+_NON_LAUNCH_GENRES = {"Classical", "Holiday", "Horror", "Musical", "Polka", "Silent Film Score", "Stings"}
+_MODERN_LAUNCH_GENRES = {"Electronica", "Modern", "Pop", "Contemporary", "Funk", "Disco"}
 
 
 def _incompetech_candidates(bpm, mood, min_duration, cache, messages) -> list[Sound]:
     desired = _mood_desired(mood)
     out: list[Sound] = []
+    fallback: list[Sound] = []
     for p in _incompetech_pieces(cache, messages):
         dur = _parse_hms(p.get("length"))
         if dur < float(min_duration) or dur > 360:   # hour-long ambient pieces are 50 MB downloads; a launch needs ~30 s
@@ -821,7 +824,7 @@ def _incompetech_candidates(bpm, mood, min_duration, cache, messages) -> list[So
             track_bpm = None
         hits = _mood_hits(desired, p.get("feel"), genre, p.get("title"),
                           p.get("description"), p.get("instruments"))
-        score = hits * 10.0
+        score = hits * 10.0 + (6.0 if genre in _MODERN_LAUNCH_GENRES else 0.0)
         if bpm is not None and track_bpm is not None:
             score -= abs(track_bpm - float(bpm)) / 5.0
         title = str(p.get("title") or "Untitled")
@@ -834,16 +837,21 @@ def _incompetech_candidates(bpm, mood, min_duration, cache, messages) -> list[So
             "Licensed under Creative Commons: By Attribution 4.0 License\n"
             "http://creativecommons.org/licenses/by/4.0/"
         )
-        out.append(Sound(
+        cand = Sound(
             path="", kind="music", provider="incompetech",
             id=str(p.get("isrc") or filename), url=INCOMPETECH_PAGE,
             download_url=download_url, title=title, author="Kevin MacLeod",
             license="CC BY 4.0", license_url=_CC_BY_URL, attribution=attribution,
             duration=dur, bpm=track_bpm, score=score,
             tags=tuple(t.strip() for t in str(p.get("feel") or "").split(",") if t.strip()),
-        ))
-    out.sort(key=lambda s: -s.score)
-    return out
+        )
+        if genre in _NON_LAUNCH_GENRES:
+            fallback.append(cand)
+        else:
+            out.append(cand)
+    res = out or fallback
+    res.sort(key=lambda s: -s.score)
+    return res
 
 
 def _freesound_music_candidates(bpm, mood, min_duration, cache, messages, api_key) -> list[Sound]:

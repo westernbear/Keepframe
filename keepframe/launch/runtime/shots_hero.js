@@ -201,12 +201,12 @@
     const fx = clamp(fr[0], 0, 0.92), fy = clamp(fr[1], 0, 0.92);
     const fw = clamp(fr[2], 0.06, 1 - fx), fh = clamp(fr[3], 0.06, 1 - fy);
     const stage = el("div", "cam h-stage", root);
-    const cardW = PORTRAIT ? W * 0.88 : Math.min(460 * U, W * 0.26);
-    const gap = 56 * U;
+    const cardW = PORTRAIT ? W * 0.84 : Math.min(420 * U, W * 0.24);
+    const gap = 40 * U;
     let pw, ph, panelX, panelY, cardX, cardY, side;
     if (PORTRAIT) {
       side = "below";
-      pw = W * 0.9; ph = pw / aspect;
+      pw = W * 0.86; ph = pw / aspect;
       const maxPh = H * 0.44;
       if (ph > maxPh) { ph = maxPh; pw = ph * aspect; }
       const estCardH = 250 * U;
@@ -214,11 +214,11 @@
       panelY = Math.max(72 * U, (H - ph - estCardH - 64 * U) / 2);
       cardX = (W - cardW) / 2; cardY = panelY + ph + 64 * U;
     } else {
-      pw = W * 0.64; ph = pw / aspect;
-      const maxPh = H * 0.8;
+      pw = W * 0.58; ph = pw / aspect;
+      const maxPh = H * 0.78;
       if (ph > maxPh) { ph = maxPh; pw = ph * aspect; }
       const totalW = pw + gap + cardW;
-      const groupX = Math.max(48 * U, (W - totalW) / 2);
+      const groupX = Math.max(W * 0.06, (W - totalW) / 2);
       side = (fx + fw / 2) > 0.58 ? "left" : "right";
       if (side === "right") { panelX = groupX; cardX = panelX + pw + gap; }
       else { cardX = groupX; panelX = cardX + cardW + gap; }
@@ -272,13 +272,13 @@
     c.ev(tHole + 0.12, "blip", -9, 0.15);
     sub.fromTo(clone, {opacity: 0, scale: 1, transformOrigin: "50% 50%"}, {opacity: 1, scale: 1.15, duration: 0.7, ease: "back.out(1.25)"}, tClone);
     c.ev(tClone + 0.05, "blip", -7, 0.2);
-    const cardFrom = PORTRAIT ? {y: 56 * U, opacity: 0} : {x: (side === "right" ? 64 : -64) * U, opacity: 0};
+    const cardFrom = PORTRAIT ? {y: 44 * U, opacity: 0} : {x: (side === "right" ? 32 : -32) * U, opacity: 0};
     const cardTo = PORTRAIT ? {y: 0, opacity: 1} : {x: 0, opacity: 1};
     sub.fromTo(card, cardFrom, Object.assign({}, cardTo, {duration: 0.65, ease: "kfOut"}), tCard);
     sub.fromTo(path, {strokeDashoffset: len}, {strokeDashoffset: 0, duration: 0.5, ease: "power2.out"}, tCard + 0.08);
     sub.fromTo(dot, {opacity: 0}, {opacity: 1, duration: 0.25, ease: "power1.out"}, tCard + 0.45);
     c.ev(tCard + 0.05, "swoosh", -7, side === "right" ? 0.3 : -0.3);
-    KF.drift(sub, stage, dur, 0.014);
+    KF.drift(sub, stage, dur, 0.008);
     return sub;
   };
 

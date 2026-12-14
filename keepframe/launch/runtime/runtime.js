@@ -348,7 +348,31 @@
     if (p.logo) { mark = el("img", "logo", lockup); mark.src = p.logo; }
     const name = el("div", "brand", lockup);
     if (mark && p.wordmark) name.style.display = "none";   // a wordmark already spells the name
-    const chars = [...cased(p.name || "")].map(ch => el("span", "ch", name, ch === " " ? "&nbsp;" : esc(ch)));
+    const rawName = cased(p.name || "");
+    const cjk = (rawName.match(/[\uac00-\ud7af\u3000-\u9fff]/g) || []).length;
+    const visLen = Math.max(1, (rawName.length - cjk) + cjk * 1.65);
+    const showName = !(mark && p.wordmark) && rawName.length > 0;
+    const stacked = PORTRAIT && !!mark && showName && visLen > 7;
+    if (stacked) {
+      lockup.style.flexDirection = "column";
+      lockup.style.gap = (22 * U).toFixed(1) + "px";
+    }
+    const maxLockW = W * 0.78;
+    const markBudget = mark && showName && !stacked ? Math.min(150 * U, W * 0.16) + 28 * U : 0;
+    const baseBrandFs = (PORTRAIT ? 96 : 130) * U;
+    const fitBrandFs = showName ? Math.min(baseBrandFs, Math.max(40 * U, (maxLockW - markBudget) / (visLen * 0.62))) : baseBrandFs;
+    name.style.fontSize = fitBrandFs.toFixed(1) + "px";
+    if (mark) {
+      const mh = Math.min(150 * U, stacked ? W * 0.22 : fitBrandFs * 1.15);
+      mark.style.height = mh.toFixed(1) + "px";
+      mark.style.maxWidth = (W * (p.wordmark ? 0.72 : 0.36)).toFixed(1) + "px";
+    }
+    const chars = [...rawName].map(ch => el("span", "ch", name, ch === " " ? "&nbsp;" : esc(ch)));
+    if (showName && lockup.scrollWidth > maxLockW) {
+      const k = maxLockW / Math.max(1, lockup.scrollWidth);
+      name.style.fontSize = (fitBrandFs * k).toFixed(1) + "px";
+      if (mark) mark.style.height = (parseFloat(mark.style.height) * k).toFixed(1) + "px";
+    }
     const hit = Math.max(0.3, c.beat0 + c.beat);   // one beat after the cut: on the grid, so the music's final hit can land on it
     sub.fromTo(burst, {scale: 0, opacity: 0.9}, {scale: 4, opacity: 0, duration: 1.1, ease: "expo.out"}, hit);
     if (mark) {
@@ -376,9 +400,9 @@
   const TRANS = {
     cut: (a, b, t) => { ev(t, "tick", -16); return [t, t]; },
     fade: (a, b, t, d) => {
-      if (a) tl.fromTo(a, {opacity: 1}, {opacity: 0, duration: d * 0.75, ease: "power1.in", immediateRender: false}, t);
-      tl.fromTo(b, {opacity: 0}, {opacity: 1, duration: d, ease: "power1.out", immediateRender: false}, t);
-      return [t, t + d];
+      if (a) tl.fromTo(a, {opacity: 1}, {opacity: 0, duration: d * 0.45, ease: "power1.in", immediateRender: false}, t);
+      tl.fromTo(b, {opacity: 0}, {opacity: 1, duration: d * 0.62, ease: "power1.out", immediateRender: false}, t + d * 0.38);
+      return [t + d * 0.38, t + d];
     },
     whip: (a, b, t, d, dir) => {   // continuous pan: the next shot is already travelling in while the last one leaves
       const axis = (dir === "up" || dir === "down") ? "y" : "x";

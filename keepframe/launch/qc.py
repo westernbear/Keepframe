@@ -126,13 +126,21 @@ def repair(board: dict, issues: list[dict]) -> list[dict]:
     Other layout issues are reported, not repaired."""
     changed = []
     beat = board.get("beat") or 60 / board.get("bpm", 120)
+    step = beat * 0.5 if beat > 0.6 else beat
+    orig_dur = float(board.get("_orig_duration") or board.get("duration") or 20.0)
+    board.setdefault("_orig_duration", orig_dur)
+    budget = max(0.0, min(4.0, max(1.5, orig_dur * 0.12)) - max(0.0, float(board.get("duration") or orig_dur) - orig_dur))
     for d in issues:
-        if d["code"] != "short_read":
+        if d["code"] != "short_read" or budget < step * 0.5:
             continue
         idx = next((i for i, s in enumerate(board["shots"]) if s["id"] == d["shot"]), None)
         if idx is None or board["shots"][idx].get("_read_fixed"):
             continue
-        add = beat * max(1, -(-(d["need"] - d["held"]) // beat))
+        add = step * max(1, -(-(d["need"] - d["held"]) // step))
+        add = min(add, budget)
+        if add < 0.1:
+            continue
+        budget = max(0.0, budget - add)
         board["shots"][idx]["dur"] = round(board["shots"][idx]["dur"] + add, 4)
         board["shots"][idx]["_read_fixed"] = True
         for s in board["shots"][idx + 1:]:

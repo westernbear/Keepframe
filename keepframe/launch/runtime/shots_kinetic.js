@@ -99,7 +99,7 @@
     const accentKind = p.accent === "none" ? "none" : p.accent === "cursor" ? "cursor" : "icon";
     const cam = el("div", "cam k-stage", root);
     const step = dur / list.length;
-    const availW = W * (huge ? 1.12 : PORTRAIT ? 0.80 : 0.86);   // huge: only the edges crop (Codex "Your idea"), the words stay readable
+    const availW = W * (huge ? 0.94 : PORTRAIT ? 0.80 : 0.86);   // huge: bold full-width type without chopping off first/last Hangul glyphs
     const blur12 = `blur(${(12 * U).toFixed(1)}px)`, blur0 = "blur(0px)";
 
     list.forEach((line, li) => {
@@ -114,8 +114,8 @@
       }, 0) + Math.max(0, wordsArr.length - 1) * 0.32;
       let fs;
       if (huge) {
-        const base = PORTRAIT ? W * 0.40 : H * 0.34;
-        fs = clamp(availW / Math.max(1, units * 0.54), base * 0.45, base * 1.9);
+        const base = PORTRAIT ? W * 0.36 : H * 0.30;
+        fs = clamp(availW / Math.max(1, units * 0.56), base * 0.34, base * 1.65);
       } else {
         const base = (PORTRAIT ? 80 : 94) * U;
         // long lines wrap to two lines inside the safe area instead of shrinking below readability
@@ -157,9 +157,9 @@
           {scale: 1, opacity: 1, rotation: accentKind === "cursor" ? -4 : 0, duration: 0.5, ease: "back.out(1.9)"}, at);
         c.ev(at, "pop", -10, 0.3);
       }
-      if (huge) {   // camera pans/zooms slowly across the cropped giant words
-        const pan = W * 0.06;
-        sub.fromTo(track, {x: pan, scale: 1.02}, {x: -pan, scale: 1.10, duration: step, ease: "sine.inOut"}, t0 - (li ? 0.05 : 0.06));
+      if (huge) {   // camera pans/zooms gently across the giant words while keeping glyphs legible
+        const pan = W * 0.03;
+        sub.fromTo(track, {x: pan, scale: 1.0}, {x: -pan, scale: 1.04, duration: step, ease: "sine.inOut"}, t0 - (li ? 0.05 : 0.06));
       }
       if (li < list.length - 1) {   // quick blur-out, completed before the next line builds
         const tOut = (li + 1) * step - 0.26;

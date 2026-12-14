@@ -125,3 +125,52 @@ def test_copy_drops_invented_demo_items(tmp_path):
     p = next(s for s in b["shots"] if s["id"] == pid)["params"]
     assert p["results"] == ["Track issues"] and p.get("answer") != "42 tickets closed today"
     assert any(m["code"] == "copy_ungrounded" for m in msgs)
+
+
+@pytest.mark.browser
+def test_portrait_logo_flash_and_landscape_spotlight_qc_safe(tmp_path):
+    from keepframe.launch import qc
+    prod = _product(tmp_path)
+    logo_path = tmp_path / "assets" / "logo.png"
+    lg = np.zeros((160, 160, 4), np.uint8)
+    cv2.circle(lg, (80, 80), 64, (241, 102, 99, 255), -1)
+    cv2.imwrite(str(logo_path), lg)
+    ui_uri = (tmp_path / "assets" / "hero.png").resolve().as_uri()
+    logo_uri = logo_path.resolve().as_uri()
+
+    # 1. Portrait 1080x1920: long brand name + mark logo lockup + flash must stay inside safe area
+    board_9x16 = {
+        "size": [540, 960], "fps": 30, "duration": 6.0, "bpm": 120, "beat": 0.5,
+        "product": {"name": "VectorForge", "url": "https://vectorforge.dev"},
+        "theme": {"bg": "#0b0b0c", "fg": "#f5f6f7", "primary": "#6366f1", "accent": "#818cf8",
+                  "font_heading": "Inter", "font_body": "Inter", "background": "solid", "grain": 0},
+        "shots": [
+            {"id": "s1", "template": "flash", "start": 0.0, "dur": 2.5, "in": "cut", "td": 0.0,
+             "params": {"label": "NEW", "items": ["Hybrid Retrieval", "Live Sharding", "Edge Latency"]}},
+            {"id": "s2", "template": "logo", "start": 2.5, "dur": 3.5, "in": "fade", "td": 0.3,
+             "params": {"name": "VectorForge", "logo": logo_uri, "wordmark": False,
+                        "tagline": "Run 10x faster hybrid vector search", "cta": "vectorforge.dev"}},
+        ],
+    }
+    html_p = compose(board_9x16, tmp_path / "portrait.html")
+    issues_p = [d for d in qc.layout(html_p, board_9x16["size"], 30, 6.0) if d["code"] in ("unsafe", "overlap")]
+    assert not issues_p, f"portrait layout defects: {issues_p}"
+
+    # 2. Landscape 1920x1080 (half-res 960x540): spotlight left/right callout must stay inside safe area
+    board_spot = {
+        "size": [960, 540], "fps": 30, "duration": 6.0, "bpm": 120, "beat": 0.5,
+        "product": {"name": "VectorForge", "url": "https://vectorforge.dev"},
+        "theme": {"bg": "#0b0b0c", "fg": "#f5f6f7", "primary": "#6366f1", "accent": "#818cf8",
+                  "font_heading": "Inter", "font_body": "Inter", "background": "solid", "grain": 0},
+        "shots": [
+            {"id": "s1", "template": "spotlight", "start": 0.0, "dur": 3.0, "in": "cut", "td": 0.0,
+             "params": {"shot": {"path": ui_uri, "w": 1280, "h": 800}, "focus": [0.1, 0.2, 0.3, 0.25],
+                        "label": "Live Sharding", "body": "Rebalance multi-million embedding clusters seamlessly"}},
+            {"id": "s2", "template": "spotlight", "start": 3.0, "dur": 3.0, "in": "cut", "td": 0.0,
+             "params": {"shot": {"path": ui_uri, "w": 1280, "h": 800}, "focus": [0.65, 0.2, 0.3, 0.25],
+                        "label": "실시간 알림", "body": "슬랙과 텔레그램 연동 즉시 경보"}},
+        ],
+    }
+    html_s = compose(board_spot, tmp_path / "spot.html")
+    issues_s = [d for d in qc.layout(html_s, board_spot["size"], 30, 6.0) if d["code"] in ("unsafe", "overlap")]
+    assert not issues_s, f"spotlight layout defects: {issues_s}"

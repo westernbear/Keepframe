@@ -21,7 +21,7 @@
 .m-flash-segs{display:flex;gap:calc(8px*var(--U));margin-top:calc(24px*var(--U))}
 .m-seg{width:calc(46px*var(--U));height:calc(4px*var(--U));background:var(--line);border-radius:99px;overflow:hidden}
 .m-seg-fill{display:block;width:100%;height:100%;background:var(--primary);transform:scaleX(0);transform-origin:0 50%}
-.m-flash-row.is-portrait{flex-direction:column;align-items:flex-start;width:88%;gap:calc(28px*var(--U))}
+.m-flash-row.is-portrait{flex-direction:column;align-items:flex-start;width:82%;gap:calc(28px*var(--U))}
 .m-flash-row.is-portrait .m-flash-div{width:100%;height:1px;align-self:auto}
 .m-blur-title{font-family:var(--fh);font-weight:var(--hw);color:var(--fg);line-height:1.02;text-align:center;max-width:92%;will-change:filter,opacity}
 .m-blur-sub{font-size:calc(46px*var(--U));color:var(--muted);font-family:var(--fb);text-align:center;min-height:1.5em;line-height:1.3}
@@ -52,7 +52,7 @@
 .m-pill{display:flex;align-items:center;justify-content:center;gap:calc(14px*var(--U));min-height:calc(112px*var(--U));
   padding:calc(18px*var(--U)) calc(22px*var(--U));border-radius:var(--radius);background:var(--surface);border:1px solid var(--line);
   font-family:var(--fh);font-weight:600;font-size:calc(34px*var(--U));letter-spacing:-.01em;color:var(--fg);text-align:center;box-sizing:border-box;
-  box-shadow:0 calc(18px*var(--U)) calc(44px*var(--U)) rgba(0,0,0,.22);will-change:transform,opacity}
+  word-break:keep-all;box-shadow:0 calc(18px*var(--U)) calc(44px*var(--U)) rgba(0,0,0,.22);will-change:transform,opacity}
 .m-grid-wrap.is-portrait .m-pill{min-height:calc(128px*var(--U));font-size:calc(30px*var(--U))}
 .m-pill-icon{width:calc(30px*var(--U));height:calc(30px*var(--U));color:var(--primary);flex:0 0 auto}
 .m-pill-icon svg{width:100%;height:100%;display:block}
@@ -109,7 +109,7 @@
       sub.set(fills[i], {scaleX: 1}, t);
       c.ev(t, "tick", i ? -9 : -12, 0);
     });
-    KF.drift(sub, cam, c.dur, 0.05);   // camera glide: studio films move the whole frame (prometrics)
+    KF.drift(sub, cam, c.dur, 0.025);   // gentle camera glide staying inside the 4% safe area on portrait canvases
     return sub;
   };
 
@@ -269,7 +269,8 @@
     const grid = el("div", "m-grid", wrap);
     const raw = (p.items || []).slice(0, 12);
     const items = raw.map(it => (typeof it === "string" ? {name: it} : {name: it.name || it.title || "", icon: it.icon}));
-    const cols = PORTRAIT ? 3 : 4;
+    const cols = items.length <= 3 ? Math.max(1, items.length) : (PORTRAIT || W <= 1200 ? 3 : 4);
+    grid.style.gridTemplateColumns = `repeat(${cols}, 1fr)`;
     const rows = Math.max(1, Math.ceil(items.length / cols));
     const centreCol = (cols - 1) / 2, centreRow = (rows - 1) / 2;
     const order = [];
@@ -292,7 +293,7 @@
     order.sort((a, b) => a.t - b.t).slice(0, 6).forEach(o => {
       c.ev(o.t + 0.05, "pop", -13, clamp((o.col - centreCol) / Math.max(1, cols - 1), -0.5, 0.5));
     });
-    KF.drift(sub, cam, c.dur, 0.05);   // camera glide: studio films move the whole frame (prometrics)
+    KF.drift(sub, cam, c.dur, 0.025);   // gentle camera glide staying inside the 4% safe area on portrait canvases
     return sub;
   };
 })();

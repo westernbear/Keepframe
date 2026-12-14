@@ -152,3 +152,23 @@ def test_ingest_user_assets_handles_svg_png_clip_and_bad_files(tmp_path: Path) -
     prod2 = {"name": "Emerald", "colors": {}, "screenshots": [], "source": {}, "messages": []}
     res2 = ingest_user_assets(prod2, tmp_path / "p2", logo=png_logo)
     assert res2["colors"]["primary"] == "#10b981"
+
+
+def test_parse_brief_strips_korean_subheadline_and_word_boundary_stats() -> None:
+    prompt_ko = (
+        "제품명: 클라우드펄스\n"
+        "헤드라인: 배포 병목 없는 실시간 관측\n"
+        "서브헤드라인: 3배 빠른 배포와 99.9% 가동률\n"
+        "컬러: #10b981\n"
+        "- 자동 롤백: 장애 감지 후 4초 내 안전 복구\n"
+    )
+    br_ko = parse_brief(prompt_ko)
+    assert br_ko["subheadline"] == "3배 빠른 배포와 99.9% 가동률"
+    assert not any("\n" in st["label"] for st in br_ko["stats"])
+
+    prompt_en = "Subheadline: Run 10x faster hybrid vector search with zero downtime\nCTA: vectorforge.dev"
+    br_en = parse_brief(prompt_en)
+    st10 = next(st for st in br_en["stats"] if st["value"] == 10)
+    assert not st10["label"].endswith("zer")
+    assert not st10["label"].endswith("with")
+    assert "\n" not in st10["label"]

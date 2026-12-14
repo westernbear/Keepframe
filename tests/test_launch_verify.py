@@ -87,3 +87,13 @@ def test_verify_launch_detects_pass_and_failure_modes(tmp_path: Path) -> None:
     rep_lang = verify_launch(out_v, board=board_en_for_ko, product={"name": "클라우드펄스", "language": "ko"})
     assert rep_lang["passed"] is False
     assert rep_lang["brand"]["language_match"] is False
+
+    # 5. Layout-critical QC issues (unsafe/overlap) fail layout_ok & passed, while short_read alone does not
+    rep_unsafe = verify_launch(out_v, board=board, product=product, qc_issues=[{"code": "unsafe", "shot": "s3", "txt": "clip"}])
+    assert rep_unsafe["craft"]["layout_ok"] is False
+    assert rep_unsafe["craft"]["qc_layout_critical"] == 1
+    assert rep_unsafe["passed"] is False
+
+    rep_short = verify_launch(out_v, board=board, product=product, qc_issues=[{"code": "short_read", "shot": "s1", "held": 0.5, "need": 0.55}])
+    assert rep_short["craft"]["layout_ok"] is True
+    assert rep_short["passed"] is True
