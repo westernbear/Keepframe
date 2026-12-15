@@ -280,12 +280,8 @@ def test_mix_cycles_variants(tmp_path):
     assert np.abs(x[int(1.27 * SR): int(1.32 * SR)]).max() > 0.02
 
 
-def test_mix_never_calls_synth_when_sounds_given(tmp_path, monkeypatch):
-    def boom(*a, **k):  # pragma: no cover - must never fire
-        raise AssertionError("synthesis used in sounds mode")
-
-    monkeypatch.setattr(audio, "synth", boom)
-    monkeypatch.setattr(audio, "music", boom)
+def test_mix_with_sounds_needs_no_synthesis(tmp_path):
+    # There is no synthesis path anymore: licensed recordings are the only input.
     p = _write_wav(tmp_path / "click.wav", _burst(0.08))
     out = audio.mix([{"t": 0.1, "kind": "click", "gain_db": 0}], 0.6,
                     tmp_path / "m.wav", sounds={"click": [p]})

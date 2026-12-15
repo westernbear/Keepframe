@@ -1,15 +1,11 @@
-function readFileAs(file, method) {
+function readFileAsDataUrl(file) {
+  if (!file) return Promise.resolve(null);
   return new Promise<string>((resolve, reject) => {
     const reader = new FileReader();
     reader.onload = () => resolve(reader.result as string);
     reader.onerror = () => reject(reader.error);
-    reader[method](file);
+    reader.readAsDataURL(file);
   });
-}
-
-function readFileAsDataUrl(file) {
-  if (!file) return Promise.resolve(null);
-  return readFileAs(file, "readAsDataURL");
 }
 
 async function readFileAsBase64(file) {

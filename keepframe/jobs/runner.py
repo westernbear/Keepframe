@@ -82,7 +82,7 @@ class ThreadRunner:
 
 
 def load_runner(name: str | None = None) -> JobRunner:
-    """`thread` (default) or `package.module:Class` from KEEPFRAME_JOB_RUNNER."""
+    """`thread` (default) or `package.module:Class` from KEEPFRAME_JOB_RUNNER (the cloud runner swap)."""
     name = name if name is not None else os.environ.get("KEEPFRAME_JOB_RUNNER", "thread")
     if name in ("", "thread", "local"):
         return ThreadRunner()

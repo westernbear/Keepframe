@@ -76,10 +76,6 @@ def fetch_access_token(params: OAuthParams, provider: str = "", timeout: float =
     return token
 
 
-def clear_token_cache() -> None:
-    _cache.clear()
-
-
 def _request_token(token_url: str, client_id: str, client_secret: str, scope: str, timeout: float) -> tuple[str, int]:
     body = {
         "grant_type": "client_credentials",

@@ -97,9 +97,6 @@ export const fetchAnalysisOverlay = (project: string, scene: string, frame: numb
   IS_STATIC_DEMO
     ? staticJson(`./demo-data/overlay-${frame}.json`, signal)
     : api(withQuery('/api/analysis-overlay', { project, scene, frame, v }), { signal })
-export const fetchBboxes = (project: string, scene: string, frame: number, v?: string | null) =>
-  api(withQuery('/api/bboxes', { project, scene, frame, v }))
-
 export function postApprove(project: string, scene: string, v?: string | null) {
   const body: Record<string, unknown> = { project, scene }
   if (v) body.v = v

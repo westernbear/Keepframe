@@ -6,11 +6,10 @@ import cv2
 import numpy as np
 from ..ir.colour import hex_to_rgb8, rgb8_to_hex
 from ..ir.schema import HEX_RE, Scene
-from ..ir.tracks import PRESET_EASES
+from ..ir.tracks import EASE_NAMES
 from ..verify.matrix import extract_motions
 from .schema import PaletteEntry, StyleDNA, TypeFace
 
-_EASE_NAMES = {tuple(v): k for k, v in PRESET_EASES.items()}
 _MAX_PALETTE = 12
 _MAX_TYPOGRAPHY = 8
 _MAX_SEGMENTS = 512
@@ -47,7 +46,7 @@ def _texture_mean_colour(path: Path) -> Optional[str]:
         if channels == 1:
             mean_gray = float(img[:, :, 0].mean())
             return rgb8_to_hex([round(mean_gray)] * 3)
-        if channels == 2:  # grey + alpha
+        if channels == 2:
             grey = img[:, :, 0].astype(np.float64)
             alpha = img[:, :, 1].astype(np.float64)
             mask = alpha > 10
@@ -215,7 +214,7 @@ def extract_style(scene: Scene, scene_dir: Path | None = None) -> StyleDNA:
             for a, b in zip(track.keys, track.keys[1:]):
                 if abs(b.v - a.v) <= 1e-6:
                     continue
-                name = _EASE_NAMES.get(tuple(a.ease)) if a.ease else "linear"
+                name = EASE_NAMES.get(tuple(a.ease)) if a.ease else "linear"
                 if name is None:
                     name = "custom"
                 ease_counts[name] = ease_counts.get(name, 0) + 1

@@ -26,6 +26,39 @@ const success = {ok: true, applied: true, created: ['kf:a', 'kf:b'], updated: ['
     deleted: [], warnings: ['test warning'], keys: {'kf:a': 4}};
 const never = () => new Promise(() => {});
 
+// Core now emits structured statuses ({key, vars}); render them with the panel's English
+// templates so assertions keep comparing the user-visible text.
+const STATUS_TEMPLATES = {
+    syncing: 'Syncing {project} / {scene} {version}…',
+    preparing: 'Preparing video for {project} / {scene} {version}…',
+    prepareTimeout: 'Video preparation took too long (footage_prepare_timeout) — send again',
+    rendering: 'Rendering {n} frames of {project} / {scene} {version}…',
+    uploading: 'Uploading frame {i}/{n}…',
+    rendered: 'Rendered {n} frames — Keepframe is comparing them',
+    renderFailed: 'Render failed: {reason}',
+    failed: 'Sync failed: {reason}',
+    frameTimeout: 'AE did not write frame {frame} within 60 s',
+    hostTimeout: 'After Effects did not finish within {minutes} min. It may still be working on a large scene or waiting for a dialog — wait until AE responds, then send again.',
+    synced: 'Synced {version}: {created} created, {updated} updated, {deleted} deleted',
+    edited: 'AE layers were edited by hand: {ids} — overwrite from the web page',
+    syncInterrupted: 'a previous sync was interrupted — overwrite to finish it: {ids}',
+    retry: 'Not connected: {reason} (retrying in {seconds} s)',
+    connected: 'Connected · {host}',
+    update: 'Update the Keepframe extension: {url}',
+    buildMismatch: 'The AE script (build {host}) does not match the panel (build {panel}) — fully quit and restart After Effects',
+};
+function englishStatus(status) {
+    if (typeof status === 'string') return status;
+    if (Array.isArray(status)) return status.map(englishStatus).join('\n');
+    const vars = {};
+    for (const [name, value] of Object.entries(status.vars || {}))
+        vars[name] = typeof value === 'string' ? value :
+            (value !== null && typeof value === 'object' ? englishStatus(value) : value);
+    let text = STATUS_TEMPLATES[status.key].replace(/\{(\w+)\}/g, (match, name) => vars[name]);
+    if (status.line !== undefined) text += ' (line ' + status.line + ')';
+    return text;
+}
+
 test('sync timings are logged once and stay out of the panel status', async t => {
     const timings = {validate: 1, read: 2, hash: 3, assets: 4, write: 5, order: 6, total: 21};
     const f = await oneJob(t, {prepare: f => {
@@ -70,7 +103,8 @@ async function fixture(t, route) {
     });
     const deps = {http, https, dns, fs, path, crypto, os, documentsDir, sleep: never, now: () => 0,
         setTimeout, clearTimeout,
-        log: message => logs.push(message), setStatus: (message, details) => statuses.push({message, details}),
+        log: message => logs.push(englishStatus(message)),
+        setStatus: (message, details) => statuses.push({message: englishStatus(message), raw: message, details}),
         evalScript: (script, callback) => {
             scripts.push(script);
             callback(JSON.stringify(script.startsWith('kfInfo(') ? info : success));
@@ -780,7 +814,7 @@ test('a frame that shrinks after the completeness check fails clearly before upl
         const status = f.deps.setStatus;
         f.deps.setStatus = (message, details) => {
             status(message, details);
-            if (message.startsWith('Uploading frame')) fs.truncateSync(path.join(f.frameFolder, 'frame_0000.png'), 8);
+            if (englishStatus(message).startsWith('Uploading frame')) fs.truncateSync(path.join(f.frameFolder, 'frame_0000.png'), 8);
         };
     }});
     assert.equal(f.result.ok, false);
@@ -944,19 +978,20 @@ test('CEP cleanup retries transient errors with a bounded fallback', async t => 
 test('panel translates rendering and uploading statuses into Korean', () => {
     const p = panelHarness('ko_KR'), deps = p.runs[0].deps;
     for (const [message, expected] of [
-        ['Rendering 3 frames of demo / s1 v7…', 'demo / s1 v7 프레임 3개 렌더링 중…'],
-        ['Uploading frame 1/3…', '프레임 업로드 중 1/3…'],
-        ['Rendered 3 frames — Keepframe is comparing them', '프레임 3개 렌더링 완료 — Keepframe에서 비교 중'],
-        ['Render failed: Network request failed', '렌더링 실패: 네트워크 요청 실패'],
-        ['Render failed: AE did not write frame 5 within 60 s', '렌더링 실패: AE가 60초 안에 프레임 5를 기록하지 못했습니다'],
-        ['Render failed: this After Effects cannot export frames; update to After Effects 24.1 or newer',
+        [{key: 'rendering', vars: {n: 3, project: 'demo', scene: 's1', version: 'v7'}}, 'demo / s1 v7 프레임 3개 렌더링 중…'],
+        [{key: 'uploading', vars: {i: 1, n: 3}}, '프레임 업로드 중 1/3…'],
+        [{key: 'rendered', vars: {n: 3}}, '프레임 3개 렌더링 완료 — Keepframe에서 비교 중'],
+        [{key: 'renderFailed', vars: {reason: 'Network request failed'}}, '렌더링 실패: 네트워크 요청 실패'],
+        [{key: 'renderFailed', vars: {reason: {key: 'frameTimeout', vars: {frame: 5}}}},
+            '렌더링 실패: AE가 60초 안에 프레임 5를 기록하지 못했습니다'],
+        [{key: 'renderFailed', vars: {reason: 'this After Effects cannot export frames; update to After Effects 24.1 or newer'}},
             '렌더링 실패: 이 After Effects에서는 프레임을 내보낼 수 없습니다. After Effects 24.1 이상으로 업데이트하세요']
     ]) {
         deps.setStatus(message); deps.log(message);
         assert.equal(p.nodes.status.textContent, expected);
         assert.ok(p.nodes.log.value.includes(expected));
     }
-    deps.setStatus('Uploading frame 1/3…', {job: renderJob, progress: {stage: 'uploading', done: 1, total: 3}});
+    deps.setStatus({key: 'uploading', vars: {i: 1, n: 3}}, {job: renderJob, progress: {stage: 'uploading', done: 1, total: 3}});
     assert.ok(p.nodes['current-job'].textContent.includes('프레임 업로드 중'));
 });
 
@@ -1308,7 +1343,7 @@ function panelHarness(locale, coreOverrides) {
             const record = {options, deps, stopped: false}; runs.push(record);
             return {start: () => Promise.resolve(), stop: () => { record.stopped = true; }};
         },
-        pair: async options => { pairs.push(options); return {serverUrl: storage.serverUrl, deviceId: 'd2', token: TOKEN}; }
+        pair: async options => { pairs.push(options); return {serverUrl: storage['keepframe.serverUrl'] || storage.serverUrl, deviceId: 'd2', token: TOKEN}; }
     }, coreOverrides);
     const browser = {document: {documentElement: {}, getElementById: id => nodes[id],
         querySelectorAll: () => [], execCommand: () => true},
@@ -1327,22 +1362,22 @@ test('panel glue restores pairing, translates status, pairs, forgets credentials
         assert.equal(p.runs[0].options.token, TOKEN);
         assert.equal(p.browser.document.documentElement.lang, locale.startsWith('ko') ? 'ko' : 'en');
         assert.equal(p.nodes.version.textContent, locale.startsWith('ko') ? '1.2.0 · 빌드 dev' : '1.2.0 · build dev');
-        p.runs[0].deps.setStatus('Connected · studio.example.ts.net');
+        p.runs[0].deps.setStatus({key: 'connected', vars: {host: 'studio.example.ts.net'}});
         assert.equal(p.nodes.status.textContent, locale.startsWith('ko') ?
             '연결됨 · studio.example.ts.net' : 'Connected · studio.example.ts.net');
         p.nodes.disconnect.handlers.click();
-        assert.equal(p.storage.token, undefined);
-        assert.equal(p.storage.deviceId, undefined);
+        assert.equal(p.storage['keepframe.token'], undefined);
+        assert.equal(p.storage['keepframe.deviceId'], undefined);
         assert.equal(p.runs[0].stopped, true);
         p.nodes['pairing-code'].value = CODE;
         await p.nodes.settings.handlers.submit({preventDefault: () => {}});
         assert.equal(p.pairs[0].code, CODE);
-        assert.equal(p.storage.deviceId, 'd2');
-        assert.equal(p.storage.token, TOKEN);
+        assert.equal(p.storage['keepframe.deviceId'], 'd2');
+        assert.equal(p.storage['keepframe.token'], TOKEN);
         assert.equal(p.nodes['pairing-code'].value, '');
         assert.equal(p.runs.length, 2);
-        const url = p.storage.serverUrl + '/ae/keepframe.zxp';
-        p.runs[1].deps.setStatus('Update the Keepframe extension: ' + url, {downloadUrl: url});
+        const url = p.storage['keepframe.serverUrl'] + '/ae/keepframe.zxp';
+        p.runs[1].deps.setStatus({key: 'update', vars: {url}}, {downloadUrl: url});
         assert.equal(p.nodes['update-link'].href, url);
         assert.equal(p.nodes['update-link'].hidden, false);
         assert.equal(p.nodes.status.textContent, (locale.startsWith('ko') ?
@@ -1362,13 +1397,18 @@ test('panel translates host timeout status and log in English and Korean', () =>
                 ' min. It may still be working on a large scene or waiting for a dialog — wait until AE responds, then send again.';
             const translated = locale.startsWith('ko') ? 'After Effects가 ' + minutes +
                 '분 안에 끝내지 못했습니다. 큰 장면을 아직 처리 중이거나 대화상자를 기다리는 중일 수 있습니다. AE가 응답하면 다시 보내세요.' : message;
-            for (const prefix of ['', 'Sync failed: ', 'Not connected: ']) {
-                const suffix = prefix === 'Not connected: ' ? ' (retrying in 1 s)' : '';
-                const expected = prefix === 'Sync failed: ' && locale.startsWith('ko') ? '동기화 실패: ' + translated :
-                    prefix === 'Not connected: ' && locale.startsWith('ko') ? '연결 안 됨: ' + translated + ' (1초 후 재시도)' :
-                    prefix + translated + suffix;
-                p.runs[0].deps.setStatus(prefix + message + suffix);
-                p.runs[0].deps.log(prefix + message + suffix);
+            const timeout = {key: 'hostTimeout', vars: {minutes}};
+            const cases = [
+                [timeout, translated],
+                [{key: 'failed', vars: {reason: timeout}},
+                    (locale.startsWith('ko') ? '동기화 실패: ' : 'Sync failed: ') + translated],
+                [{key: 'retry', vars: {reason: timeout, seconds: 1}},
+                    locale.startsWith('ko') ? '연결 안 됨: ' + translated + ' (1초 후 재시도)'
+                                           : 'Not connected: ' + translated + ' (retrying in 1 s)'],
+            ];
+            for (const [status, expected] of cases) {
+                p.runs[0].deps.setStatus(status);
+                p.runs[0].deps.log(status);
                 assert.equal(p.nodes.status.textContent, expected);
                 assert.ok(p.nodes.log.value.endsWith(expected));
             }
@@ -1426,7 +1466,7 @@ test('final: panel sends its stored deviceId on re-pair', async () => {
     p.nodes['pairing-code'].value = CODE;
     await p.nodes.settings.handlers.submit({preventDefault: () => {}});
     assert.equal(p.pairs[0].previousDeviceId, 'd1');
-    assert.equal(p.storage.deviceId, 'd2');
+    assert.equal(p.storage['keepframe.deviceId'], 'd2');
 });
 
 test('final: start-up requests fonts, later polls omit them', async t => {
@@ -1516,7 +1556,7 @@ test('sync asks for the spec again while the server prepares video footage', asy
 
 test('panel translates the video preparation status into Korean', () => {
     const p = panelHarness('ko_KR'), deps = p.runs[0].deps;
-    deps.setStatus('Preparing video for demo / s1 v7…', {job, progress: {stage: 'preparing video', done: 0, total: 0}});
+    deps.setStatus({key: 'preparing', vars: {project: 'demo', scene: 's1', version: 'v7'}}, {job, progress: {stage: 'preparing video', done: 0, total: 0}});
     assert.equal(p.nodes.status.textContent, 'demo / s1 v7 영상 준비 중…');
     assert.ok(p.nodes['current-job'].textContent.includes('영상 준비 중'));
 });
@@ -1531,6 +1571,6 @@ test('sync gives up when video preparation never finishes', async t => {
     assert.ok(core.PREPARE_MAX_TRIES * 2000 <= 30 * 60 * 1000);
     assert.ok(f.statuses.some(s => s.message === 'Sync failed: ' + f.result.error));
     const p = panelHarness('ko_KR'), deps = p.runs[0].deps;
-    deps.setStatus('Sync failed: ' + f.result.error);
+    deps.setStatus({key: 'failed', vars: {reason: f.result.error}});
     assert.equal(p.nodes.status.textContent, '동기화 실패: 영상 준비가 너무 오래 걸렸습니다 (footage_prepare_timeout) — 다시 보내세요');
 });

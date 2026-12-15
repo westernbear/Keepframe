@@ -5,13 +5,11 @@
 (function () {
   const KF = window.KF;
   if (!KF) return;
-  const {el, esc, U, W, H, PORTRAIT, after} = KF;
-  const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+  const {el, esc, U, W, H, PORTRAIT, after, clamp, showAtZero} = KF;
   // deterministic pseudo-random: the sphere field must be identical on every render and every seek
   const rng = seed => () => (seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296;
 
   const css = `
-/* ---- shared space field ---- */
 .s-space,.s-net{position:absolute;inset:0;overflow:hidden}
 .s-orb-glow{position:absolute;left:50%;top:50%;width:86%;height:74%;transform:translate(-50%,-50%);
   background:radial-gradient(ellipse at 50% 50%,color-mix(in srgb,var(--primary) 34%,transparent) 0%,transparent 64%);
@@ -45,7 +43,6 @@
   background:radial-gradient(circle,transparent 47%,color-mix(in srgb,var(--sph) 22%,transparent) 62%,transparent 84%);
   -webkit-mask:radial-gradient(circle,transparent 52%,#000 60%,#000 76%,transparent 88%);
   mask:radial-gradient(circle,transparent 52%,#000 60%,#000 76%,transparent 88%)}
-/* ---- network ---- */
 .s-net-glow{position:absolute;left:50%;top:50%;width:70%;height:56%;transform:translate(-50%,-50%);
   background:radial-gradient(ellipse at center,color-mix(in srgb,var(--primary) 30%,transparent) 0%,transparent 66%);
   filter:blur(calc(60px*var(--U)));opacity:.38}
@@ -83,9 +80,7 @@
 
   // GSAP does not render sets scheduled at exactly t=0 when the playhead starts there: a shot that
   // opens the board must show its section with a plain inline style or frame 0 renders blank.
-  function showAtZero(root, c) { if (!c.t0) { root.style.opacity = "1"; root.style.visibility = "visible"; } }
 
-  // ---- 1. orbs: a field of glossy spheres at different depths, one passing in front of the line ----------
   KF.SHOTS.orbs = (root, p, c) => {
     showAtZero(root, c);
     const sub = gsap.timeline();
@@ -171,7 +166,6 @@
     return sub;
   };
 
-  // ---- 2. network: a centre node, labelled pills on an ellipse, curved links drawn on with travelling dots
   KF.SHOTS.network = (root, p, c) => {
     showAtZero(root, c);
     const sub = gsap.timeline();

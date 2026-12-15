@@ -16,6 +16,7 @@ from keepframe.analyze import text as text_module
 from keepframe.ir.synth import ground_truth, render_frames
 from keepframe.ir.tracks import eval_props
 from keepframe.qa.metrics import alpha_errors, bg_leak_fraction, foreground_errors, glyph_colour_delta, halo_ring
+from tests.support import matting_disc as _disc, matting_frames as _frames, matting_glyphs as _glyphs, matting_grad as _grad, matting_plate as _plate, matting_scene as _scene, matting_split as _split
 
 W, H = 320, 180
 P = matting.PAD
@@ -23,21 +24,6 @@ RAW = ("x", "y", "sx", "sy", "rot", "skx", "sky", "opacity", "reveal")
 OPTS = AnalyzeOptions(ocr=False, refine=False, use_ecc=False, generate_3d=False)
 
 
-def _grad(a, b, angle=90.0):
-    return Gradient(kind="linear", angle=angle, stops=[GradientStop(offset=0, color=a), GradientStop(offset=1, color=b)])
-
-
-def _glyphs(text, rgb, scale=1.3, thick=3):
-    """Straight RGBA glyphs with true anti-aliased edges (4× supersampled), even width and height."""
-    s = 4
-    (tw, th), base = cv2.getTextSize(text, cv2.FONT_HERSHEY_DUPLEX, scale * s, thick * s)
-    w, h = (tw // s + 10) // 2 * 2, ((th + base) // s + 10) // 2 * 2
-    a = np.zeros((h * s, w * s), np.uint8)
-    cv2.putText(a, text, (5 * s, 5 * s + th), cv2.FONT_HERSHEY_DUPLEX, scale * s, 255, thick * s, cv2.LINE_AA)
-    rgba = np.zeros((h, w, 4), np.uint8)
-    rgba[..., :3] = rgb
-    rgba[..., 3] = np.rint(cv2.resize(a.astype(np.float32) / 255, (w, h), interpolation=cv2.INTER_AREA) * 255)
-    return rgba
 
 
 def _glow(size=64, sigma=10.0, peak=0.9, rgb=(255, 236, 190)):
@@ -48,54 +34,16 @@ def _glow(size=64, sigma=10.0, peak=0.9, rgb=(255, 236, 190)):
     return rgba
 
 
-def _disc(d=40, rgb=(6, 214, 160), accent=(255, 209, 102), outline=None):
-    s = 4
-    a = np.zeros((d * s, d * s), np.uint8)
-    cv2.circle(a, (d * s // 2, d * s // 2), d * s // 2 - s, 255, -1, cv2.LINE_AA)
-    c = np.zeros((d * s, d * s, 3), np.uint8)
-    c[:] = rgb
-    cv2.circle(c, (d * s // 3, d * s // 3), d * s // 6, accent, -1, cv2.LINE_AA)
-    if outline is not None:   # a rim ~2.5 px wide in its own colour, out to (beyond) the α edge
-        cv2.circle(c, (d * s // 2, d * s // 2), d * s // 2 - s, outline, 5 * s, cv2.LINE_AA)
-    af = a.astype(np.float32) / 255
-    A = cv2.resize(af, (d, d), interpolation=cv2.INTER_AREA)
-    Pm = cv2.resize(c.astype(np.float32) * af[..., None], (d, d), interpolation=cv2.INTER_AREA)
-    C = np.where(A[..., None] > 1e-4, Pm / np.maximum(A, 1e-4)[..., None], 0)
-    return np.dstack([C, A * 255]).round().clip(0, 255).astype(np.uint8)
-
-
-def _scene(root, items, bg, n):
-    """items: (id, rgba, tracks, z). Textures are written as BGRA PNGs under root/assets."""
-    (root / "assets").mkdir(parents=True, exist_ok=True)
-    els = []
-    for eid, rgba, tracks, z in items:
-        cv2.imwrite(str(root / "assets" / f"{eid}.png"), cv2.cvtColor(rgba, cv2.COLOR_RGBA2BGRA))
-        h, w = rgba.shape[:2]
-        els.append(Element(id=eid, kind="sprite", canonical=Canonical(width=w, height=h, texture=f"assets/{eid}.png"),
-                           visible=(0, n - 1), tracks=tracks, z=Track(keys=[Keyframe(t=0, v=z)])))
-    return Scene(id="s", size=(W, H), fps=30, frames=n, background=bg, elements=els)
 
 
 def _still(x, y):
     return {"x": Track(keys=[Keyframe(t=0, v=float(x))]), "y": Track(keys=[Keyframe(t=0, v=float(y))])}
 
 
-def _frames(scene, root, sigma=1.0, seed=0, post=None):
-    out = np.stack(render_frames(scene, root, range(scene.frames)))
-    if post is not None:
-        post(out)
-    out += np.random.default_rng(seed).normal(0, sigma, out.shape).astype(np.float32)
-    return np.clip(np.rint(out), 0, 255).astype(np.uint8)
-
 
 def _raw(el, n):
     return np.array([[eval_props(el, f)[c] for c in RAW] for f in range(n)], np.float64)
 
-
-def _plate(bg):
-    img = render_gradient(bg.gradient, W, H)
-    return PlateModel("gradient", img, tuple(int(v) for v in img.reshape(-1, 3).mean(0)), None, gradient=bg.gradient,
-                      gradient_keys=list(bg.gradient_keys))
 
 
 def _binary(frames, plate, raw, shape, f):
@@ -109,9 +57,6 @@ def _binary(frames, plate, raw, shape, f):
 def _pad(rgba):
     return np.pad(rgba, ((P, P), (P, P), (0, 0)))
 
-
-def _split(rgba):
-    return rgba[..., :3].astype(np.float32), rgba[..., 3].astype(np.float32) / 255
 
 
 # --- the solvers ------------------------------------------------------------------------------------------------
@@ -513,6 +458,7 @@ def test_mover_filled_pixels_stay_opaque(tmp_path):
     assert (out[..., 3][inner] == 255).all() and (out[..., :3][inner] == (1, 2, 3)).all()
 
 
+@pytest.mark.perf
 def test_textures_v2_speed():
     """40 elements of 200×100 over 150 frames (in memory), through the pipeline's phase: < 20 s."""
     n, W2, H2 = 150, 640, 360

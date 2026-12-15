@@ -1,7 +1,7 @@
 """Checks for music beat analysis (keepframe.launch.beats) and user-track fitting.
 
-Synthetic click tracks and the procedural ``audio.music`` beds at five tempi
-must come back within 2% BPM with >=90% of beats matched within 50 ms; a
+Synthetic click tracks at five tempi must come back within 2% BPM with
+>=90% of beats matched within 50 ms; a
 double-time hat trap must not pull the tempo up an octave; a quiet->loud
 bed must report its drop within 0.25 s.  ``fit_music`` must land a drop (or
 a strong downbeat) on the requested hit time.
@@ -115,12 +115,12 @@ def test_click_track_bpm_beats_and_downbeats(bpm):
 
 
 @pytest.mark.parametrize("bpm", BPMS)
-def test_music_bed_bpm_and_beats(bpm):
-    bed = audio.music(bpm, 12.0, seed=1)
-    true = audio.music_beats(bpm, 12.0)
+def test_click_track_at_music_rate_bpm_and_beats(bpm):
+    x, times = _click_track(bpm, dur=12.0, sr=audio.SR)
+    bed = np.stack([x, x], axis=1).astype(np.float32)
     info = beats.analyse(bed, sr=audio.SR)
     _assert_bpm(info, bpm)
-    assert _recall(true, info["beats"]) >= 0.90
+    assert _recall(times, info["beats"]) >= 0.90
 
 
 def test_double_time_hat_trap_stays_on_true_tempo():
@@ -154,8 +154,9 @@ def test_analyse_fail_soft_on_silence_and_missing_and_corrupt(tmp_path):
 
 
 def test_analyse_stereo_array_default_rate_is_music_rate():
-    bed = audio.music(120.0, 8.0, seed=1)
-    info = beats.analyse(bed)  # stereo array, no sr -> 48 kHz music() bed
+    x, _times = _click_track(120.0, dur=8.0, sr=audio.SR)
+    bed = np.stack([x, x], axis=1).astype(np.float32)
+    info = beats.analyse(bed)  # stereo array, no sr -> 48 kHz default
     assert abs(info["bpm"] - 120.0) / 120.0 <= 0.02
 
 

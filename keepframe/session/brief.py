@@ -2,11 +2,10 @@ from __future__ import annotations
 from ..ir.gradient import gradient_at
 from ..ir.importance import rank_elements
 from ..ir.schema import Element, Scene
-from ..ir.tracks import PRESET_EASES, element_bbox, eval_track
+from ..ir.tracks import EASE_NAMES, element_bbox, eval_track
 from ..verify.matrix import Motion, extract_motions
 
 MAX_ELEMENTS = 40
-_EASE_NAMES = {tuple(v): k for k, v in PRESET_EASES.items()}
 _PROP = {"translation": "x", "rotation": "rot", "scale": "sx", "opacity": "opacity", "reveal": "reveal", "spin": "ry"}
 
 
@@ -39,7 +38,7 @@ def _ease(el: Element, m: Motion) -> str:
     spans = [(abs(b.v - a.v), a) for a, b in zip(track.keys, track.keys[1:]) if a.t < m.end and b.t > m.start]
     key = max(spans, key=lambda s: s[0])[1] if spans else \
         max((k for k in track.keys if k.t <= m.start), key=lambda k: k.t, default=track.keys[0])
-    return _EASE_NAMES.get(tuple(key.ease), "custom") if key.ease else "linear"
+    return EASE_NAMES.get(tuple(key.ease), "custom") if key.ease else "linear"
 
 
 def describe_motion(el: Element, m: Motion, fps: float) -> str:

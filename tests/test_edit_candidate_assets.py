@@ -7,7 +7,7 @@ import numpy as np
 
 from keepframe.edit import agent as edit_agent
 from keepframe.edit.agent import edit
-from tests.test_edit_background_facts import NAVY, _colour_intent, _project
+from tests.support import NAVY, colour_intent as _colour_intent, background_project as _project
 
 
 def _seed(sd):
@@ -61,7 +61,7 @@ def test_candidate_copies_when_links_fail(tmp_path, monkeypatch):
 def test_rewriting_an_element_texture_in_a_candidate_leaves_the_scene_file(tmp_path):
     """guard_reference_edit rebuilds restored fragments with _elements_from_props into the candidate: the names exist
     there as links to the scene's files, so the writes must replace them, not write through."""
-    from keepframe.analyze.pipeline import _elements_from_props
+    from keepframe.analyze.elements import _elements_from_props
     sd, cand = tmp_path / "scene", tmp_path / "cand"
     (sd / "assets").mkdir(parents=True)
     (cand / "assets").mkdir(parents=True)

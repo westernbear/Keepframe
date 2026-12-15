@@ -2,14 +2,14 @@
 import { Tf, errorText } from '@/i18n'
 import { lottieArtifactUrl, nativeArtifactUrl } from '@/lib/api'
 
-/** scheduleRenderPoll: delay between polls of a queued/running plan; a failed poll is retried after the same delay. */
+/** Delay between polls of a queued/running plan; a failed poll is retried after the same delay. */
 export const RENDER_POLL_MS = 1500
 
 export function shouldPollRender(payload) {
   return Boolean(payload && payload.plan && ['queued', 'running'].includes(payload.status))
 }
 
-/** refreshRenderState: a poll answer is dropped when another plan was selected meanwhile. */
+/** A poll answer is dropped when another plan was selected meanwhile. */
 export function isCurrentPlan(payload, planId: string) {
   return Boolean(payload && payload.plan && payload.plan.id === planId)
 }
@@ -18,12 +18,12 @@ export function renderPayloadStatus(payload) {
   return (payload && (payload.status || (payload.state && payload.state.status))) || '—'
 }
 
-/** selectRenderPlan accepts a render payload or a bare plan. */
+/** Accepts a render payload or a bare plan. */
 export function renderPlanId(plan) {
   return plan && plan.plan ? plan.plan.id : plan && plan.id
 }
 
-/** upsertRenderPlan, returning a new list instead of mutating it (React state). */
+/** Returns a new list instead of mutating it (React state). */
 export function upsertRenderPlan(plans: any[], payload) {
   if (!payload || !payload.plan || !payload.plan.id) return plans
   const index = plans.findIndex((item) => item.plan && item.plan.id === payload.plan.id)
@@ -34,14 +34,13 @@ function shortDigest(value) {
   return value ? `${value.slice(0, 10)}…` : '—'
 }
 
-/** paintPlanSelector: one option label. */
 export function planOptionLabel(payload) {
   const plan = payload.plan
   const backend = plan.backend === 'lottie' ? 'Lottie' : 'Native'
   return `${backend} ${plan.mode} (${renderPayloadStatus(payload)}, ${shortDigest(plan.id)})`
 }
 
-/** renderStatusClass: '' | 'failed' | 'active' (the render-card__status--* modifier). */
+/** '' | 'failed' | 'active' (the render-card__status--* modifier). */
 export function renderStatusTone(status: string) {
   if (status === 'failed') return 'failed'
   return status && !['awaiting_approval', 'approved'].includes(status) ? 'active' : ''
@@ -52,7 +51,7 @@ function expectedOutputs(plan): string[] {
   return Array.isArray(outputs) ? outputs : []
 }
 
-/** paintArtifacts: download links (artifact labels come from the server: render as text). */
+/** Download links (artifact labels come from the server: render as text). */
 export function renderArtifactLinks(plan, payload, projectId: string) {
   if (!plan) return []
   return ((payload && payload.artifacts) || []).filter((a) => a && a.kind).map((artifact) => ({
@@ -66,12 +65,12 @@ const RENDER_WARNINGS = {
   font_file_missing: (w) => Tf('agent.renderFontFileMissing', { family: w.family }),
 }
 
-/** paintRenderWarnings: known warnings only (family names come from font files: text only). */
+/** Known warnings only (family names come from font files: text only). */
 export function renderWarningLines(warnings): string[] {
   return (Array.isArray(warnings) ? warnings : []).filter((w) => w && RENDER_WARNINGS[w.kind]).map((w) => RENDER_WARNINGS[w.kind](w))
 }
 
-/** updateRenderControls. `reviewStatus` is the scene state's status (final renders need an approved scene). */
+/** `reviewStatus` is the scene state's status (final renders need an approved scene). */
 export function renderControls({ payload, plans, busy, mode, backend, reviewStatus }:
   { payload; plans: any[]; busy: boolean; mode: string; backend: string; reviewStatus?: string | null }) {
   const plan = payload && payload.plan
@@ -84,12 +83,11 @@ export function renderControls({ payload, plans, busy, mode, backend, reviewStat
   }
 }
 
-/** The backend select's change handler: Lottie renders only final. */
+/** Lottie renders only final. */
 export function modeForBackend(backend: string, mode: string) {
   return backend === 'lottie' ? 'final' : mode
 }
 
-/** paintRenderCard minus the DOM. */
 export function renderCardView(payload) {
   const plan = payload && payload.plan
   const planState = payload && payload.state

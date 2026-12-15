@@ -8,12 +8,10 @@ from keepframe.analyze.composite import composite_scene
 from keepframe.ir.schema import Background, Canonical, Element, GlyphReveal, Keyframe, Scene, Track
 from keepframe.ir.synth import make_texture
 from keepframe.ir.tracks import element_bbox, glyph_alphas, glyph_edges
+from tests.support import key_track as k
 
 QUARTERS = GlyphReveal(x=[0.125, 0.375, 0.625, 0.875], delays=[0, 2, 4, 6], ramp=4)
 
-
-def k(*pairs) -> Track:
-    return Track(keys=[Keyframe(t=t, v=v) for t, v in pairs])
 
 
 def _rect_scene(sd, pad=0):

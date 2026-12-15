@@ -6,7 +6,7 @@ from typing import Any
 
 from keepframe.log import describe, get
 
-from .spec import JobSpec
+from .spec import JobSpec, validate_job_args
 
 log = get("keepframe.jobs")
 
@@ -24,6 +24,7 @@ class JobFailed(RuntimeError):
 
 
 def run_job(spec: JobSpec) -> dict[str, Any]:
+    validate_job_args(spec.kind, spec.args)
     if spec.kind == "analyze":
         return _run_analyze(spec.args)
     if spec.kind == "render":
@@ -128,7 +129,7 @@ def _run_launch(args: dict[str, Any]) -> dict[str, Any]:
 
 
 def _run_analyze(args: dict[str, Any]) -> dict[str, Any]:
-    from keepframe.analyze.pipeline import AnalyzeOptions, analyze
+    from keepframe.analyze.pipeline import analyze, options_from_dict
     from keepframe.session.llm import vision_llm
     from keepframe.web.workspace import write_meta
 
@@ -139,7 +140,7 @@ def _run_analyze(args: dict[str, Any]) -> dict[str, Any]:
     project_id = args.get("project_id")
     options = None
     if args.get("options"):
-        options = AnalyzeOptions(**args["options"])
+        options = options_from_dict(args["options"])
     log.info("analyze start project=%s video=%s range=[%s,%s]", project_id, video, start, end)
     try:
         extras = {key: args[key] for key in ("scenes", "transitions", "mode") if key in args}

@@ -5,6 +5,8 @@ import os
 from dataclasses import dataclass, field
 from typing import Any, Callable
 
+from ..assets import ASSET_GEN_CAP
+from ..jobs.spec import RETRY_CAP
 from ..log import get
 from .brief import scene_brief
 from .llm import AssistantReply, LLMClient, make_llm
@@ -20,8 +22,8 @@ SYSTEM = (
     "규칙:\n"
     "- 측정·렌더·검증·편집은 도구로만 한다. 도구는 같은 입력에 같은 결과를 낸다.\n"
     "- render/export는 backend를 명시해 계획만 준비한다. 실행은 사용자가 브라우저에서 계획을 승인할 때만 일어나고, 모델이 보낸 confirm 값으로는 실행되지 않는다.\n"
-    "- 재시도 상한 4회는 native 렌더·내보내기와 edit 검증에만 적용한다.\n"
-    "- 에셋 생성은 2회까지이며 도구가 지킨다. 넘으면 실패로 보고한다.\n"
+    f"- 재시도 상한 {RETRY_CAP}회는 native 렌더·내보내기와 edit 검증에만 적용한다.\n"
+    f"- 에셋 생성은 {ASSET_GEN_CAP}회까지이며 도구가 지킨다. 넘으면 실패로 보고한다.\n"
     "- keep 술어 검사는 매번 한다. 충돌은 사용자가 고른 뒤에만 처리한다.\n"
     "- 편집(edit)은 해석과 계획만 준비한다. 실행 전 해석을 한 문장으로 보여주고 사용자에게 브라우저의 확인 버튼을 누르도록 안내한다. 모델이 보낸 confirm과 choices로는 실행되지 않는다.\n"
     "- correct·set_keep도 미리보기만 한다. 보정 작업 제출과 keep 버전 생성은 사용자가 브라우저의 확인 버튼을 누른 뒤에만 일어난다.\n"

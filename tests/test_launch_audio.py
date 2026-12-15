@@ -1,4 +1,4 @@
-"""Checks for the procedural launch-video sound design (keepframe.launch.audio)."""
+"""Checks for launch-video sound design (keepframe.launch.audio): licensed-recording mixing and mastering."""
 
 from __future__ import annotations
 
@@ -17,94 +17,46 @@ def _peak(x: np.ndarray) -> float:
     return float(np.abs(x).max())
 
 
-@pytest.mark.parametrize("kind", audio.KINDS)
-def test_kind_is_clean_stereo_float32(kind):
-    x = audio.synth(kind, seed=3)
-    assert x.dtype == np.float32
-    assert x.ndim == 2 and x.shape[1] == 2
-    assert len(x) > 0
-    assert np.isfinite(x).all()
-    # -3 dBFS peak, give or take float32 rounding
-    assert _peak(x) == pytest.approx(10.0 ** (-3.0 / 20.0), abs=1e-4)
-    # faded edges: exactly zero at the boundary and quiet in the first 0.1 ms
-    assert x[0, 0] == 0.0 and x[0, 1] == 0.0
-    assert x[-1, 0] == 0.0 and x[-1, 1] == 0.0
-    edge = max(1, int(0.0001 * SR))
-    assert np.abs(x[:edge]).max() < 0.1
-    assert np.abs(x[-edge:]).max() < 0.1
-    # no DC offset
-    assert abs(float(x.mean())) < 5e-3
+def _burst(tmp_path, name, dur=0.3, freq=220.0, peak_at_end=False):
+    """A licensed-recording stand-in: a sine burst WAV on disk."""
+    t = np.arange(int(dur * SR)) / SR
+    env = np.linspace(0.05, 1.0, len(t)) if peak_at_end else np.ones(len(t))
+    x = (0.5 * np.sin(2 * np.pi * freq * t) * env).astype(np.float32)
+    return audio._write_wav(tmp_path / name, np.stack([x, x], axis=1), SR)
 
 
-@pytest.mark.parametrize(
-    "kind,lo,hi",
-    [
-        ("whoosh", 0.35, 0.70),
-        ("swoosh", 0.10, 0.34),
-        ("pop", 0.07, 0.09),
-        ("click", 0.02, 0.03),
-        ("tick", 0.005, 0.03),
-        ("type", 0.05, 0.15),
-        ("riser", 1.0, 3.0),
-        ("impact", 0.8, 2.0),
-        ("shimmer", 0.5, 2.0),
-        ("blip", 0.10, 0.35),
-        ("glitch", 0.20, 0.80),
-    ],
-)
-def test_kind_durations(kind, lo, hi):
-    dur = len(audio.synth(kind, seed=1)) / SR
-    assert lo <= dur <= hi, f"{kind} lasted {dur:.3f}s"
+def _sounds(tmp_path, *kinds):
+    return {k: [_burst(tmp_path, f"{k}.wav")] for k in kinds}
 
 
-def test_dur_override_and_seed_repeatability():
-    x = audio.synth("whoosh", dur=0.4, seed=5)
-    assert len(x) == int(round(0.4 * SR))
-    assert np.array_equal(x, audio.synth("whoosh", dur=0.4, seed=5))
-    assert not np.array_equal(x, audio.synth("whoosh", dur=0.4, seed=6))
-
-
-def test_riser_climbs_and_ends_on_its_peak():
-    x = audio.synth("riser", seed=5)
-    mono = np.abs(x).max(axis=1)
-    peak_at = int(np.argmax(mono)) / SR
-    dur = len(x) / SR
-    assert peak_at > dur - 0.05, f"riser peaks at {peak_at:.3f}s of {dur:.3f}s"
-    first = float(np.sqrt(np.mean(mono[: len(mono) // 4] ** 2)))
-    last = float(np.sqrt(np.mean(mono[-len(mono) // 4 :] ** 2)))
-    assert last > 3.0 * first
-
-
-def test_typing_length_tracks_keys_and_cps():
-    short = audio.typing(6, cps=12, seed=2)
-    long = audio.typing(20, cps=12, seed=2)
-    assert len(long) > len(short)
-    # 20 keys at 12 cps is 1.67 s of typing plus one keystroke of tail
-    assert 1.3 <= len(long) / SR <= 2.1
-    assert short.dtype == np.float32 and short.shape[1] == 2
-    assert _peak(long) <= 1.0
+def _bed_wav(tmp_path, dur=4.0, freqs=(220.0, 277.0)):
+    t = np.arange(int(dur * SR)) / SR
+    x = np.zeros((len(t), 2), np.float32)
+    for i, f in enumerate(freqs):
+        x[:, i % 2] += (0.2 * np.sin(2 * np.pi * f * t)).astype(np.float32)
+    return audio._write_wav(tmp_path / "bed.wav", x, SR)
 
 
 def test_mix_places_an_impact_at_its_time(tmp_path):
-    out = audio.mix([{"t": 0.5, "kind": "impact"}], 2.0, tmp_path / "impact.wav")
+    out = audio.mix([{"t": 0.5, "kind": "impact"}], 2.0, tmp_path / "impact.wav", sounds=_sounds(tmp_path, "impact"))
     x, sr = audio.read_wav(out)
     assert sr == SR
     assert len(x) == 2 * SR
     loudest = int(np.argmax(np.abs(x).max(axis=1)))
-    assert abs(loudest / sr - 0.5) <= 0.005
+    assert abs(loudest / sr - 0.5) <= 0.02  # within a frame; ffmpeg decode adds ~12 ms of priming
 
 
 def test_mix_places_a_riser_by_its_peak(tmp_path):
-    y = audio.synth("riser", seed=4)
-    peak_error = (len(y) - int(np.argmax(np.abs(y).max(axis=1)))) / SR
-    out = audio.mix([{"t": 2.0, "kind": "riser", "gain_db": 0.0}], 3.0, tmp_path / "r.wav")
+    riser = _burst(tmp_path, "riser.wav", dur=1.0, peak_at_end=True)
+    out = audio.mix([{"t": 2.0, "kind": "riser", "gain_db": 0.0}], 3.0, tmp_path / "r.wav", sounds={"riser": [riser]})
     x, _ = audio.read_wav(out)
     loudest = int(np.argmax(np.abs(x).max(axis=1))) / SR
-    assert abs(loudest - 2.0) <= 0.005 + peak_error
+    assert abs(loudest - 2.0) <= 0.01
 
 
 def test_mix_pans_hard_left(tmp_path):
-    out = audio.mix([{"t": 0.2, "kind": "click", "pan": -1.0}], 0.5, tmp_path / "pan.wav")
+    out = audio.mix([{"t": 0.2, "kind": "click", "pan": -1.0}], 0.5, tmp_path / "pan.wav",
+                    sounds={"click": [_burst(tmp_path, "click.wav", dur=0.05, freq=1800.0)]})
     x, _ = audio.read_wav(out)
     left = float(np.sum(x[:, 0] ** 2))
     right = float(np.sum(x[:, 1] ** 2))
@@ -117,50 +69,26 @@ def test_mix_writes_24bit_and_output_is_finite(tmp_path):
         {"t": 0.5, "kind": "click", "pan": 0.4},
         {"t": 0.6, "kind": "blip", "gain_db": -6},
     ]
-    out = audio.mix(events, 1.5, tmp_path / "m.wav")
+    out = audio.mix(events, 1.5, tmp_path / "m.wav", sounds=_sounds(tmp_path, "whoosh", "click", "blip"))
     x, sr = audio.read_wav(out)
     assert sr == SR and len(x) == int(1.5 * SR)
     assert np.isfinite(x).all()
     assert _peak(x) <= 1.0
-    assert abs(float(x[0].max())) < 1e-6 and abs(float(x[-1].max())) < 1e-6
-
-
-def test_music_length_beat_grid_and_stereo():
-    bpm, dur = 120.0, 8.0
-    m = audio.music(bpm, dur, seed=1)
-    assert m.dtype == np.float32
-    assert m.shape == (int(dur * SR), 2)
-    assert np.isfinite(m).all()
-    assert _peak(m) <= 1.0
-    beats = audio.music_beats(bpm, dur)
-    assert np.allclose(np.diff(beats), 60.0 / bpm)
-    assert beats[0] == 0.0
-    assert beats[-1] < dur <= beats[-1] + 60.0 / bpm
-    # the bed is genuinely stereo, not a duplicated mono track
-    assert float(np.abs(m[:, 0] - m[:, 1]).mean()) > 1e-3
-    # and it is audible across the arrangement, outro tail included
-    blocks = np.array_split(np.abs(m).max(axis=1), 8)
-    assert all(float(np.sqrt(np.mean(b**2))) > 1e-3 for b in blocks)
-
-
-def test_music_seed_changes_the_bed():
-    a = audio.music(120, 4.0, seed=1)
-    b = audio.music(120, 4.0, seed=2)
-    assert not np.array_equal(a, b)
+    assert abs(float(x[-1].max())) < 1e-6  # silent tail after the last cue
 
 
 def test_mix_accepts_music_from_a_wav(tmp_path):
-    m = audio.music(120, 4.0, seed=1)
-    wav = audio._write_wav(tmp_path / "bed.wav", m, SR)
+    wav = _bed_wav(tmp_path)
     out = audio.mix([{"t": 1.0, "kind": "pop"}], 4.0, tmp_path / "mix.wav",
-                    music=wav, music_gain_db=-6)
+                    music=wav, music_gain_db=-6, sounds=_sounds(tmp_path, "pop"))
     x, _ = audio.read_wav(out)
     assert len(x) == 4 * SR
     assert np.isfinite(x).all()
 
 
 def test_wav_24bit_round_trip(tmp_path):
-    x = audio.synth("pop", seed=9)
+    t = np.arange(int(0.3 * SR)) / SR
+    x = np.stack([0.4 * np.sin(2 * np.pi * 330 * t)] * 2, axis=1).astype(np.float32)
     path = audio._write_wav(tmp_path / "x.wav", x, SR, bit_depth=24)
     y, sr = audio.read_wav(path)
     assert sr == SR and y.shape == x.shape
@@ -170,7 +98,8 @@ def test_wav_24bit_round_trip(tmp_path):
 @pytest.mark.skipif(shutil.which("ffmpeg") is None, reason="ffmpeg not installed")
 def test_mux_masters_to_minus_14_lufs(tmp_path):
     dur = 6.0
-    bed = audio.music(120, dur, seed=3)
+    t = np.arange(int(dur * SR)) / SR
+    bed = np.stack([0.2 * np.sin(2 * np.pi * 220 * t), 0.2 * np.sin(2 * np.pi * 277 * t)], axis=1).astype(np.float32)
     events = [
         {"t": 0.5, "kind": "impact"},
         {"t": 2.5, "kind": "impact"},
@@ -178,7 +107,8 @@ def test_mux_masters_to_minus_14_lufs(tmp_path):
         {"t": 1.2, "kind": "whoosh"},
         {"t": 3.2, "kind": "whoosh"},
     ]
-    wav = audio.mix(events, dur, tmp_path / "mix.wav", music=bed, music_gain_db=-4)
+    wav = audio.mix(events, dur, tmp_path / "mix.wav", music=bed, music_gain_db=-4,
+                    sounds=_sounds(tmp_path, "impact", "whoosh"))
     video = tmp_path / "black.mp4"
     subprocess.run(
         [
@@ -215,24 +145,21 @@ def test_mux_peaky_mix_lands_in_spec_after_aac(tmp_path):
     before = audio.measure_loudness(wav)
     assert before["TP"] + (-14.0 - before["I"]) > -1.0  # genuinely peak-limited
     video = tmp_path / "black.mp4"
-    subprocess.run(
-        ["ffmpeg", "-y", "-hide_banner", "-loglevel", "error",
-         "-f", "lavfi", "-i", f"color=c=black:s=320x240:r=25:d={dur}",
-         "-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p", str(video)],
-        check=True,
-    )
+    subprocess.run(["ffmpeg", "-y", "-hide_banner", "-loglevel", "error",
+                    "-f", "lavfi", "-i", f"color=c=black:s=320x240:r=25:d={dur}",
+                    "-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p", str(video)],
+                   check=True)
     out = audio.mux(video, wav, tmp_path / "peaky.mp4")
     meas = audio.measure_loudness(out)
     assert abs(meas["I"] - (-14.0)) <= 0.5, meas
     assert meas["TP"] <= -1.0, meas
 
 
-def test_mix_synth_kinds_share_per_kind_rms_targets(tmp_path):
-    # Consistency (sounds-mode RMS targets also govern the legacy synth path):
-    # each kind at its default gain lands near its RMS target in the event window.
+def test_mix_kinds_land_on_per_kind_rms_targets(tmp_path):
+    # Each kind at its default gain lands near its RMS target in the event window.
     for kind in ("whoosh", "click", "impact", "pop"):
-        dur = len(audio.synth(kind, seed=3)) / SR
-        out = audio.mix([{"t": 0.5, "kind": kind}], 2.0, tmp_path / f"{kind}.wav")
+        dur = 0.3
+        out = audio.mix([{"t": 0.5, "kind": kind}], 2.0, tmp_path / f"{kind}.wav", sounds=_sounds(tmp_path, kind))
         x, _ = audio.read_wav(out)
         seg = x[int(0.5 * SR): int((0.5 + dur) * SR)]
         rms_db = 20.0 * float(np.log10(np.sqrt(np.mean(seg.astype(np.float64) ** 2)) + 1e-12))

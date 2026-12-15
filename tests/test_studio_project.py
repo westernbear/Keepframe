@@ -6,7 +6,7 @@ import pytest
 
 from keepframe.brand.schema import Brand, ColorEntry, LogoRef
 from keepframe.compose.composer import compose
-from keepframe.creation.studio import build_launch_project
+from scripts.build_studio_launch import build_launch_project
 from keepframe.ir.store import current_scene, load_project
 from keepframe.polish.check import check_scene
 from keepframe.render.renderer import render

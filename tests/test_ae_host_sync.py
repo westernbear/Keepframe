@@ -11,17 +11,10 @@ import pytest
 from tests.ae_fake_runner import run_jsx
 from keepframe.ae.spec import comp_spec, ease_to_ae, spec_asset_paths
 from keepframe.ir.schema import FontGuess, Group
-from tests.test_ae_spec import EASE, element, png, scene, track
+from tests.support import EASE, element, png, scene, ae_track as track
+from tests.support import HOST, ae_save_state as save_state, ae_sync as sync, read_state, spec_for
 
 
-HOST = Path(__file__).resolve().parents[1] / "extension/host/keepframe.jsx"
-
-
-def spec_for(root, *elements, **kwargs):
-    value = scene(*elements, **kwargs)
-    spec = comp_spec(value, root, project="demo", scene_id="s1", version="v1")
-    assets = {name: str(path) for name, path in spec_asset_paths(value, root).items()}
-    return spec, assets
 
 
 def solid_spec_with_x_keys(root, keys):
@@ -32,19 +25,7 @@ def solid_spec_with_x_keys(root, keys):
     return spec, assets
 
 
-def sync(state_path, spec, assets=None, force=False):
-    result = run_jsx(state_path, HOST, "kfSync", json.dumps(spec, ensure_ascii=False),
-                     json.dumps(assets or {}), str(force).lower())
-    assert "value" in result, result
-    return result
 
-
-def read_state(path):
-    return json.loads(path.read_text())
-
-
-def save_state(path, state):
-    path.write_text(json.dumps(state))
 
 
 def test_render_writes_requested_frames(tmp_path, full_spec):
@@ -1801,7 +1782,7 @@ def test_styled_text_hand_edits_are_detected_and_unstyled_text_upgrades(tmp_path
 
 
 def test_footage_layers_start_at_their_first_visible_frame(tmp_path):
-    from tests.test_ae_spec import _video_scene
+    from tests.support import ae_video_scene as _video_scene
     value = _video_scene(tmp_path)
     spec = comp_spec(value, tmp_path, project="demo", scene_id="s1", version="v1")
     assets = {name: str(p) for name, p in spec_asset_paths(value, tmp_path).items()}
@@ -1835,7 +1816,7 @@ def test_footage_layers_start_at_their_first_visible_frame(tmp_path):
 def test_retimed_footage_plays_at_its_rate(tmp_path):
     """Final review: a speed edit's footage gets AE's time stretch (100 / rate); its span ends with the stretched
     clip; a stretch changed by hand is a hand edit."""
-    from tests.test_ae_spec import _video_scene
+    from tests.support import ae_video_scene as _video_scene
     from keepframe.edit.retime import retime_scene
     value = _video_scene(tmp_path)
     plain = comp_spec(value, tmp_path, project="demo", scene_id="s1", version="v1")
@@ -1864,7 +1845,7 @@ def test_retimed_footage_plays_at_its_rate(tmp_path):
 def test_retimed_footage_covers_the_last_scene_frame(tmp_path, speed):
     """N2: after any one speed edit (up to the ×10 cap) every footage layer still shows a clip frame on its last
     visible frame in AE: the derived footage ends with cloned frames of the clip's last one."""
-    from tests.test_ae_spec import _video_scene
+    from tests.support import ae_video_scene as _video_scene
     from keepframe.edit.retime import retime_scene
     value = _video_scene(tmp_path)
     retime_scene(value, speed)

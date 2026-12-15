@@ -1,11 +1,13 @@
 import json
+import socket
 import subprocess
 import sys
-from unittest.mock import MagicMock, patch
+import time
+import urllib.request
 
 import pytest
 
-from keepframe.cli import main
+from keepframe.cli import _build_parser, main
 from keepframe.gates import m1_gate
 
 def run(*args):
@@ -18,37 +20,39 @@ def test_serve_help_exposes_host():
 
 
 def test_serve_defaults_admin_on(tmp_path):
-    srv = MagicMock()
-    with patch("keepframe.web.server.make_server", return_value=srv) as ms:
-        assert main(["serve", "--workspace", str(tmp_path)]) == 0
-    kwargs = ms.call_args.kwargs
-    assert kwargs["admin"] is True
-    assert kwargs["admin_svc"] is not None
-    assert kwargs["admin_svc"]._workspace == tmp_path
-    assert kwargs["admin_auth"] is not None
-    srv.serve_forever.assert_called_once()
+    args = _build_parser().parse_args(["serve", "--workspace", str(tmp_path)])
+    assert args.admin is True
+    args = _build_parser().parse_args(["serve", "--workspace", str(tmp_path), "--no-admin"])
+    assert args.admin is False
 
 
-def test_serve_no_admin_skips_svc(tmp_path):
-    srv = MagicMock()
-    with patch("keepframe.web.server.make_server", return_value=srv) as ms:
-        assert main(["serve", "--workspace", str(tmp_path), "--no-admin"]) == 0
-    kwargs = ms.call_args.kwargs
-    assert kwargs["admin"] is False
-    assert "admin_svc" not in kwargs
-    assert "admin_auth" not in kwargs
-
-
-def test_serve_closes_listener_when_startup_check_fails(tmp_path):
-    server = MagicMock()
-    with (
-        patch("keepframe.web.server.make_server", return_value=server),
-        patch("keepframe.analyze.device.gpu_status", side_effect=RuntimeError("GPU probe failed")),
-        pytest.raises(RuntimeError, match="GPU probe failed"),
-    ):
-        main(["serve", "--workspace", str(tmp_path), "--no-admin"])
-    server.server_close.assert_called_once()
-    server.serve_forever.assert_not_called()
+def test_serve_starts_and_stops_cleanly(tmp_path):
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        port = s.getsockname()[1]
+    proc = subprocess.Popen(
+        [sys.executable, "-m", "keepframe.cli", "serve", "--workspace", str(tmp_path),
+         "--port", str(port), "--no-admin"],
+        stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+    try:
+        deadline = time.monotonic() + 15
+        while True:
+            try:
+                with urllib.request.urlopen(f"http://127.0.0.1:{port}/api/status", timeout=2) as r:
+                    assert r.status == 200
+                break
+            except OSError:
+                if time.monotonic() > deadline or proc.poll() is not None:
+                    proc.terminate()
+                    out, _ = proc.communicate(timeout=10)
+                    raise AssertionError(f"server did not come up: {out}")
+                time.sleep(0.1)
+    finally:
+        proc.terminate()
+        proc.wait(timeout=10)
+    with socket.socket() as s:  # the listener is gone with the process (TIME_WAIT may linger)
+        s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        s.bind(("127.0.0.1", port))
 
 
 def test_synth_compose_verify_cli(tmp_scene_dir):

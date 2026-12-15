@@ -14,6 +14,8 @@ PRESET_EASES: dict[str, Ease] = {
     "out_back": (0.34, 1.56, 0.64, 1.0),
 }
 
+EASE_NAMES: dict[tuple[float, float, float, float], str] = {tuple(v): k for k, v in PRESET_EASES.items()}
+
 
 def _bez(s: float, a: float, b: float) -> float:
     return 3 * (1 - s) ** 2 * s * a + 3 * (1 - s) * s ** 2 * b + s ** 3

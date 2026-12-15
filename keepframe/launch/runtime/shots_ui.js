@@ -7,13 +7,9 @@
 (function () {
   const KF = window.KF;
   if (!KF) return;
-  const {el, esc, W, H, PORTRAIT, after} = KF;
+  const {el, esc, W, H, PORTRAIT, after, clamp, showAtZero, col, num} = KF;
   // the rebuilt UI keeps the capture's own proportions: it scales from the frame, not from the 9:16 type boost
   const U = KF.U / (PORTRAIT ? 1.3 : 1);
-  const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
-  const num = (v, d) => (Number.isFinite(+v) ? +v : d);
-  const COLORS = /^#[0-9a-f]{3,8}$|^rgba?\([\d\s.,%]+\)$|^var\(--[\w-]+\)$/i;
-  const col = (v, d) => (typeof v === "string" && COLORS.test(v.trim()) ? v.trim() : d);
   const box4 = b => (Array.isArray(b) && b.length === 4 && b.every(Number.isFinite) && b[2] > 0 && b[3] > 0) ? b.slice(0, 4) : null;
   const inter = (a, b) => {
     const x = Math.max(a[0], b[0]), y = Math.max(a[1], b[1]);
@@ -47,7 +43,6 @@
   styleEl.textContent = css;
   document.head.appendChild(styleEl);
 
-  function showAtZero(root, c) { if (!c.t0) { root.style.opacity = "1"; root.style.visibility = "visible"; } }
   function blink(sub, node, t0, t1) {
     const period = 0.53;
     sub.set(node, {opacity: 1}, t0);
@@ -95,7 +90,6 @@
       const srcH = num(ui.src && ui.src.h, Math.max(...nodes.map(n => n.box[1] + n.box[3])));
       const srcBox = [0, 0, srcW, srcH];
 
-      // ---- focus box ------------------------------------------------------------
       let focusBox = null, focusId = null;
       const focusRef = (typeof p.focus === "string" && p.focus) || (typeof ui.focus === "string" && ui.focus) || null;
       if (Array.isArray(p.focus) && p.focus.length === 4 && p.focus.every(Number.isFinite)) {
@@ -110,7 +104,6 @@
       if (!focusBox && rowGroups.length) { const g = rowGroups[0]; focusId = String(g.id); focusBox = groupBox(g); }
       if (!focusBox) { const inp = nodes.find(n => n.type === "input"); const b = (inp || nodes.find(n => n.type === "button")); if (b) focusBox = b.box.slice(0, 4); }
 
-      // ---- region (crop) and scale: fit first, then keep type >= 22px at 1080p ---
       let region = srcBox.slice(0, 4), explicitCrop = false;
       const cropRaw = Array.isArray(p.crop) && p.crop.length === 4 && p.crop.every(Number.isFinite) ? p.crop : null;
       if (cropRaw) {
@@ -162,7 +155,6 @@
       };
       const rad = (n, w, h) => Math.min(num(n.radius, 0) * scale, Math.min(w, h) / 2);
 
-      // ---- DOM -------------------------------------------------------------------
       const cam = el("div", "cam uin-cam", root);
       el("div", "glow", cam);
       const wrap = el("div", "uin-wrap", cam);
@@ -276,10 +268,8 @@
         else if (focusRow && focusRow.els[0] && focusRow.els[0].parentNode === wrap) wrap.insertBefore(hlEl, focusRow.els[0]);
       }
 
-      // ---- static fidelity frame: final layout, no animation, no camera push ------
       if (staticMode) return sub;
 
-      // ---- entrance choreography --------------------------------------------------
       const stepFor = count => clamp((dur * 0.3) / Math.max(1, count), 0.03, 0.085);
       const inRow = new Set(Object.keys(rowOfNode));
       const textReveal = (nodeId, t) => {
@@ -319,7 +309,6 @@
         textReveal(String(n.id), t + 0.08);
       });
 
-      // ---- beat schedule: camera first, then one change per beat ------------------
       const results = (Array.isArray(p.results) ? p.results : []).map(String).filter(s => s.length);
       const hasResults = results.length > 0;
       let typeDur = doType ? clamp(typeStr.length * 0.055, 0.45, Math.max(0.5, dur * 0.34)) : 0;
@@ -404,7 +393,6 @@
         return [(cx - region[0]) * scale, (cy - region[1]) * scale];
       };
 
-      // ---- cursor (one path: input first if typing, then the focus row) ----------
       const wantCursor = doType || !!(focusBox && inter(focusBox, region));
       let cursor = null, ripple = null;
       if (wantCursor) {
@@ -429,7 +417,6 @@
         c.ev(t, "click", -3, 0.2);
       };
 
-      // ---- typing ------------------------------------------------------------------
       let caretNode = null;
       if (inpNode && els[String(inpNode.id)] && els[String(inpNode.id)]._uin) {
         const u = els[String(inpNode.id)]._uin;
@@ -454,7 +441,6 @@
         }
       }
 
-      // ---- results filter ------------------------------------------------------------
       if (hasResults && rowInfo.length) {
         const norm = s => String(s || "").toLowerCase().trim();
         const resNorm = results.map(norm);
@@ -480,7 +466,6 @@
         if (showRows.length) c.ev(S.resStart + 0.05, "tick", -12, 0);
       }
 
-      // ---- focus row click, highlight, label chip ------------------------------------
       if (focusBox && inter(focusBox, region) && cursor) {
         const pt = specPt(focusBox);
         moveCursor(pt, S.rowMoveStart, 0.45, !doType);

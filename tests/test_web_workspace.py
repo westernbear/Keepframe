@@ -4,15 +4,8 @@ from urllib.request import Request, urlopen
 
 from keepframe.web.demo import ensure_demo_project
 from keepframe.web.workspace import list_projects, create_project, load_meta, project_dir
-from tests.test_web_server import get, start
+from tests.support import get, post_json, start
 
-
-def _post(srv, path, payload):
-    url = f"http://127.0.0.1:{srv.server_address[1]}{path}"
-    req = Request(url, data=json.dumps(payload).encode("utf-8"), method="POST")
-    req.add_header("Content-Type", "application/json")
-    with urlopen(req) as response:
-        return response.status, json.loads(response.read())
 
 
 def test_empty_workspace(tmp_path):
@@ -25,7 +18,7 @@ def test_create_requires_video(tmp_path):
 
 def test_get_uploaded_project_includes_video_metadata(tmp_path):
     video = tmp_path / "clip.mp4"
-    from tests.test_web_ingest import _mp4
+    from tests.support import mp4_clip as _mp4
     _mp4(video)
     project = create_project(tmp_path / "ws", "Clip", video, "range", (2, 7))
     srv = start(tmp_path / "ws")
@@ -80,7 +73,7 @@ def test_manifest_only_project_supports_library_state_and_approval(tmp_path):
         assert state_code == 200
         assert json.loads(state_body)["status"] == "review"
 
-        approve_code, approved = _post(srv, "/api/approve", {"project": row["id"], "scene": scene_id})
+        approve_code, approved = post_json(srv, "/api/approve", {"project": row["id"], "scene": scene_id}, origin=None)
         assert approve_code == 200
         assert approved["project"]["status"] == "approved"
     finally:

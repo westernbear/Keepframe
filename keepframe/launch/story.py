@@ -256,7 +256,7 @@ def board(product: dict, style: dict | None = None, *, size=(1920, 1080), fps: i
     plan: list[tuple[str, dict, float]] = []
     PRIO = {"title": 0, "ui_plane": 0, "logo": 0, "ui_hero": 1, "prompt": 1, "ui_zoom": 2, "features": 2, "stat": 3,
             "split": 3, "words": 4, "mobile": 4, "typewriter_hero": 0, "blur_title": 1, "cards_dof": 2, "flash": 3,
-            "device3d": 1, "layers": 2, "spotlight": 2, "orbit": 3, "ui_native": 0.5,
+            "device3d": 1, "layers": 2, "spotlight": 2, "ui_native": 0.5,
             "kinetic_sentence": 0, "macro_ui": 1.5, "network": 2.5, "orbs": 3}   # rebuilt UI outranks screenshots
     head = product.get("headline") or name
     hl = max(re.findall(r"[A-Za-z0-9가-힣]+", head) or [name], key=len)

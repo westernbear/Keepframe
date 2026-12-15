@@ -11,10 +11,10 @@ from urllib.parse import parse_qs
 from keepframe.admin.auth import COOKIE, cookie_header
 from keepframe.admin.policy import ASSET_GEN_CAP, RETRY_CAP, policy_note
 from keepframe.log import describe, get
-from keepframe.session.chatgpt_oauth import FLOW, clear_litellm_auth, preserve_chatgpt_tokens
+from keepframe.session.chatgpt_oauth import ChatGPTOAuth, clear_litellm_auth, preserve_chatgpt_tokens
 from keepframe.session.models import catalog_public, list_models
 from keepframe.session.provider import ProviderConfig
-from keepframe.web.server import render_spa_html
+from keepframe.web.spa import render_spa_html
 
 if TYPE_CHECKING:
     from keepframe.admin.auth import MemoryAuth
@@ -59,9 +59,10 @@ def _quarantine_item(item) -> dict:
 
 
 class AdminRoutes:
-    def __init__(self, admin_svc: MemoryAdmin, admin_auth: MemoryAuth) -> None:
+    def __init__(self, admin_svc: MemoryAdmin, admin_auth: MemoryAuth, oauth_flow: ChatGPTOAuth | None = None) -> None:
         self.admin_svc = admin_svc
         self.admin_auth = admin_auth
+        self.oauth_flow = oauth_flow or ChatGPTOAuth()
 
     def _llm_models(self, handler: BaseHTTPRequestHandler, provider: str, base_url: str, api_key: str) -> None:
         saved = self.admin_svc.get_llm_settings()
@@ -75,18 +76,18 @@ class AdminRoutes:
             models, source = list_models(provider, base_url=base_url, api_key=api_key)
         except RuntimeError as e:
             log.warning("model list failed: %s", describe(e))
-            handler._json(502, {"error": "model_list_failed", "models": [], "source": "error", "provider": provider})
+            handler.json(502, {"error": "model_list_failed", "models": [], "source": "error", "provider": provider})
             return
-        handler._json(200, {"models": models, "source": source, "provider": provider})
+        handler.json(200, {"models": models, "source": source, "provider": provider})
 
     def _require(self, handler: BaseHTTPRequestHandler) -> str | None:
         sid = _session_id(handler)
         if not sid:
-            handler._json(401, {"error": "unauthorized"})
+            handler.json(401, {"error": "unauthorized"})
             return None
         email = self.admin_auth.get(sid)
         if not email:
-            handler._json(401, {"error": "unauthorized"})
+            handler.json(401, {"error": "unauthorized"})
             return None
         return email
 
@@ -96,7 +97,7 @@ class AdminRoutes:
         if path in ADMIN_PAGES:
             p = STATIC / ADMIN_PAGES[path]
             if not p.is_file():
-                handler._json(404, {"error": f"{ADMIN_PAGES[path]} missing"})
+                handler.json(404, {"error": f"{ADMIN_PAGES[path]} missing"})
                 return True
             sid = _session_id(handler)
             if path not in _PUBLIC_HTML and not (sid and self.admin_auth.get(sid)):
@@ -105,7 +106,7 @@ class AdminRoutes:
                 handler.send_header("content-length", "0")
                 handler.end_headers()
                 return True
-            handler._send(
+            handler.send(
                 200,
                 render_spa_html(p, handler.headers.get("Accept-Language")),
                 "text/html; charset=utf-8",
@@ -117,7 +118,7 @@ class AdminRoutes:
         if path == "/admin/api/policy":
             if self._require(handler) is None:
                 return True
-            handler._json(
+            handler.json(
                 200,
                 {"retry_cap": RETRY_CAP, "asset_gen_cap": ASSET_GEN_CAP, "note": policy_note()},
             )
@@ -127,7 +128,7 @@ class AdminRoutes:
             if self._require(handler) is None:
                 return True
             tenants = [asdict(t) for t in self.admin_svc.list_tenants()]
-            handler._json(200, {"tenants": tenants})
+            handler.json(200, {"tenants": tenants})
             return True
 
         m = re.fullmatch(r"/admin/api/tenants/([^/]+)", path)
@@ -138,43 +139,43 @@ class AdminRoutes:
             try:
                 tenant = self.admin_svc.get_tenant(tid)
             except KeyError:
-                handler._json(404, {"error": "not found"})
+                handler.json(404, {"error": "not found"})
                 return True
             members = [asdict(m) for m in self.admin_svc.list_members(tid)]
-            handler._json(200, {"tenant": asdict(tenant), "members": members})
+            handler.json(200, {"tenant": asdict(tenant), "members": members})
             return True
 
         if path == "/admin/api/jobs":
             if self._require(handler) is None:
                 return True
-            handler._json(200, {"jobs": self.admin_svc.list_jobs()})
+            handler.json(200, {"jobs": self.admin_svc.list_jobs()})
             return True
 
         if path == "/admin/api/quarantine":
             if self._require(handler) is None:
                 return True
             items = [_quarantine_item(i) for i in self.admin_svc.list_quarantine()]
-            handler._json(200, {"items": items})
+            handler.json(200, {"items": items})
             return True
 
         if path == "/admin/api/audit":
             if self._require(handler) is None:
                 return True
             events = [asdict(e) for e in self.admin_svc.list_audit()]
-            handler._json(200, {"events": events})
+            handler.json(200, {"events": events})
             return True
 
         if path == "/admin/api/audit.csv":
             if self._require(handler) is None:
                 return True
             body = self.admin_svc.audit_csv().encode("utf-8")
-            handler._send(200, body, "text/csv; charset=utf-8")
+            handler.send(200, body, "text/csv; charset=utf-8")
             return True
 
         if path == "/admin/api/llm":
             if self._require(handler) is None:
                 return True
-            handler._json(
+            handler.json(
                 200,
                 {"settings": self.admin_svc.get_llm_settings().public_dump(), "catalog": catalog_public()},
             )
@@ -195,26 +196,26 @@ class AdminRoutes:
                 return True
             provider = (parse_qs(u.query).get("provider") or ["chatgpt"])[0]
             if provider != "chatgpt":
-                handler._json(400, {"error": "unsupported oauth provider"})
+                handler.json(400, {"error": "unsupported oauth provider"})
                 return True
             host = handler.headers.get("Host") or "127.0.0.1:8765"
             origin = f"http://{host}"
             try:
-                url = FLOW.begin(actor, origin, self.admin_svc)
-            except RuntimeError as e:  # ponytail: fixed Korean messages from FLOW.begin, no paths; code them if it ever wraps another error
-                handler._json(409, {"error": str(e)})
+                url = self.oauth_flow.begin(actor, origin, self.admin_svc)
+            except RuntimeError as e:  # ponytail: fixed Korean messages from begin(), no paths; code them if it ever wraps another error
+                handler.json(409, {"error": str(e)})
                 return True
-            handler._json(200, {"url": url, "provider": "chatgpt"})
+            handler.json(200, {"url": url, "provider": "chatgpt"})
             return True
 
         if re.fullmatch(r"/admin/api/quarantine/[^/]+/video", path):
             if self._require(handler) is None:
                 return True
-            handler._json(404, {"error": "not found"})
+            handler.json(404, {"error": "not found"})
             return True
 
         if path.startswith("/admin"):
-            handler._json(404, {"error": "not found"})
+            handler.json(404, {"error": "not found"})
             return True
 
         return False
@@ -224,13 +225,13 @@ class AdminRoutes:
 
         if path == "/admin/api/login":
             try:
-                data = json.loads(handler._read_body().decode("utf-8") or "{}")
+                data = json.loads(handler.read_body().decode("utf-8") or "{}")
             except json.JSONDecodeError:
-                handler._json(400, {"error": "bad json"})
+                handler.json(400, {"error": "bad json"})
                 return True
             sid = self.admin_auth.login(data.get("email", ""), data.get("password", ""))
             if not sid:
-                handler._json(401, {"error": "invalid credentials"})
+                handler.json(401, {"error": "invalid credentials"})
                 return True
             handler.send_response(200)
             handler.send_header("content-type", "application/json; charset=utf-8")
@@ -247,7 +248,7 @@ class AdminRoutes:
             sid = _session_id(handler)
             if sid:
                 self.admin_auth.logout(sid)
-            handler._json(200, {"ok": True})
+            handler.json(200, {"ok": True})
             return True
 
         m = re.fullmatch(r"/admin/api/tenants/([^/]+)/suspend", path)
@@ -259,9 +260,9 @@ class AdminRoutes:
             try:
                 tenant = self.admin_svc.suspend_tenant(tid, actor)
             except KeyError:
-                handler._json(404, {"error": "not found"})
+                handler.json(404, {"error": "not found"})
                 return True
-            handler._json(200, {"tenant": asdict(tenant)})
+            handler.json(200, {"tenant": asdict(tenant)})
             return True
 
         if path == "/admin/api/llm":
@@ -269,19 +270,19 @@ class AdminRoutes:
             if actor is None:
                 return True
             try:
-                data = json.loads(handler._read_body().decode("utf-8") or "{}")
+                data = json.loads(handler.read_body().decode("utf-8") or "{}")
             except json.JSONDecodeError:
-                handler._json(400, {"error": "bad json"})
+                handler.json(400, {"error": "bad json"})
                 return True
             try:
                 config = ProviderConfig.model_validate(data.get("settings", {}))
             except Exception as e:  # pydantic ValidationError: its text echoes the submitted values (the API key), so log the field names only
                 log.warning("invalid settings: %s", [err["loc"] for err in e.errors()] if hasattr(e, "errors") else type(e).__name__)
-                handler._json(400, {"error": "invalid_settings"})
+                handler.json(400, {"error": "invalid_settings"})
                 return True
             config = preserve_chatgpt_tokens(config, self.admin_svc.get_llm_settings())
             self.admin_svc.set_llm_settings(config, actor)
-            handler._json(200, {"settings": config.public_dump(), "catalog": catalog_public()})
+            handler.json(200, {"settings": config.public_dump(), "catalog": catalog_public()})
             return True
 
         if path == "/admin/api/llm/models":
@@ -289,9 +290,9 @@ class AdminRoutes:
             if actor is None:
                 return True
             try:
-                data = json.loads(handler._read_body().decode("utf-8") or "{}")
+                data = json.loads(handler.read_body().decode("utf-8") or "{}")
             except json.JSONDecodeError:
-                handler._json(400, {"error": "bad json"})
+                handler.json(400, {"error": "bad json"})
                 return True
             self._llm_models(
                 handler,
@@ -309,11 +310,11 @@ class AdminRoutes:
             prev = self.admin_svc.get_llm_settings()
             if prev.chatgpt_connected() or prev.provider == "chatgpt":
                 self.admin_svc.set_llm_settings(ProviderConfig(), actor)
-            handler._json(200, {"settings": self.admin_svc.get_llm_settings().public_dump(), "catalog": catalog_public()})
+            handler.json(200, {"settings": self.admin_svc.get_llm_settings().public_dump(), "catalog": catalog_public()})
             return True
 
         if path.startswith("/admin"):
-            handler._json(404, {"error": "not found"})
+            handler.json(404, {"error": "not found"})
             return True
 
         return False
@@ -322,9 +323,9 @@ class AdminRoutes:
         if u.path == "/admin/api/audit":
             if self._require(handler) is None:
                 return True
-            handler._json(404, {"error": "not found"})
+            handler.json(404, {"error": "not found"})
             return True
         if u.path.startswith("/admin"):
-            handler._json(404, {"error": "not found"})
+            handler.json(404, {"error": "not found"})
             return True
         return False

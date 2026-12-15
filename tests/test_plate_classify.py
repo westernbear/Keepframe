@@ -12,20 +12,12 @@ from keepframe.ir.gradient import gradient_at, render_gradient
 from keepframe.ir.schema import Background, Gradient, GradientKey, GradientStop
 from keepframe.ir.store import init_project, scene_dir
 from keepframe.ir.synth import make_reference_scene, render_frames, true_plate
+from tests.support import de_pair as _de, region_from_mask as _region
 
 OPTS = AnalyzeOptions(ocr=False, refine=False, use_ecc=False)
 MESSAGE = re.compile(r"^background animates \(p95 ΔE \d+\.\d\); kept as a still image$")
 
 
-def _de(a, b):
-    return delta_e(srgb_to_lab(np.asarray(a, np.float64)), srgb_to_lab(np.asarray(b, np.float64)))
-
-
-def _region(f, mask):
-    ys, xs = np.nonzero(mask)
-    x0, x1, y0, y1 = int(xs.min()), int(xs.max()) + 1, int(ys.min()), int(ys.max()) + 1
-    return Region(frame=f, label=1, color=(0.0, 0.0, 0.0), bbox=(x0, y0, x1, y1), area=int(mask.sum()),
-                  centroid=(float(xs.mean()), float(ys.mean())), mask=mask[y0:y1, x0:x1].copy())
 
 
 def _with_square(plates):

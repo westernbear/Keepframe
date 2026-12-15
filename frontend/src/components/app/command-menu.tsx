@@ -18,9 +18,9 @@ const PAGES = [
   { href: '/admin', key: 'admin.manage' },
 ]
 const RECENT = 8
-const OPEN_EVENT = 'keepframe:command'
 
-export const openCommandMenu = () => window.dispatchEvent(new Event(OPEN_EVENT))
+let openMenuFn: (() => void) | null = null
+export const openCommandMenu = () => openMenuFn?.()
 const isMac = () => /Mac|iPhone|iPad/.test(navigator.platform)
 
 /** ⌘K / Ctrl+K: jump to a page or one of the recent projects. Mounted once in the shell. */
@@ -34,10 +34,9 @@ export function CommandMenu() {
     const onKey = (e: KeyboardEvent) => {
       if (e.key.toLowerCase() === 'k' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); setOpen((o) => !o) }
     }
-    const onOpen = () => setOpen(true)
+    openMenuFn = () => setOpen(true)
     window.addEventListener('keydown', onKey)
-    window.addEventListener(OPEN_EVENT, onOpen)
-    return () => { window.removeEventListener('keydown', onKey); window.removeEventListener(OPEN_EVENT, onOpen) }
+    return () => { window.removeEventListener('keydown', onKey); openMenuFn = null }
   }, [])
 
   useEffect(() => {

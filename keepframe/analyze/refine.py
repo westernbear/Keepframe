@@ -9,7 +9,6 @@ import cv2
 import numpy as np
 from ..log import get
 from ..progress import report_stage
-from .composite import hex_to_rgb  # noqa: F401  (kept for parity with compositor colours)
 from .device import resolve_device
 
 log = get("keepframe.analyze")
@@ -105,11 +104,6 @@ def _frame_plan(N: int, h: int, w: int, active_counts: np.ndarray, dev: str) -> 
     if int(dense_costs.sum()) <= budget:
         return N, False
     return _chunk_for_costs(_frame_costs(h, w, active_counts, True), budget), True
-
-
-def _frame_chunk(N: int, h: int, w: int, n_sprites: int, dev: str) -> int:
-    """How many dense frames fit in free VRAM. CPU (checkpointed) and tiny clips stay one shot."""
-    return _frame_plan(N, h, w, np.full(N, n_sprites), dev)[0]
 
 
 def refine_affine(frames: np.ndarray, bg_rgb: tuple, raws: dict[str, np.ndarray], textures: dict[str, np.ndarray],

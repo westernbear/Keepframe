@@ -3,6 +3,39 @@ from __future__ import annotations
 from dataclasses import asdict, dataclass, field
 from typing import Any
 
+RETRY_CAP = 4  # render/edit retry allowance (stated to the agent, displayed by admin policy)
+
+JOB_ARG_KEYS: dict[str, frozenset[str]] = {
+    "analyze": frozenset({"video", "out_root", "start", "end", "workspace", "project_id", "options",
+                          "scenes", "transitions", "mode"}),
+    "render": frozenset({"project_root", "plan_id", "plan_digest", "scene_relative", "snapshot", "stage_manifest",
+                         "stage_manifest_sha256", "scene", "html", "out", "mp4", "frames"}),
+    "export": frozenset({"project_root", "plan_id", "plan_digest", "scene_relative", "snapshot", "stage_manifest",
+                         "stage_manifest_sha256", "scene", "html", "out", "mp4", "frames", "package_root",
+                         "lottie_plan_id", "execution_id"}),
+}
+
+
+def validate_job_args(kind: str, args: dict[str, Any]) -> None:
+    """Fail a job loudly on args its runner would silently ignore (a typo'd key is a lost job)."""
+    allowed = JOB_ARG_KEYS.get(kind)
+    if allowed is None:
+        raise ValueError(f"unknown job kind {kind!r}")
+    unknown = sorted(set(args) - allowed)
+    if unknown:
+        raise ValueError(f"unknown {kind} job args: {', '.join(unknown)}")
+    if kind == "analyze":
+        required = {"video", "out_root", "start", "end"}
+    elif kind == "render":
+        required = {"scene", "html", "out"}
+    elif args.get("lottie_plan_id"):
+        required = {"project_root", "execution_id"}
+    else:
+        required = {"scene", "out"}
+    missing = sorted(required - set(args))
+    if missing:
+        raise ValueError(f"{kind} job missing args: {', '.join(missing)}")
+
 
 @dataclass
 class Job:

@@ -8,22 +8,9 @@ from keepframe.edit.agent import edit
 from keepframe.ir.schema import Background, Canonical, Element, Keyframe, Scene, Track
 from keepframe.ir.store import current_scene, init_project, scene_dir
 from keepframe.review.corrections import add_bbox_prompt
+from tests.support import gradient_clip as _gradient_clip, gradient_ramp as _ramp
 
 
-def _ramp(h, w, picture=False):
-    """A horizontal ramp (a linear gradient); picture=True adds a vertical blue ramp no single gradient fits."""
-    ramp = np.linspace(0, 255, w, dtype=np.uint8)
-    out = np.stack([np.stack([ramp, ramp[::-1], np.full(w, 80, np.uint8)], -1)] * h)
-    if picture:
-        out[..., 2] = np.linspace(40, 140, h, dtype=np.uint8)[:, None]
-    return out
-
-
-def _gradient_clip(n=12, h=60, w=120, picture=False):
-    frames = np.repeat(_ramp(h, w, picture)[None], n, 0).copy()
-    for i in range(n):
-        frames[i, 20:36, 5 + i * 8: 21 + i * 8] = (255, 255, 255)   # one moving square
-    return frames
 
 
 def test_plate_isolates_the_moving_square():
@@ -141,11 +128,10 @@ def test_gradient_with_static_sharp_logo_preserves_foreground_region(tmp_path):
 def test_needs_plate_thresholds(h, w):
     from keepframe.analyze.background import PLATE_CONF_MAX, PLATE_NONUNIFORM, PLATE_RING
 
-    assert PLATE_CONF_MAX == 0.30 and PLATE_NONUNIFORM == 0.10 and PLATE_RING == 0.08
     plate = np.zeros((h, w, 3), np.uint8)
-    assert needs_plate(plate, (0, 0, 0), 0.29)
-    assert not needs_plate(plate, (0, 0, 0), 0.30)
-    b = max(2, int(0.08 * min(h, w)))
+    assert needs_plate(plate, (0, 0, 0), PLATE_CONF_MAX - 0.01)
+    assert not needs_plate(plate, (0, 0, 0), PLATE_CONF_MAX)
+    b = max(2, int(PLATE_RING * min(h, w)))
     plate[b:-b, b:-b] = 255
     assert not needs_plate(plate, (0, 0, 0), 0.90)
     ring = np.ones((h, w), bool)

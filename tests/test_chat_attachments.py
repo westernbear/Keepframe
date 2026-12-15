@@ -15,7 +15,8 @@ from keepframe.edit.intent import Target, interpret
 from keepframe.ir.schema import Background, Canonical, Element, Keyframe, Scene, Track
 from keepframe.ir.store import current_scene, init_project, load_project
 from keepframe.session.tools import SessionContext, run_tool
-from tests.test_three import _triangle_glb
+from tests.support import attachment_case_from_request, triangle_glb as _triangle_glb
+from tests.support import attachment_scene as _scene, chat_project as _project
 
 SRC = Path(__file__).resolve().parents[1] / "frontend/src"
 SVG = b'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><circle cx="50" cy="50" r="30" fill="red"/></svg>'
@@ -42,24 +43,9 @@ def _url(mime, data):
         "non-base64-url", "broken-svg", "unknown-svg-encoding", "broken-glb", "undecodable-glb",
         "missing-svg", "missing-glb"])
 def invalid_attachment_case(request, tmp_path):
-    property, attachment, error = request.param
-    if isinstance(attachment, Path):
-        attachment = str(tmp_path / attachment)
-    return property, attachment, error
+    return attachment_case_from_request(request, tmp_path)
 
 
-def _scene():
-    return Scene(id="s1", size=(200, 100), fps=30, frames=3, background=Background(), elements=[
-        Element(id="e1", kind="sprite", canonical=Canonical(width=40, height=20), visible=(0, 2),
-                tracks={"x": Track(keys=[Keyframe(t=0, v=100)]), "y": Track(keys=[Keyframe(t=0, v=50)])}),
-    ])
-
-
-def _project(tmp_path):
-    root = tmp_path / "ws/p1"
-    scene = _scene()
-    init_project(root, {"file": "ref.mp4", "fps": 30, "size": [200, 100], "mode": "range", "range": [0, 2]}, scene)
-    return root, scene
 
 
 @pytest.mark.browser
@@ -199,23 +185,14 @@ def test_confirm_invalid_attachment_returns_failure_without_version(tmp_path, in
     assert not list((root / "scenes/s1/assets").glob("*"))
 
 
-def test_chat_accepts_svg_and_glb_and_localizes_attachment_errors():
-    """The MIME normalisation of picked files and the error mapping are Vitest (frontend/src/lib/agent-chat.test.ts)."""
-    chat = (SRC / "pages/agent/chat.tsx").read_text()
-    accept = re.search(r'id="agent-attach"[^>]*accept="([^"]+)"', chat).group(1).split(",")
-    assert {"image/png", "image/jpeg", "image/svg+xml", ".svg", "model/gltf-binary", ".glb"} <= set(accept)
-    assert "T('agent.invalidGlb')" in (SRC / "lib/agent-chat.ts").read_text()
-    for lang in ("ko", "en"):
-        assert json.loads((SRC / f"i18n/{lang}.json").read_text())["agent.invalidGlb"], lang
-
 
 @pytest.mark.browser
 @pytest.mark.parametrize("property,mime,data", [("texture", "image/svg+xml", SVG), ("model", "model/gltf-binary", _triangle_glb())])
 def test_chat_preview_then_browser_confirmation_applies_attachment(tmp_path, monkeypatch, property, mime, data):
     from keepframe.session.llm import AssistantReply
-    from tests.test_session_agent import StubLLM
-    from tests.test_web_edit import _post
-    from tests.test_web_server import start
+    from tests.support import StubLLM
+    from tests.support import post_json as _post
+    from tests.support import start
 
     root, scene = _project(tmp_path)
     llm = StubLLM([AssistantReply(tool_calls=[{"id": "c1", "name": "edit", "arguments": {

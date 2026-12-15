@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import json
 import threading
-from datetime import datetime, timezone
 from pathlib import Path
 
 import numpy as np
@@ -10,7 +9,7 @@ import numpy as np
 from keepframe.analyze.composite import composite_scene
 from keepframe.ir.store import init_project, scene_dir
 from keepframe.ir.synth import make_synthetic_scene
-from keepframe.web.workspace import project_dir
+from keepframe.web.workspace import base_meta, project_dir
 
 DEMO_ID = "demo"
 DEMO_SEED = 7
@@ -57,9 +56,10 @@ def ensure_demo_project(workspace: Path) -> dict:
         # Analyze the rendered pixels. The demo text box is a labelled fixture,
         # with no fabricated OCR confidence, and never uses reconstructed bounds.
         from dataclasses import asdict
+        from keepframe.analyze.elements import _elements_from_props
         from keepframe.analyze.pipeline import (AnalyzeOptions, _stage_text, _stage_regions,
-            _stage_tracking, _stage_sprites, _elements_from_props)
-        from keepframe.review.overlay import snapshot_from_stages
+            _stage_tracking, _stage_sprites)
+        from keepframe.ir.store import snapshot_from_stages
         opts = AnalyzeOptions(refine=False, use_ecc=False)
         bg = (16, 20, 24)
         text_element = next(e for e in scene.elements if e.kind == "text")
@@ -81,19 +81,7 @@ def ensure_demo_project(workspace: Path) -> dict:
         init_project(root, {"file": "demo", "fps": scene.fps, "size": list(scene.size),
                      "mode": "range", "range": [0, scene.frames - 1]}, scene,
                      note="sample analysis", analysis_file=snapshot_from_stages(sd, scene))
-        now = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
-        row = {
-            "id": DEMO_ID,
-            "title": "샘플 장면",
-            "status": "review",
-            "updated": now,
-            "version": "v1",
-            "confidence": None,
-            "mode": "range",
-            "range": [0, scene.frames - 1],
-            "scene": scene.id,
-            "demo": True,
-            "demo_revision": DEMO_REVISION,
-        }
+        row = base_meta(DEMO_ID, "샘플 장면", "review", version="v1", mode="range",
+                        range=[0, scene.frames - 1], scene=scene.id, demo=True, demo_revision=DEMO_REVISION)
         (root / "meta.json").write_text(json.dumps(row, indent=2, sort_keys=True), encoding="utf-8")
         return row

@@ -8,11 +8,11 @@ from keepframe.analyze.pipeline import AnalyzeOptions, analyze_scene_frames
 from keepframe.ir.store import init_project
 from keepframe.ir.synth import make_synthetic_scene
 from keepframe.jobs import JobStore
-from tests.test_ae_api import json_request
-from tests.test_background_plate import _gradient_clip
-from tests.test_failsoft_codes import FRAGMENTS, LEAK, _clean, boom
-from tests.test_final_fixes import _post
-from tests.test_web_server import get, start
+from tests.support import json_request
+from tests.support import gradient_clip as _gradient_clip
+from tests.support import FRAGMENTS, LEAK, assert_no_leaks as _clean, boom
+from tests.support import post_json as _post
+from tests.support import get, start
 
 
 def _project(tmp_path):
@@ -176,7 +176,7 @@ def test_oversize_video_upload_is_413_before_any_project_exists(tmp_path):
 
 
 def test_admin_login_2mib_body_is_413(tmp_path):
-    from tests.test_admin_http import start_admin
+    from tests.support import start_admin
     srv = start_admin(tmp_path)
     try:
         status, body = _raw(srv, "/admin/api/login", {"Content-Type": "application/json",
@@ -187,7 +187,7 @@ def test_admin_login_2mib_body_is_413(tmp_path):
 
 
 def test_admin_invalid_settings_does_not_echo_the_api_key(tmp_path, caplog):
-    from tests.test_admin_llm import _api, _login, start_admin
+    from tests.support import admin_api as _api, admin_login_cookie as _login, start_admin
     srv = start_admin(tmp_path)
     try:
         cookie = _login(srv)

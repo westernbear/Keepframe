@@ -12,37 +12,15 @@ import subprocess
 
 from keepframe.ae.spec import comp_spec, comp_spec_json, ease_to_ae, png_size, spec_asset_paths
 from keepframe.ir.schema import Background, Canonical, Element, FontGuess, Group, Keyframe, Scene, Track
+from tests.support import EASE, ae_track as track, element, png, scene
+from tests.support import ae_video_scene as _video_scene
 
 
-EASE = (0.25, 0.5, 0.75, 0.5)
 CONTEXT = {"project": "demo", "scene_id": "s1", "version": "v3"}
 
 
-def track(*keys):
-    return Track(keys=[Keyframe(t=k[0], v=k[1], ease=k[2] if len(k) > 2 else None) for k in keys])
 
 
-def element(eid="e1", kind="sprite", *, tracks=None, z=None, visible=(2, 30), **canonical):
-    return Element(id=eid, kind=kind, canonical=Canonical(width=10, height=6, **canonical),
-                   visible=visible, tracks=tracks or {}, z=z or track((0, 0)))
-
-
-def scene(*elements, **kwargs):
-    return Scene(id="stored-id", size=(320, 180), fps=30, frames=60,
-                 background=kwargs.pop("background", Background(value="#AbC")),
-                 elements=list(elements), **kwargs)
-
-
-def png(path, width=20, height=12):
-    def chunk(kind, data):
-        return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data))
-
-    path.parent.mkdir(parents=True, exist_ok=True)
-    data = b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", width, height, 8, 6, 0, 0, 0))
-    data += chunk(b"IDAT", zlib.compress((b"\0" + b"\xff\0\0\xff" * width) * height))
-    data += chunk(b"IEND", b"")
-    path.write_bytes(data)
-    return data
 
 
 def describe(scene_value, root, **kwargs):
@@ -692,24 +670,6 @@ def test_multistop_gradient_exports_poster_with_warning(tmp_path):
     assert (layer(spec, "background")["kind"], layer(spec, "background")["source"]) == ("solid", {"color": "#808080"})
     assert spec["warnings"] == ["gradient background has more than 2 stops; exported as a flat colour"]
 
-
-def _video_scene(root, fail=None):
-    from keepframe.analyze.videoasset import encode_webm
-    assets = root / "assets"
-    encode_webm([np.full((48, 64, 3), (40 * i, 90, 200 - 30 * i), np.uint8) for i in range(6)], 30,
-                assets / "background.webm", alpha=False)
-    sprite = []
-    for i in range(4):
-        frame = np.zeros((12, 20, 4), np.uint8)
-        frame[:, :10] = (200, 40 * i, 60, 255)
-        sprite.append(frame)
-    encode_webm(sprite, 30, assets / "e1.video.webm", alpha=True)
-    png(assets / "background.png", 64, 48)
-    png(assets / "e1.png", 20, 12)
-    el = Element(id="e1", kind="sprite", visible=(2, 5), canonical=Canonical(
-        width=10, height=6, anchor=(0.25, 0.75), texture="assets/e1.png", video="assets/e1.video.webm"))
-    return Scene(id="s", size=(64, 48), fps=30, frames=6, elements=[el], background=Background(
-        kind="video", value="assets/background.webm", poster="assets/background.png"))
 
 
 def r_first(path):

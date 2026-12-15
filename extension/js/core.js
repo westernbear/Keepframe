@@ -173,7 +173,10 @@
                                         message = safeError({message: body.error}, context.secrets);
                                 } catch (_) {}
                             }
-                            finish(failure(message, {status: res.statusCode}));
+                            const failureProps = {status: res.statusCode};
+                            if (res.statusCode === 426)
+                                failureProps.statusPayload = {key: 'update', vars: {url: context.serverUrl + '/ae/keepframe.zxp'}};
+                            finish(failure(message, failureProps));
                         } else finish(null, {status: res.statusCode, headers: res.headers,
                             text: Buffer.concat(chunks).toString('utf8')});
                     });
@@ -218,7 +221,7 @@
             };
             const timer = deps.setTimeout(() => finish(failure('After Effects did not finish within ' +
                 (timeout / 60000) + ' min. It may still be working on a large scene or waiting for a dialog — wait until AE responds, then send again.',
-                {hostTimeout: true})), timeout);
+                {hostTimeout: true, statusPayload: {key: 'hostTimeout', vars: {minutes: timeout / 60000}}})), timeout);
             context.abortHost = error => finish(error);
             try { deps.evalScript(script, raw => finish(null, raw)); }
             catch (error) { finish(failure(safeError(error, secrets))); }
@@ -291,11 +294,12 @@
     function createRunner(options, deps) {
         const context = contextFor(options, deps);
         let running = false, promise, wakeStop, stopped, backoff = 0, terminal = false, outcome = false;
-        const log = message => deps.log(redact(message, context.secrets));
+        const redactDeep = value => typeof value === 'string' ? redact(value, context.secrets) :
+            JSON.parse(JSON.stringify(value, (key, v) => typeof v === 'string' ? redact(v, context.secrets) : v));
+        const log = message => deps.log(redactDeep(message));
         const status = (message, details) => {
-            const safeDetails = details && JSON.parse(JSON.stringify(details,
-                (key, value) => typeof value === 'string' ? redact(value, context.secrets) : value));
-            if (running || terminal) deps.setStatus(redact(message, context.secrets), safeDetails);
+            const safeDetails = details && redactDeep(details);
+            if (running || terminal) deps.setStatus(redactDeep(message), safeDetails);
         };
         const send = async (method, route, body, headers, file, upload) => {
             const response = await request(context, method, route, body, headers, file, upload);
@@ -307,15 +311,14 @@
             if (terminal) return true;
             terminal = true;
             stop(error);
-            status(error.message, error.status === 426 ? {downloadUrl: context.serverUrl + '/ae/keepframe.zxp'} : {});
-            log(error.message);
+            status(error.statusPayload || error.message, error.status === 426 ? {downloadUrl: context.serverUrl + '/ae/keepframe.zxp'} : {});
+            log(error.statusPayload || error.message);
             return true;
         }
         async function pause(error) {
             const seconds = Math.min(30, Math.pow(2, backoff++));
-            const message = 'Not connected: ' + safeError(error, context.secrets).replace(/^Not connected: /, '') +
-                ' (retrying in ' + seconds + ' s)';
-            status(message); log(message);
+            const retry = {key: 'retry', vars: {reason: safeError(error, context.secrets).replace(/^Not connected: /, ''), seconds}};
+            status(retry); log(retry);
             await wait(seconds * 1000, stopped);
         }
         async function wait(ms, end) {
@@ -329,9 +332,10 @@
             let response = await send('GET', prefix + '/spec'), tries = 0;
             // 202: the server is still making AE footage from the scene's videos; ask again (heartbeats continue).
             while (response.status === 202) {
-                if (tries++ === PREPARE_MAX_TRIES) throw failure('Video preparation took too long (footage_prepare_timeout) — send again');
+                if (tries++ === PREPARE_MAX_TRIES) throw failure('Video preparation took too long (footage_prepare_timeout) — send again',
+                    {statusPayload: {key: 'prepareTimeout', vars: {}}});
                 progress.stage = 'preparing video';
-                status('Preparing video for ' + job.project + ' / ' + job.scene + ' ' + job.version + '…', {job, progress});
+                status({key: 'preparing', vars: {project: job.project, scene: job.scene, version: job.version}}, {job, progress});
                 await wait(PREPARE_RETRY_MS, stopped);
                 if (!running) throw failure('Disconnected before sync');
                 response = await send('GET', prefix + '/spec');
@@ -348,7 +352,7 @@
             for (let i = 0; i < paths.length; i++) {
                 const asset = spec.assets[i], destination = paths[i], folder = deps.path.dirname(destination);
                 progress.stage = 'downloading ' + asset.name; progress.done = i;
-                status('Syncing ' + job.project + ' / ' + job.scene + ' ' + job.version + '…', {job, progress});
+                status({key: 'syncing', vars: {project: job.project, scene: job.scene, version: job.version}}, {job, progress});
                 let cached = false;
                 try { cached = await fileHash(destination, deps) === asset.sha256; }
                 catch (error) { if (error.code !== 'ENOENT') throw error; }
@@ -371,7 +375,7 @@
                 assets[asset.name] = destination;
             }
             progress.stage = 'syncing'; progress.done = progress.total;
-            status('Syncing ' + job.project + ' / ' + job.scene + ' ' + job.version + '…', {job, progress});
+            status({key: 'syncing', vars: {project: job.project, scene: job.scene, version: job.version}}, {job, progress});
             if (!running) throw failure('Disconnected before sync');
             // JSON literals only, including ES3-safe escapes for line/paragraph separators.
             const result = await hostCall(context, 'kfSync(' + literal(response.text) + ',' + literal(JSON.stringify(assets)) + ',' +
@@ -462,15 +466,16 @@
                         previous = stat ? stat.size : 0;
                         await wait(Math.min(250, Math.max(0, deadline - deps.now())), stopped);
                     }
-                    if (file.size === undefined) throw failure('AE did not write frame ' + file.frame + ' within 60 s');
+                    if (file.size === undefined) throw failure('AE did not write frame ' + file.frame + ' within 60 s',
+                        {statusPayload: {key: 'frameTimeout', vars: {frame: file.frame}}});
                     progress.done = i + 1;
-                    status('Rendering ' + files.length + ' frames of ' + job.project + ' / ' + job.scene + ' ' + job.version + '…', {job, progress});
+                    status({key: 'rendering', vars: {n: files.length, project: job.project, scene: job.scene, version: job.version}}, {job, progress});
                     await send('POST', prefix + '/progress', Object.assign({}, progress));
                 }
                 progress.stage = 'uploading'; progress.done = 0; progress.total = files.length;
                 for (let i = 0; i < files.length; i++) {
                     if (!running) throw failure('Disconnected before upload');
-                    status('Uploading frame ' + (i + 1) + '/' + files.length + '…', {job, progress});
+                    status({key: 'uploading', vars: {i: i + 1, n: files.length}}, {job, progress});
                     const stat = await frameStat(files[i].path);
                     if (!stat || stat.size < files[i].size) throw failure('Frame upload shrank before upload');
                     await send('PUT', prefix + '/files/' + files[i].name,
@@ -509,30 +514,36 @@
             const progress = {stage: rendering ? 'rendering' : 'syncing', done: 0, total};
             let finished = false, finishHeartbeat;
             const ended = new Promise(resolve => { finishHeartbeat = resolve; });
-            const message = mismatch || (rendering ? 'Rendering ' + total + ' frames of ' : 'Syncing ') +
-                job.project + ' / ' + job.scene + ' ' + job.version + '…';
-            status(message, {job, progress}); log(message);
+            const mismatchText = mismatch ?
+                'The AE script (build ' + mismatch.vars.host + ') does not match the panel (build ' + mismatch.vars.panel +
+                ') — fully quit and restart After Effects' : '';
+            const initialStatus = mismatch ||
+                {key: rendering ? 'rendering' : 'syncing',
+                 vars: rendering ? {n: total, project: job.project, scene: job.scene, version: job.version}
+                                 : {project: job.project, scene: job.scene, version: job.version}};
+            status(initialStatus, {job, progress}); log(initialStatus);
             const heartbeat = async () => {
                 while (!finished && !terminal) {
                     // Schedule independently of response latency, so a slow progress request cannot delay the next beat.
                     request(context, 'POST', prefix + '/progress', Object.assign({}, progress)).catch(error => {
                         if (finished || stopFor(error)) return;
-                        status('Not connected: ' + safeError(error, context.secrets) + ' (retrying in 15 s)', {job, progress});
+                        status({key: 'retry', vars: {reason: safeError(error, context.secrets).replace(/^Not connected: /, ''), seconds: 15}}, {job, progress});
                         log('Progress failed: ' + safeError(error, context.secrets));
                     });
                     await wait(15000, ended);
                 }
             };
             const beating = mismatch ? Promise.resolve() : heartbeat();
-            let payload;
+            let payload, failureStatus;
             try {
-                if (mismatch) throw failure(mismatch);
+                if (mismatch) throw failure(mismatchText);
                 const handlers = {sync, render_frames: renderFrames};
                 if (!Object.prototype.hasOwnProperty.call(handlers, job.kind))
                     throw failure(job.kind + ' is not supported by this extension version');
                 payload = {ok: true, result: await handlers[job.kind](job, progress)};
             } catch (error) {
                 payload = {ok: false, error: safeError(error, context.secrets)};
+                failureStatus = error.statusPayload;
                 if (Number.isInteger(error.line)) payload.line = error.line;
                 stopFor(error);
                 if (error.hostTimeout || !running) { finished = true; finishHeartbeat(); await beating; }
@@ -556,21 +567,25 @@
                 if (terminal) return;
                 outcome = true;
                 let text;
-                if (!payload.ok) text = mismatch || (rendering ? 'Render failed: ' : 'Sync failed: ') + payload.error +
-                    (payload.line === undefined ? '' : ' (line ' + payload.line + ')');
-                else if (rendering) text = 'Rendered ' + payload.result.frames.length + ' frames — Keepframe is comparing them';
+                if (!payload.ok && mismatch) text = mismatch;
+                else if (!payload.ok) {
+                    text = {key: rendering ? 'renderFailed' : 'failed',
+                            vars: {reason: failureStatus || payload.error}};
+                    if (payload.line !== undefined) text.line = payload.line;
+                }
+                else if (rendering) text = {key: 'rendered', vars: {n: payload.result.frames.length}};
                 else if (payload.result.applied === false) {
                     const interrupted = payload.result.interrupted || [];
                     const edited = (payload.result.hand_edited || []).filter(id => !interrupted.includes(id));
                     const messages = [];
-                    if (interrupted.length) messages.push('a previous sync was interrupted — overwrite to finish it: ' + interrupted.join(', '));
-                    if (edited.length) messages.push('AE layers were edited by hand: ' + edited.join(', ') + ' — overwrite from the web page');
-                    text = messages.join('\n');
+                    if (interrupted.length) messages.push({key: 'syncInterrupted', vars: {ids: interrupted.join(', ')}});
+                    if (edited.length) messages.push({key: 'edited', vars: {ids: edited.join(', ')}});
+                    text = messages;
                 }
                 else {
                     const count = value => Array.isArray(value) ? value.length : Number(value) || 0;
-                    text = 'Synced ' + job.version + ': ' + count(payload.result.created) + ' created, ' +
-                        count(payload.result.updated) + ' updated, ' + count(payload.result.deleted) + ' deleted';
+                    text = {key: 'synced', vars: {version: job.version, created: count(payload.result.created),
+                        updated: count(payload.result.updated), deleted: count(payload.result.deleted)}};
                 }
                 status(text, {job, finished: true}); log(text);
             } finally { finished = true; finishHeartbeat(); await beating; }
@@ -582,16 +597,15 @@
                 try {
                     const info = await hostCall(context, announced ? 'kfInfo("false")' : 'kfInfo("true")');
                     if (!running) break;
-                    const mismatch = info.host_build === HOST_BUILD ? '' :
-                        'The AE script (build ' + (info.host_build || 'unknown') + ') does not match the panel (build ' +
-                        HOST_BUILD + ') — fully quit and restart After Effects';
+                    const mismatch = info.host_build === HOST_BUILD ? null :
+                        {key: 'buildMismatch', vars: {host: info.host_build || 'unknown', panel: HOST_BUILD}};
                     if (mismatch) status(mismatch);
                     if (!announced) {
                         await send('POST', '/api/ae/info', {info: deviceInfo(info, deps)});
                         announced = true;
                         continue;
                     }
-                    if (!outcome && !mismatch) status('Connected · ' + new URL(context.serverUrl).host);
+                    if (!outcome && !mismatch) status({key: 'connected', vars: {host: new URL(context.serverUrl).host}});
                     const response = await send('GET', '/api/ae/next?wait=25', undefined, {
                         'X-Keepframe-Project': encodeURIComponent(info.project_name || ''),
                         'X-Keepframe-Project-Saved': info.project_saved ? '1' : '0'});

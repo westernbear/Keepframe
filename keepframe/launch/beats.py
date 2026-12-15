@@ -43,11 +43,6 @@ _PRIOR_SIGMA_OCT = 0.45
 _BPM_MIN, _BPM_MAX = 50.0, 220.0
 
 
-# --------------------------------------------------------------------------- #
-# input handling (fail soft: callers get messages, never exceptions)
-# --------------------------------------------------------------------------- #
-
-
 def _fallback(duration: float, code: str, text: str) -> dict:
     return {
         "bpm": _PRIOR_BPM,
@@ -95,8 +90,8 @@ def _to_mono(x, sr: int | None) -> tuple[np.ndarray, int]:
         a = a.mean(axis=1) if a.shape[1] > 1 else a[:, 0]
     a = a.reshape(-1)
     if sr is None:
-        # No rate given: a stereo array is almost certainly a music() bed at
-        # 48 kHz; a mono array a synthetic track at the analysis rate.
+        # No rate given: a stereo array is a music bed at 48 kHz;
+        # a mono array a synthetic track at the analysis rate.
         sr = 48000 if stereo else SR
     sr = int(sr)
     if sr != SR and a.size:
@@ -118,11 +113,6 @@ def _load(path_or_array, sr: int | None) -> tuple[np.ndarray | None, float, dict
     return x, len(x) / SR, None
 
 
-# --------------------------------------------------------------------------- #
-# onset strength
-# --------------------------------------------------------------------------- #
-
-
 def _stft(x: np.ndarray):
     """|STFT| with frames centred on multiples of the hop (zero padded)."""
     win = 0.5 - 0.5 * np.cos(2.0 * np.pi * np.arange(_N_FFT) / _N_FFT)  # periodic Hann
@@ -133,7 +123,7 @@ def _stft(x: np.ndarray):
 
 
 def _flux(spec: np.ndarray) -> np.ndarray:
-    logspec = np.log1p(spec[:, 1:])  # drop DC
+    logspec = np.log1p(spec[:, 1:])
     d = np.diff(logspec, axis=0)
     flux = np.maximum(d, 0.0).sum(axis=1)
     return np.concatenate([[0.0], flux])
@@ -152,11 +142,6 @@ def _onset_norm(flux: np.ndarray) -> np.ndarray:
     if scale > 0:
         o = o / scale
     return np.clip(o, 0.0, 1.5)
-
-
-# --------------------------------------------------------------------------- #
-# tempo + Ellis DP beat tracking
-# --------------------------------------------------------------------------- #
 
 
 def _tempo_period_frames(flux: np.ndarray) -> float:
@@ -251,11 +236,6 @@ def _fit_grid(beat_frames: np.ndarray, period0: float):
     if a is None or b <= 0:
         return None
     return float(a), float(b), nums
-
-
-# --------------------------------------------------------------------------- #
-# downbeats, drops, sections
-# --------------------------------------------------------------------------- #
 
 
 def _low_phase_shift(spec: np.ndarray, beat_frames: np.ndarray, period: float) -> int:
@@ -382,11 +362,6 @@ def _sections(x: np.ndarray) -> list[dict]:
         energy = float(np.sqrt(np.mean(seg ** 2))) if len(seg) else 0.0
         sections.append({"t": round(float(t), 3), "energy": round(energy, 6)})
     return sections
-
-
-# --------------------------------------------------------------------------- #
-# main entry
-# --------------------------------------------------------------------------- #
 
 
 def _analyse_mono(x: np.ndarray) -> dict:

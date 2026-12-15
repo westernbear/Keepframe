@@ -18,6 +18,7 @@ from keepframe.ir.schema import (Background, Canonical, Element, Gradient, Gradi
 from keepframe.ir.store import current_scene, init_project, scene_dir
 from keepframe.render.renderer import RenderResult
 from keepframe.verify.verifier import VerifyReport
+from tests.support import assets_digest as _assets
 
 NAVY = "#1a2a6c"
 W, H = 160, 90
@@ -97,9 +98,6 @@ def _project(tmp_path, kind, monkeypatch=None):
             schema_ok=True, keep_pass_rate=1, temporal=1, layer_probe_complete=True, passed=True))
     return root, scene_dir(root, "s1"), scene
 
-
-def _assets(sd):
-    return {p.name: hashlib.sha256(p.read_bytes()).hexdigest() for p in sorted((sd / "assets").iterdir())}
 
 
 def _intent():

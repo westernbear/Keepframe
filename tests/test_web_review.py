@@ -9,30 +9,14 @@ import pytest
 from keepframe.ir.synth import make_synthetic_scene
 from keepframe.ir.store import current_scene, init_project, init_project_scenes, load_project, new_version, scene_dir
 from keepframe.web.workspace import load_meta
-from tests.test_web_server import start, get
-from tests.test_corrections import ocr_shape_project
-
-FRONTEND = Path(__file__).resolve().parents[1] / "frontend" / "src"
-REVIEW_PAGE = FRONTEND / "pages" / "review"
-REVIEW_LIBS = ("playback", "review-geom", "inspector", "corrections", "api")
+from tests.support import start, get
 
 
-def review_page_src():
-    """The SPA review page: its components/core plus the lib helpers they drive."""
-    parts = [*sorted(REVIEW_PAGE.glob("*.ts*")), *(FRONTEND / "lib" / f"{name}.ts" for name in REVIEW_LIBS)]
-    return "\n".join(p.read_text(encoding="utf-8") for p in parts)
+from tests.support import post_json as _post
 
 
-def _post(srv, path, payload):
-    url = f"http://127.0.0.1:{srv.server_address[1]}{path}"
-    req = Request(url, data=json.dumps(payload).encode("utf-8"), method="POST")
-    req.add_header("Content-Type", "application/json")
-    req.add_header("Origin", f"http://127.0.0.1:{srv.server_address[1]}")
-    try:
-        with urlopen(req) as r:
-            return r.status, json.loads(r.read())
-    except HTTPError as e:
-        return e.code, json.loads(e.read())
+
+
 
 
 def test_review_scene_exposes_current_font_for_correction_preview(tmp_path):
@@ -319,20 +303,6 @@ def test_review_bboxes_for_frame(tmp_path):
     assert len(box) == 4 and box[2] > box[0] and box[3] > box[1]
 
 
-def test_review_page_has_edit_form():
-    html = review_page_src()
-    assert 'id="edit-prompt"' in html
-    assert "postEdit" in html
-    assert 'data-i18n="review.editRun"' in html
-
-
-def test_review_page_has_approve_button():
-    # approveLabelKey / agentUrl decisions: frontend/src/lib/inspector.test.ts
-    html = review_page_src()
-    assert re.search(r'id="review-approve"[^>]*hidden=\{!st\}', html)   # hidden until a review is loaded
-    assert "postApprove" in html
-    assert "goAgent" in html
-    assert "review.openAgent" in html
 
 
 def test_approve_marks_project(tmp_path):
@@ -389,59 +359,10 @@ def test_multiscene_project_is_approved_only_after_every_scene(tmp_path):
     assert second_body["project"]["approved_scenes"] == {"s1": "v1", "s2": "v1"}
 
 
-def test_review_page_has_progress_bar():
-    html = review_page_src()
-    assert 'id="review-progress"' in html
-    assert 'role="progressbar"' in html
-    assert "aria-valuenow=" in html
 
 
-def test_review_page_refreshes_in_place():
-    html = review_page_src()
-    assert "refreshState" in html
-    assert "history.replaceState" in html
-    assert "location.href" not in html
 
 
-def test_review_play_button_toggles_pause_icon():
-    # the live toggle while playing: test_review_playback_updates_icon_frame_and_playhead
-    html = review_page_src()
-    assert "function setPlaying" in html
-    assert 'id="pause-icon"' in html and "hidden: !view.playing" in html
-    assert 'id="play-icon"' in html and "hidden: view.playing" in html
-    assert "is-playing" in html
-
-
-def test_review_playing_does_not_reset_image_timer():
-    # stale waits after a restart: frontend/src/lib/playback.test.ts
-    html = review_page_src()
-    assert re.search(r"function setPlaying\([^)]*\) \{\s*if \(on\) \{ clearTimeout\(live\.imgTimer\)", html)
-    assert "createPreviewCache" in html
-    assert "previews.wait" in html
-    assert "waiting" in html
-
-
-def test_review_timeline_playhead_spans_tracks_without_overflowing_ruler():
-    # measured overlap: test_review_playback_updates_icon_frame_and_playhead
-    html = review_page_src()
-    assert 'id="track-playhead"' in html
-    assert "timeline__body" in html
-    assert re.search(r'className="timeline__ruler [^"]*h-\[72px\][^"]*overflow-hidden', html)
-
-
-def test_review_analysis_layer_controls():
-    # overlay placement: review-geom.test.ts; drawn regions: test_review_playback_updates_icon_frame_and_playhead
-    html = review_page_src()
-    assert "fetchAnalysisOverlay" in html
-    assert not any("fetchBboxes" in p.read_text(encoding="utf-8") for p in REVIEW_PAGE.glob("*.ts*"))
-    assert 'id="recon"' not in html
-    assert 'id="peak-back"' not in html
-    assert 'id="overlay-opacity"' in html
-    assert 'id="region-mode"' in html
-    assert 'id="element-filter"' in html
-    assert 'id="transport-keys"' in html
-    assert re.search(r'id="play-btn".*\n\s*className=\{`[^`]*\bsize-11\b', html)   # 44px touch target
-    assert re.search(r'id="keep-save" hidden=\{!keepDirty\}', html)
 
 
 def test_review_frames_are_png_previews(tmp_path):

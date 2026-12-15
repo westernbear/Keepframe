@@ -111,8 +111,6 @@ def _safe_path(
     return path
 
 
-
-
 def _make_dir(root: Path, path: Path, label: str) -> Path:
     """Create a directory tree only after checking each existing component."""
     root = Path(root)

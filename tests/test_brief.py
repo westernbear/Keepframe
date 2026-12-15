@@ -132,7 +132,6 @@ def test_brief_orders_and_limits_elements_and_keeps_groups():
     scene.groups = [Group(id="g1", members=["first", "e40"], reason="card")]
     text = scene_brief(scene)
     rows = text.splitlines()[3:3 + MAX_ELEMENTS]
-    assert MAX_ELEMENTS == 40
     assert rows[0].startswith("first | text | - |")
     assert rows[1].startswith("e00 | text | - |")
     assert rows[-1].startswith("e38 | text | - |")

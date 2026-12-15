@@ -64,7 +64,8 @@ def test_list_models_openai_compatible(monkeypatch):
     assert models == ["qwen2.5"]
     assert captured["url"] == "http://127.0.0.1:8000/v1/models"
     assert captured["auth"] == "Bearer sk-x"
-    assert captured["ua"] == "Keepframe/0.1.0"
+    from keepframe import __version__
+    assert captured["ua"] == f"Keepframe/{__version__}"
 
 
 def test_cloudflare_1010_message_hides_blob(monkeypatch):

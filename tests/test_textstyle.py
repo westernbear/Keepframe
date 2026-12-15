@@ -17,19 +17,14 @@ from keepframe.ir.schema import (AlphaStop, Background, Canonical, Element, Fade
                                  TextEffect, TextStyle, TextureMeta, Track)
 from keepframe.ir.store import current_scene, new_version, scene_dir
 from keepframe.ir.synth import render_frames
+from tests.support import CX, CY, textstyle_box_raw as _box_raw, textstyle_even as _even, textstyle_grad as _grad, textstyle_render as _render
 
 REG = FontRegistry()
 W, H = 640, 360
-CX, CY = 320, 180
-
 
 def _de(a: str, b: str) -> float:
     return float(delta_e(srgb_to_lab(np.float32(hex_to_rgb8(a))), srgb_to_lab(np.float32(hex_to_rgb8(b)))))
 
-
-def _grad(*stops: str, angle: float = 90.0) -> Gradient:
-    return Gradient(kind="linear", angle=angle,
-                    stops=[GradientStop(offset=i / (len(stops) - 1), color=c) for i, c in enumerate(stops)])
 
 
 def _plate(bg: Background) -> PlateModel:
@@ -40,34 +35,7 @@ def _plate(bg: Background) -> PlateModel:
     return PlateModel("color", np.full((H, W, 3), rgb, np.uint8), rgb, None)
 
 
-def _even(a: np.ndarray) -> np.ndarray:
-    h, w = a.shape[:2]
-    return np.pad(a, ((0, h % 2), (0, w % 2)) + ((0, 0),) * (a.ndim - 2))
 
-
-def _render(tmp_path, items, bg, n, noise, seed):
-    """items: (id, rgba uint8, x, y, z). Frames rendered by the numpy compositor plus Gaussian noise."""
-    (tmp_path / "assets").mkdir(parents=True, exist_ok=True)
-    els = []
-    for eid, rgba, x, y, z in items:
-        cv2.imwrite(str(tmp_path / "assets" / f"{eid}.png"), cv2.cvtColor(rgba, cv2.COLOR_RGBA2BGRA))
-        els.append(Element(id=eid, kind="sprite", canonical=Canonical(width=rgba.shape[1], height=rgba.shape[0], texture=f"assets/{eid}.png"),
-                           visible=(0, n - 1), z=Track(keys=[Keyframe(t=0, v=z)]),
-                           tracks={"x": Track(keys=[Keyframe(t=0, v=float(x))]), "y": Track(keys=[Keyframe(t=0, v=float(y))])}))
-    scene = Scene(id="s", size=(W, H), fps=30, frames=n, background=bg, elements=els)
-    out = np.stack(render_frames(scene, tmp_path, range(n)))
-    out += np.random.default_rng(seed).normal(0, noise, out.shape).astype(np.float32)
-    return np.clip(np.rint(out), 0, 255).astype(np.uint8)
-
-
-def _box_raw(ink: np.ndarray, tex_shape, n: int):
-    """The detector's box around the ink of a texture centred at (CX, CY), and its raw rows (a held element)."""
-    th, tw = tex_shape
-    ys, xs = np.nonzero(ink)
-    bx0, by0, bx1, by1 = int(xs.min()), int(ys.min()), int(xs.max()) + 1, int(ys.max()) + 1
-    x0, y0 = CX - tw // 2 + bx0, CY - th // 2 + by0
-    row = [x0 + (bx1 - bx0) / 2, y0 + (by1 - by0) / 2, 1, 1, 0, 0, 0, 1, 1]
-    return (bx0, by0, bx1, by1), (x0, y0, x0 + bx1 - bx0, y0 + by1 - by0), np.tile(np.array(row, np.float64), (n, 1))
 
 
 def _binary(frames, plate, box, f=0):
@@ -593,6 +561,7 @@ def test_glyph_centres_count_matches():
     assert textstyle.glyph_centres(np.zeros((20, 40), np.float32), "Hi") is None
 
 
+@pytest.mark.perf
 def test_style_speed(tmp_path):
     c = _case(tmp_path, text="Summer Collection 2026", size=40, fill="#a8001c",
               effects=[TextEffect(kind="shadow", color="#000000", opacity=0.6, dx=3, dy=3, blur=4)])

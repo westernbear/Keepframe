@@ -92,6 +92,50 @@ def tempo(video: Path, sr: int = 11025) -> dict | None:
     return {"bpm": round(60 / lag, 1), "conf": round(conf, 3), "onsets": [round(float(t), 3) for t in onsets[:400]]}
 
 
+def _global_motion(grays: list[np.ndarray]) -> float:
+    """Mean fraction of inter-frame difference explained by one global affine warp.
+
+    ECC (MOTION_AFFINE) is fitted on frames capped at 240 px on the long side. Pairs that
+    barely change are skipped (there is no motion to explain), pairs that look like a cut
+    count as 0, and a warp with an absurd scale/rotation is rejected. ECC raises when it
+    does not converge, which is a valid "no global explanation" answer here.
+    """
+    H, W = grays[0].shape
+    s = min(1.0, 240.0 / max(W, H))
+    size = (max(1, int(round(W * s))), max(1, int(round(H * s))))
+    small = [cv2.resize(g, size, interpolation=cv2.INTER_AREA).astype(np.float32) / 255.0
+             for g in grays]
+    crit = (cv2.TERM_CRITERIA_EPS | cv2.TERM_CRITERIA_COUNT, 20, 1e-4)
+    shares = []
+    for a, b in zip(small, small[1:]):
+        before = float(np.abs(b - a).mean())
+        if before < 0.002:
+            continue
+        if before > 0.15:  # a cut, not a camera move
+            shares.append(0.0)
+            continue
+        w = np.eye(2, 3, dtype=np.float32)
+        try:
+            _, w = cv2.findTransformECC(a, b, w, cv2.MOTION_AFFINE, crit, None, 5)
+        except cv2.error:
+            shares.append(0.0)
+            continue
+        sc = float(np.sqrt(abs(np.linalg.det(w[:, :2]))))
+        rot = float(np.degrees(np.arctan2(w[1, 0], w[0, 0])))
+        if not (0.7 <= sc <= 1.4 and abs(rot) <= 15):
+            shares.append(0.0)
+            continue
+        flags = cv2.INTER_LINEAR | cv2.WARP_INVERSE_MAP
+        warped = cv2.warpAffine(b, w, size, flags=flags)
+        mask = cv2.warpAffine(np.ones_like(b), w, size, flags=flags) > 0.5
+        if mask.mean() < 0.5:
+            shares.append(0.0)
+            continue
+        after = float(np.abs(a - warped)[mask].mean())
+        shares.append(float(np.clip(1.0 - after / before, 0.0, 1.0)))
+    return float(np.mean(shares)) if shares else 1.0
+
+
 def measure(video: Path, max_side: int = 320) -> dict:
     video = Path(video)
     frames, fps, size = _frames(video, max_side)
@@ -112,7 +156,6 @@ def measure(video: Path, max_side: int = 320) -> dict:
     sat = np.array([cv2.cvtColor(f, cv2.COLOR_BGR2HSV)[..., 1].mean() / 255 for f in frames[:: max(1, int(fps // 4))]])
     pal = palette(frames)
     try:   # how much of the motion is the camera (global affine) rather than elements: drives the camera glide
-        from .prometrics import _global_motion
         step = max(1, int(round(fps / 10)))
         gms = round(float(_global_motion([(g * 255).astype(np.uint8) for g in gray[::step]])), 4)
     except Exception:  # noqa: BLE001

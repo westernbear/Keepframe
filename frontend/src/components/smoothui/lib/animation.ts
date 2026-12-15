@@ -1,7 +1,7 @@
 import { type RefObject, useEffect, useState } from "react";
 
 export type { SpringTier } from "./springs";
-export { exitFallbackMs, spring } from "./springs";
+export { spring } from "./springs";
 
 /** @deprecated Prefer `spring.moderate` — kept for existing call sites */
 export const SPRING_DEFAULT = {
@@ -22,9 +22,6 @@ export const EASE_OUT = [0.23, 1, 0.32, 1] as const;
 
 /** Ease-in-out curve for moving elements — cubic-bezier(0.645, 0.045, 0.355, 1) */
 export const EASE_IN_OUT = [0.645, 0.045, 0.355, 1] as const;
-
-/** Instant transition for reduced-motion contexts */
-export const DURATION_INSTANT = { duration: 0 };
 
 /** Standard animation durations (seconds) */
 export const DURATION = {
@@ -64,19 +61,11 @@ export const OVERLAY_TRANSITION = SPRING_DEFAULT;
  * Prefer CSS `active:scale-[…]` with `motion-reduce:active:scale-100` when
  * Motion is not already on the node; use these when driving via `animate`.
  */
-export const PRESS_SCALE = 0.97 as const;
-export const PRESS_SCALE_DEEP = 0.94 as const;
 export const PRESS_TRANSITION = {
   duration: DURATION.fast,
   ease: EASE_OUT,
 } as const;
 
-/** Focus-visible ring timing for CSS transitions (not layout motion). */
-export const FOCUS_RING_TRANSITION =
-  "box-shadow 0.15s cubic-bezier(0.23, 1, 0.32, 1)" as const;
-
-export type SpringConfig = typeof SPRING_DEFAULT;
-export type EasingCurve = readonly [number, number, number, number];
 
 /**
  * Shared preset for infinite animations (skeleton shimmer, spinner, indeterminate
@@ -107,7 +96,6 @@ export const loopTransition = <T extends object>(
 });
 
 /** Linear easing as a cubic-bezier, for continuous rotation. */
-export const EASE_LINEAR = [0, 0, 1, 1] as const;
 
 interface LoopInViewOptions {
   /** Observe the parent instead of the element (for a child that a clipped track hides). */

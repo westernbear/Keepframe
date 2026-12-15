@@ -6,6 +6,7 @@ from .ir.store import load_scene, save_scene
 from .ir.synth import make_synthetic_scene
 from .log import configure, get
 from .render.renderer import render, render_result_from_json
+from .review.corrections import CORRECTION_OPS
 from .verify.verifier import verify
 
 
@@ -29,7 +30,88 @@ def score_sheet(scene, root: Path, out: Path, n: int = 6) -> list[int]:
     return frames
 
 
-def main(argv: list[str] | None = None) -> int:
+def _render_project(a) -> int:
+        import shutil, subprocess
+        from .ir.store import current_scene, load_project
+        proj_root, out_dir = Path(a.project), Path(a.out)
+        proj = load_project(proj_root)
+        out_dir.mkdir(parents=True, exist_ok=True)
+        scene_rows: list[dict] = []
+        clip_paths: list[Path] = []
+        clip_durs: list[float] = []
+        all_passed = True
+        for ref_item in proj.scenes:
+            sc, ver = current_scene(proj_root, ref_item.id)
+            sdir = (proj_root / ver.scene_file).parent
+            sc_out = out_dir / ref_item.id
+            sc_out.mkdir(parents=True, exist_ok=True)
+            html_path = compose(sc, sdir, sc_out / "comp.html")
+            res = render(html_path, sc, sc_out / "frames", mp4=bool(a.mp4), probe=True)
+            rep = verify(sc, sdir, render_result=res)
+            (sc_out / "verify.json").write_text(rep.model_dump_json(indent=2), encoding="utf-8")
+            all_passed = all_passed and rep.passed
+            scene_rows.append({
+                "scene": ref_item.id,
+                "version": ver.id,
+                "frames": sc.frames,
+                "fps": sc.fps,
+                "passed": rep.passed,
+                "keep_pass_rate": rep.keep_pass_rate,
+                "layer_probe_complete": rep.layer_probe_complete,
+                "layer_max_err_px": rep.layer_max_err_px,
+            })
+            if a.mp4 and res.mp4 is not None:
+                clip_paths.append(res.mp4)
+                clip_durs.append(sc.frames / sc.fps)
+        mp4_out = None
+        if a.mp4 and clip_paths:
+            if shutil.which("ffmpeg") is None:
+                raise RuntimeError("ffmpeg not found on PATH")
+            mp4_out = out_dir / "render.mp4"
+            if len(clip_paths) == 1:
+                shutil.copyfile(clip_paths[0], mp4_out)
+            elif a.transition == "cut" or a.transition_s <= 0:
+                concat_list = out_dir / "concat.txt"
+                concat_list.write_text(
+                    "\n".join(f"file '{p.resolve().as_posix()}'" for p in clip_paths) + "\n",
+                    encoding="utf-8",
+                )
+                subprocess.run([
+                    "ffmpeg", "-y", "-loglevel", "error", "-f", "concat", "-safe", "0",
+                    "-i", str(concat_list), "-c:v", "libx264", "-pix_fmt", "yuv420p", "-crf", "16",
+                    "-movflags", "+faststart", str(mp4_out),
+                ], check=True)
+            else:
+                fade_s = min(float(a.transition_s), 0.4 * min(clip_durs))
+                fps_val = float(scene_rows[0]["fps"]) if scene_rows else 30.0
+                cmd = ["ffmpeg", "-y", "-loglevel", "error"]
+                for p in clip_paths:
+                    cmd.extend(["-i", str(p)])
+                filters: list[str] = [
+                    f"[{i}:v]settb=AVTB,fps={fps_val:g},format=yuv420p[s{i}]"
+                    for i in range(len(clip_paths))
+                ]
+                prev = "[s0]"
+                elapsed = clip_durs[0]
+                for i in range(1, len(clip_paths)):
+                    offset = max(0.0, elapsed - fade_s)
+                    out_lbl = "[vout]" if i == len(clip_paths) - 1 else f"[v{i}]"
+                    filters.append(f"{prev}[s{i}]xfade=transition=fade:duration={fade_s:.4f}:offset={offset:.4f}{out_lbl}")
+                    prev = out_lbl
+                    elapsed = offset + clip_durs[i]
+                cmd.extend([
+                    "-filter_complex", ";".join(filters), "-map", "[vout]",
+                    "-c:v", "libx264", "-pix_fmt", "yuv420p", "-crf", "16",
+                    "-movflags", "+faststart", str(mp4_out),
+                ])
+                subprocess.run(cmd, check=True)
+        summary = {"passed": all_passed, "scenes": scene_rows, "mp4": str(mp4_out) if mp4_out else None}
+        (out_dir / "render_project.json").write_text(json.dumps(summary, indent=2), encoding="utf-8")
+        print(json.dumps(summary, indent=2))
+        return 0 if all_passed else 1
+
+
+def _build_parser() -> argparse.ArgumentParser:
     ap = argparse.ArgumentParser(prog="keepframe")
     sub = ap.add_subparsers(dest="cmd", required=True)
     s = sub.add_parser("synth"); s.add_argument("--out", required=True); s.add_argument("--seed", type=int, default=1)
@@ -54,7 +136,7 @@ def main(argv: list[str] | None = None) -> int:
     an.add_argument("--ocr-max-side", type=int, default=None,
                     help="cap OCR detection's longest side in pixels (speed/accuracy trade-off; default: off)")
     co = sub.add_parser("correct"); co.add_argument("--root", required=True); co.add_argument("--scene", default="s1")
-    co.add_argument("--op", required=True, choices=["reassign", "mask", "bbox", "text"]); co.add_argument("--args", required=True)
+    co.add_argument("--op", required=True, choices=list(CORRECTION_OPS)); co.add_argument("--args", required=True)
     g2 = sub.add_parser("gate-m2"); g2.add_argument("--out", required=True); g2.add_argument("--n", type=int, default=20)
     g2r = sub.add_parser("gate-m2-real"); g2r.add_argument("--clips", required=True); g2r.add_argument("--out", required=True)
     g2r.add_argument("--max-frames", type=int, default=150)
@@ -135,7 +217,11 @@ def main(argv: list[str] | None = None) -> int:
     el.add_argument("--ref-a", default=None)
     el.add_argument("--ref-b", default=None)
     el.add_argument("--cpu", action="store_true")
-    a = ap.parse_args(argv)
+    return ap
+
+
+def main(argv: list[str] | None = None) -> int:
+    a = _build_parser().parse_args(argv)
 
     if a.cmd == "launch":
         from .launch.pipeline import run
@@ -230,7 +316,8 @@ def main(argv: list[str] | None = None) -> int:
                 try:
                     font_data = {**font_data, "family_guess": validate_font_family(font_data["family_guess"])}
                 except ValueError as exc:
-                    co.error(str(exc))
+                    print(str(exc), file=sys.stderr)
+                    return 2
             font = FontGuess(**font_data) if font_data else None
             v = C.edit_text(Path(a.root), a.scene, kw["element_id"], text=kw.get("text"),
                             font=font, note=kw.get("note", "edit text"))
@@ -272,7 +359,7 @@ def main(argv: list[str] | None = None) -> int:
                                     render_check=a.render_check), indent=2)); return 0
     if a.cmd == "eval-edits":
         if bool(a.clips) != bool(a.gold):
-            ee.error("--clips and --gold go together")
+            print("--clips and --gold go together", file=sys.stderr); return 2
         from .qa.edits import eval_edits
         m = eval_edits(Path(a.clips) if a.clips else None, Path(a.gold) if a.gold else None, Path(a.out), max_frames=a.max_frames,
                        baseline=Path(a.baseline) if a.baseline else None, synthetic=a.synthetic, reuse=a.reuse,
@@ -284,9 +371,9 @@ def main(argv: list[str] | None = None) -> int:
         from .kfscript.synth import KINDS
         from .qa.roundtrip import eval_roundtrip
         if a.kinds and set(a.kinds) - set(KINDS):
-            rt.error(f"unknown kinds {sorted(set(a.kinds) - set(KINDS))}; choose from {', '.join(KINDS)}")
+            print(f"unknown kinds {sorted(set(a.kinds) - set(KINDS))}; choose from {', '.join(KINDS)}", file=sys.stderr); return 2
         if any("=" not in g or "," not in g.split("=", 1)[1] for g in a.gold):
-            rt.error("--gold takes NAME=CLIP,ROOT")
+            print("--gold takes NAME=CLIP,ROOT", file=sys.stderr); return 2
         m = eval_roundtrip(Path(a.out), tuple(a.kinds or KINDS), a.seeds, a.reuse, a.gold, a.first_seed)
         print(Path(a.out) / "summary.md"); return 0 if m["passed"] else 1
     if a.cmd == "style-extract":
@@ -331,7 +418,8 @@ def main(argv: list[str] | None = None) -> int:
     if a.cmd == "create":
         from .brand.schema import Brand
         from .creation.apply import create_scene
-        from .creation.plan import _slots, build_plan
+        from .creation.plan import build_plan
+        from .creation.planparts import _slots
         from .creation.schema import ContentPlan, save_plan
         from .ir.store import init_project
         from .session.llm import NullClient, make_llm
@@ -423,101 +511,27 @@ def main(argv: list[str] | None = None) -> int:
             print(json.dumps({"autofix": fixes}, ensure_ascii=False))   # conflicts were discarded here (review #8)
         return 1 if any(f.severity == "critical" for f in findings) else 0
     if a.cmd == "render-project":
-        import shutil, subprocess
-        from .ir.store import current_scene, load_project
-        proj_root, out_dir = Path(a.project), Path(a.out)
-        proj = load_project(proj_root)
-        out_dir.mkdir(parents=True, exist_ok=True)
-        scene_rows: list[dict] = []
-        clip_paths: list[Path] = []
-        clip_durs: list[float] = []
-        all_passed = True
-        for ref_item in proj.scenes:
-            sc, ver = current_scene(proj_root, ref_item.id)
-            sdir = (proj_root / ver.scene_file).parent
-            sc_out = out_dir / ref_item.id
-            sc_out.mkdir(parents=True, exist_ok=True)
-            html_path = compose(sc, sdir, sc_out / "comp.html")
-            res = render(html_path, sc, sc_out / "frames", mp4=bool(a.mp4), probe=True)
-            rep = verify(sc, sdir, render_result=res)
-            (sc_out / "verify.json").write_text(rep.model_dump_json(indent=2), encoding="utf-8")
-            all_passed = all_passed and rep.passed
-            scene_rows.append({
-                "scene": ref_item.id,
-                "version": ver.id,
-                "frames": sc.frames,
-                "fps": sc.fps,
-                "passed": rep.passed,
-                "keep_pass_rate": rep.keep_pass_rate,
-                "layer_probe_complete": rep.layer_probe_complete,
-                "layer_max_err_px": rep.layer_max_err_px,
-            })
-            if a.mp4 and res.mp4 is not None:
-                clip_paths.append(res.mp4)
-                clip_durs.append(sc.frames / sc.fps)
-        mp4_out = None
-        if a.mp4 and clip_paths:
-            if shutil.which("ffmpeg") is None:
-                raise RuntimeError("ffmpeg not found on PATH")
-            mp4_out = out_dir / "render.mp4"
-            if len(clip_paths) == 1:
-                shutil.copyfile(clip_paths[0], mp4_out)
-            elif a.transition == "cut" or a.transition_s <= 0:
-                concat_list = out_dir / "concat.txt"
-                concat_list.write_text(
-                    "\n".join(f"file '{p.resolve().as_posix()}'" for p in clip_paths) + "\n",
-                    encoding="utf-8",
-                )
-                subprocess.run([
-                    "ffmpeg", "-y", "-loglevel", "error", "-f", "concat", "-safe", "0",
-                    "-i", str(concat_list), "-c:v", "libx264", "-pix_fmt", "yuv420p", "-crf", "16",
-                    "-movflags", "+faststart", str(mp4_out),
-                ], check=True)
-            else:
-                fade_s = min(float(a.transition_s), 0.4 * min(clip_durs))
-                fps_val = float(scene_rows[0]["fps"]) if scene_rows else 30.0
-                cmd = ["ffmpeg", "-y", "-loglevel", "error"]
-                for p in clip_paths:
-                    cmd.extend(["-i", str(p)])
-                filters: list[str] = [
-                    f"[{i}:v]settb=AVTB,fps={fps_val:g},format=yuv420p[s{i}]"
-                    for i in range(len(clip_paths))
-                ]
-                prev = "[s0]"
-                elapsed = clip_durs[0]
-                for i in range(1, len(clip_paths)):
-                    offset = max(0.0, elapsed - fade_s)
-                    out_lbl = "[vout]" if i == len(clip_paths) - 1 else f"[v{i}]"
-                    filters.append(f"{prev}[s{i}]xfade=transition=fade:duration={fade_s:.4f}:offset={offset:.4f}{out_lbl}")
-                    prev = out_lbl
-                    elapsed = offset + clip_durs[i]
-                cmd.extend([
-                    "-filter_complex", ";".join(filters), "-map", "[vout]",
-                    "-c:v", "libx264", "-pix_fmt", "yuv420p", "-crf", "16",
-                    "-movflags", "+faststart", str(mp4_out),
-                ])
-                subprocess.run(cmd, check=True)
-        summary = {"passed": all_passed, "scenes": scene_rows, "mp4": str(mp4_out) if mp4_out else None}
-        (out_dir / "render_project.json").write_text(json.dumps(summary, indent=2), encoding="utf-8")
-        print(json.dumps(summary, indent=2))
-        return 0 if all_passed else 1
+        return _render_project(a)
     if a.cmd == "eval-create":
         from .qa.create import eval_create
         res = eval_create(Path(a.out), seeds=a.seeds)
         print(Path(a.out) / "summary.md"); return 0 if res["passed"] else 1
     if a.cmd == "serve":
-        from .web.server import JOBS, make_server
+        from .jobs import JobStore
+        from .web.server import make_server
         configure()
         log = get("keepframe.cli")
         host = a.host
         workspace = Path(a.workspace)
-        kwargs: dict = {"admin": a.admin}
+        kwargs: dict = {"admin": a.admin, "jobs": JobStore()}
         if a.admin:
             from .admin.memory import MemoryAdmin
             from .admin.auth import MemoryAuth, load_admin_users
+            from .session.chatgpt_oauth import ChatGPTOAuth, callback_bind_host
             users = load_admin_users()
-            kwargs["admin_svc"] = MemoryAdmin(workspace=workspace, job_store=JOBS)
+            kwargs["admin_svc"] = MemoryAdmin(workspace=workspace, job_store=kwargs["jobs"])
             kwargs["admin_auth"] = MemoryAuth(users)
+            kwargs["oauth_flow"] = ChatGPTOAuth(workspace, callback_bind_host(host))
         srv = make_server(workspace, port=a.port, host=host, **kwargs)
         try:
             from .analyze.device import gpu_status
@@ -548,16 +562,10 @@ def main(argv: list[str] | None = None) -> int:
             )
             if a.admin:
                 log.info("admin http://%s:%s/admin/", host, a.port)
-                from .session.chatgpt_oauth import (
-                    CHATGPT_CALLBACK_PORT,
-                    FLOW,
-                    callback_bind_host,
-                )
+                from .session.chatgpt_oauth import CHATGPT_CALLBACK_PORT
 
-                FLOW.workspace = workspace
-                FLOW.bind_host = callback_bind_host(host)
                 try:
-                    FLOW.ensure_listener()
+                    kwargs["oauth_flow"].ensure_listener()
                     log.info(
                         "chatgpt oauth callback http://localhost:%s/auth/callback",
                         CHATGPT_CALLBACK_PORT,

@@ -1,6 +1,8 @@
 """Task 8 (Stage B): text plane primitives (quad, rectify, ECC homography tracking, props fit, smoothing) on known warps."""
 import time
 
+import pytest
+
 import cv2
 import numpy as np
 
@@ -173,6 +175,7 @@ def test_plane_raw_smooths_and_keeps_nan_outside():
         assert np.allclose(col[list(short)], [noisy[f][k] for f in short], atol=1e-3), k   # < 5 frames: as fitted
 
 
+@pytest.mark.perf
 def test_track_plane_speed():
     frames, plate, truth, _ = _turning(size=(1920, 1080), px=150, n=31)
     cf = 30

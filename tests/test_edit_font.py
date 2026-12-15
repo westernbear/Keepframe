@@ -100,14 +100,15 @@ def test_missing_font_is_a_conflict(monkeypatch):
 ])
 def test_font_installation_matches_any_family_name_case_insensitively(monkeypatch, family, names, missing):
     from keepframe.edit import textraster
+    from keepframe.fonts import system
 
     def fc(fmt, name, hangul=False):
         assert name == family
         return ",".join(names) if fmt == "%{family}" else names[0]
 
-    monkeypatch.setattr(textraster, "_fc", fc)
+    monkeypatch.setattr(system, "_fc", fc)
     monkeypatch.setattr("keepframe.edit.apply.measure_text", lambda *args: (100, 40))
-    textraster.resolve_family.cache_clear()
+    system.resolve_family.cache_clear()
     try:
         built = plan(_scene(), Intent(targets=[Target(element="e1", property="font", value=family)]))
         conflicts = [c for c in built.conflicts if c.id == "font_missing"]
@@ -116,7 +117,7 @@ def test_font_installation_matches_any_family_name_case_insensitively(monkeypatc
             assert conflicts[0].choices == ["use_fallback"]
             assert conflicts[0].reason == f"{family} 폰트가 설치되어 있지 않습니다. {names[0]}(으)로 그려집니다."
     finally:
-        textraster.resolve_family.cache_clear()
+        system.resolve_family.cache_clear()
 
 
 @pytest.mark.parametrize("resolved", [("DejaVu Serif",), ()])

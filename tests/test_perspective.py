@@ -10,13 +10,11 @@ from keepframe.analyze.composite import composite_scene
 from keepframe.ir.schema import DEFAULTS, Background, Canonical, Element, Keyframe, Scene, Track
 from keepframe.ir.synth import make_texture
 from keepframe.ir.tracks import affine_matrix, element_bbox, element_corners, perspective_px, projective_matrix
+from tests.support import key_track as k
 
 # (rx, ry) per frame of `_tilt_scene`; rot 10 and sx 1.2 throughout (the brief's four gate poses)
 POSES = [(0, -30), (0, 20), (25, -30), (25, 20)]
 
-
-def k(*pairs) -> Track:
-    return Track(keys=[Keyframe(t=t, v=v) for t, v in pairs])
 
 
 def _tilt_scene(sd, size=(640, 360)):

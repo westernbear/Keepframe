@@ -9,46 +9,12 @@ import pytest
 from keepframe.ir.store import init_project, scene_dir
 from keepframe.ir.synth import make_synthetic_scene
 from keepframe.session.store import append_turn
-from tests.test_ae_api import INFO
-from tests.test_web_server import start
+from tests.support import INFO
+from tests.support import start
+from tests.support import seed_agent
 
 pytestmark = pytest.mark.browser
 
-
-def seed_agent(workspace):
-    root = workspace / "p1"
-    scene = make_synthetic_scene(root / "scenes" / "s1", seed=7, n_elements=53,
-                                 frames=24, size=(960, 540)).model_copy(update={"id": "s1"})
-    init_project(root, {"file": "source.mp4"}, scene)
-    stages = scene_dir(root, "s1") / "stages"
-    stages.mkdir()
-    from PIL import Image, ImageDraw
-    source = Image.new("RGB", scene.size, "#101418")
-    drawing = ImageDraw.Draw(source)
-    drawing.rounded_rectangle((120, 100, 840, 440), radius=30, fill="#0099ff")
-    drawing.text((180, 230), "Keepframe", fill="white", font_size=64)
-    image = np.asarray(source)
-    np.save(stages / "frames.npy", np.stack([image] * scene.frames))
-    for ok, message in [(False, "Font missing\nChoose an installed font"), (True, "Title updated")]:
-        turn = {"status": "done", "reply": message,
-                "tool_calls": [{"name": "edit", "arguments": {"text": "Keepframe"}}],
-                "results": [{"ok": ok, "message": message, "payload": {"verify": {
-                    "passed": True, "keep_total": 5543, "keep_failed": 0, "layer_max_err_px": .03}}}]}
-        append_turn(root, "s1", "Update the title", SimpleNamespace(to_json=lambda: turn))
-    server = start(workspace)
-    devices = server.ae_routes.devices
-    code, _ = devices.create_code()
-    device, _ = devices.pair(code, INFO | {"ae_version": "26.5.0", "panel_build": "124-panel",
-                                         "host_build": "124-panel"})
-    devices.touch(device, {"project_name": "Example.aep", "project_saved": True})
-    jobs = server.ae_routes.jobs
-    for i in range(5):
-        job = jobs.enqueue(device, "sync", "p1", "s1", "v1", now=time.time() - 10 + i)
-        jobs.next(device, wait=0)
-        jobs.finish(job.id, True, {"applied": True, "created": ["e1", "e2", "e3"],
-                                   "updated": ["e4", "e5"], "deleted": [],
-                                   "warnings": [f"Review the font for e{n}" for n in range(30)]})
-    return server, device
 
 
 @pytest.fixture

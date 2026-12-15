@@ -43,7 +43,7 @@ log = get("keepframe.ae")
 
 
 def _error(handler, status, message):
-    handler._json(status, {"error": message})
+    handler.json(status, {"error": message})
 
 
 def _length(handler, cap, *, required=False):
@@ -123,7 +123,7 @@ class AERoutes:
         version = handler.headers.get("X-Keepframe-Extension", "")
         match = _SEMVER.fullmatch(version)
         if match is None or match[1] != str(EXTENSION_PROTOCOL_MAJOR):
-            handler._json(426, _UPDATE)
+            handler.json(426, _UPDATE)
             return None
         if pair:
             return ""
@@ -144,9 +144,9 @@ class AERoutes:
                 if u.path in _BROWSER or u.path.startswith("/api/ae/devices/"):
                     # Read-only browser GETs use the Host guard; responses have no CORS headers.
                     if handler.command == "GET" and u.path in {"/api/ae/devices", "/api/ae/state", "/api/ae/verify-image"}:
-                        if not handler._host_allowed():
+                        if not handler.host_allowed():
                             return True
-                    elif not handler._same_origin():
+                    elif not handler.same_origin():
                         return True
                 elif u.path != "/ae/keepframe.zxp":
                     device = self._extension(handler, pair=u.path == "/api/ae/pair")
@@ -204,7 +204,7 @@ class AERoutes:
             except ValueError:   # no longer running
                 pass
             self._progress.pop(job.id, None)
-        handler._json(426, _UPDATE)
+        handler.json(426, _UPDATE)
 
     def _scene(self, project_id, scene_id, version_id=None):
         identities = (project_id, scene_id) if version_id is None else (project_id, scene_id, version_id)
@@ -377,7 +377,7 @@ class AERoutes:
                     ("content-disposition", 'attachment; filename="keepframe.zxp"'),))
             return
         if u.path == "/api/ae/devices":
-            handler._json(200, {"devices": self.devices.list()})
+            handler.json(200, {"devices": self.devices.list()})
             return
         if u.path == "/api/ae/state":
             project, scene = query.get("project", [None])[0], query.get("scene", [None])[0]
@@ -387,7 +387,7 @@ class AERoutes:
                 state["progress"] = {job["id"]: self._progress[job["id"]] for job in state["jobs"]
                                      if job["state"] == "running" and job["id"] in self._progress}
                 state["verify"] = self._verify_state(project, scene)
-            handler._json(200, {**state, "devices": self.devices.list()})
+            handler.json(200, {**state, "devices": self.devices.list()})
             return
         if u.path == "/api/ae/verify-image":
             project, scene = query.get("project", [None])[0], query.get("scene", [None])[0]
@@ -420,9 +420,9 @@ class AERoutes:
                         self._uploading.pop(abandoned.id, None)
             job = self.jobs.next(device, wait)
             if job is None:
-                handler._send(204, b"", "application/json")
+                handler.send(204, b"", "application/json")
             else:
-                handler._json(200, {"job": job.to_dict()})
+                handler.json(200, {"job": job.to_dict()})
             return
         match = re.fullmatch(r"/api/ae/jobs/([^/]+)/(spec|assets/(.+))", u.path)
         if match:
@@ -437,7 +437,7 @@ class AERoutes:
                 if level < 2:
                     self._outdated(handler, job)
                 else:
-                    handler._json(202, {"preparing": True})
+                    handler.json(202, {"preparing": True})
                 return
             spec = comp_spec(scene, directory, project=job.project, scene_id=job.scene,
                              version=version, fonts=self.devices.fonts(device), derive=False)
@@ -445,7 +445,7 @@ class AERoutes:
                 if spec_level(spec) > level:
                     self._outdated(handler, job)
                 else:
-                    handler._send(200, spec_json(spec).encode("utf-8"), "application/json")
+                    handler.send(200, spec_json(spec).encode("utf-8"), "application/json")
             else:
                 name = unquote(match[3])
                 if ".." in name or "/" in name or "\\" in name or Path(name).is_absolute():
@@ -461,7 +461,7 @@ class AERoutes:
     def _post(self, handler, u, device):
         if u.path == "/api/ae/codes":
             code, expires_at = self.devices.create_code()
-            handler._json(200, {"code": code, "expires_at": expires_at})
+            handler.json(200, {"code": code, "expires_at": expires_at})
             return
         match = re.fullmatch(r"/api/ae/jobs/([^/]+)/(result|progress)", u.path)
         if match:
@@ -485,7 +485,7 @@ class AERoutes:
                             or type(done) is not int or type(total) is not int or not 0 <= done <= total):
                         raise ValueError("invalid progress")
                     self._progress[job.id] = {"stage": stage, "done": done, "total": total}
-                    handler._send(204, b"", "application/json")
+                    handler.send(204, b"", "application/json")
                 else:
                     try:
                         if invalid is not None:
@@ -530,7 +530,7 @@ class AERoutes:
                     if invalid is not None:
                         _error(handler, 400, invalid)
                     else:
-                        handler._json(200, {"job": job.to_dict()})
+                        handler.json(200, {"job": job.to_dict()})
             return
         if u.path not in {"/api/ae/pair", "/api/ae/info", "/api/ae/send", "/api/ae/verify"}:
             _error(handler, 404, "not found")
@@ -548,10 +548,10 @@ class AERoutes:
             else:
                 if previous is not None:
                     self._revoke(previous)
-                handler._json(200, {"device_id": paired[0], "token": paired[1], "server_name": socket.gethostname()})
+                handler.json(200, {"device_id": paired[0], "token": paired[1], "server_name": socket.gethostname()})
         elif u.path == "/api/ae/info":
             self.devices.update_info(device, data.get("info"))
-            handler._send(204, b"", "application/json")
+            handler.send(204, b"", "application/json")
         else:
             scene, directory, version = self._scene(data.get("project"), data.get("scene"), data.get("version"))
             devices = self.devices.list()
@@ -572,7 +572,7 @@ class AERoutes:
             job = self.jobs.enqueue(device, kind, data["project"], data["scene"], version, params=params)
             if kind == "sync":
                 prepare_footage(scene, directory)   # AE footage for the scene's videos, in the background
-            handler._json(202, {"job": job.to_dict()})
+            handler.json(202, {"job": job.to_dict()})
 
     def _put(self, handler, u, device):
         match = re.fullmatch(r"/api/ae/jobs/([^/]+)/files/(.+)", u.path)
@@ -660,7 +660,7 @@ class AERoutes:
         if status is not None:
             _error(handler, status, message)
             return
-        handler._send(204, b"", "application/json")
+        handler.send(204, b"", "application/json")
 
     def _revoke(self, device):
         if not self.devices.revoke(device):
@@ -675,6 +675,6 @@ class AERoutes:
     def _delete(self, handler, u, device):
         match = re.fullmatch(r"/api/ae/devices/([^/]+)", u.path)
         if match and self._revoke(match[1]):
-            handler._send(204, b"", "application/json")
+            handler.send(204, b"", "application/json")
         else:
             _error(handler, 404, "not found")

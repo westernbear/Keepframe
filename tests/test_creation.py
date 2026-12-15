@@ -15,24 +15,9 @@ from keepframe.creation.schema import ContentPlan, Recolor, Replacement, save_pl
 from keepframe.ir.schema import Scene
 from keepframe.ir.synth import make_reference_scene, render_frames
 from keepframe.session.llm import AssistantReply
+from tests.support import candidates as _candidates, make_brand as _brand, reference_scene as _reference
 
 
-def _reference(tmp_path: Path, *, n_titles: int = 2) -> tuple[Scene, Path]:
-    # n_titles=2 so the tagline assignment has a second text element to land on.
-    root = tmp_path / "ref"
-    scene = make_reference_scene(root=root, seed=7, n_titles=n_titles)
-    for el in scene.elements:
-        if el.id == "logo":
-            el.label = "logo"
-    return scene, root
-
-
-def _brand() -> Brand:
-    return Brand(
-        url="https://acme.test", name="Acme Cloud", tagline="Analytics for teams.",
-        description="Acme Cloud launches analytics for teams. Try it today.",
-        logo=LogoRef(source="json_ld", file="logo.png", format="png", width=64, height=64),
-    )
 
 
 def _brand_dir(tmp_path: Path) -> Path:
@@ -45,11 +30,6 @@ def _brand_dir(tmp_path: Path) -> Path:
     (brand_dir / "logo.png").write_bytes(buffer.tobytes())
     return brand_dir
 
-
-def _candidates(scene: Scene):
-    texts = [el for el in scene.elements if el.kind == "text" and el.canonical.text]
-    size = lambda el: float((el.canonical.font.size_px if el.canonical.font else None) or 32.0)
-    return sorted(texts, key=lambda el: (-size(el), el.visible[0], el.id))
 
 
 def _tracks(scene: Scene):

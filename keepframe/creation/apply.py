@@ -20,7 +20,7 @@ from ..ir.tracks import PRESET_EASES, element_bbox, eval_props
 from ..log import get, scrub_paths
 from .colour import apply_brand_accent_selection, select_brand_accent
 from .fit import fit_texts
-from .plan import _is_noise_text
+from .planparts import _is_noise_text
 from .schema import ContentPlan
 
 log = get(__name__)

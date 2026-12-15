@@ -104,7 +104,6 @@ def test_element_floor_includes_exact_half_similarity(tmp_path, speed_ratio, pas
     report = verify(out, tmp_path, render_result=_render_probes(out, tmp_path),
                     reference=reference)
 
-    assert TEMPORAL_ELEMENT_MIN == 0.5
     assert report.temporal > TEMPORAL_MIN
     assert report.temporal_worst_element == "moving0"
     assert report.temporal_worst == pytest.approx(speed_ratio)

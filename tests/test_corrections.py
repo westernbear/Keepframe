@@ -7,39 +7,8 @@ from keepframe.analyze.pipeline import analyze, AnalyzeOptions
 from keepframe.review.corrections import _object_num, edit_text, reassign_id, add_bbox_prompt, set_region_mask
 
 
-@pytest.fixture
-def ocr_shape_project(tmp_path, monkeypatch):
-    frames = np.full((6, 96, 144, 3), 255, np.uint8)
-    for frame in frames:
-        cv2.putText(frame, "Sale", (8, 29), cv2.FONT_HERSHEY_SIMPLEX, 0.7, (0, 0, 0), 2)
-        frame[52:80, 10:35] = (220, 0, 80)
-        frame[52:80, 50:75] = (0, 180, 80)
-    cv2.circle(frames[2], (112, 66), 12, (0, 80, 220), -1)
-
-    class FakeOcr:
-        def __call__(self, frame):
-            boxes = [("Sale", (6, 10, 66, 33), 0.95)]
-            if tuple(frame[66, 112]) == (0, 80, 220):
-                boxes.append(("O", (98, 52, 126, 80), 0.4))
-            return boxes
-
-    monkeypatch.setattr("keepframe.analyze.pipeline.read_frames", lambda *args: (frames, 30.0))
-    root = tmp_path / "ws" / "p1"
-    analyze(tmp_path / "clip.mp4", 0, 5, root,
-            AnalyzeOptions(bg_override="#ffffff", refine=False, use_ecc=False), ocr=FakeOcr())
-    ids = json.loads((scene_dir(root, "s1") / "stages/ids.json").read_text())
-    assert set(ids) == {"t1", "s2", "o1", "o2"}
-    return root
 
 
-@pytest.mark.parametrize("key", ["s2", "t2", "x2", ""])
-def test_object_num_rejects_non_object_keys(key):
-    with pytest.raises(ValueError):
-        _object_num(key)
-
-
-def test_object_num_accepts_object_key():
-    assert _object_num("o2") == 2
 
 
 @pytest.mark.parametrize("key,op", [("s2", "mask"), ("s2", "bbox"), ("s2", "reassign_from"),

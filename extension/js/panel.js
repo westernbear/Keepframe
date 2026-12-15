@@ -5,6 +5,7 @@
             server: 'Server URL', code: 'Pairing code', pair: 'Pair', disconnect: 'Disconnect',
             status: 'Status', current: 'Current job', log: 'Log', copy: 'Copy log', version: 'Extension',
             build: '{version} · build {build}',
+            buildMismatch: 'The AE script (build {host}) does not match the panel (build {panel}) — fully quit and restart After Effects',
             idle: 'No current job', disconnected: 'Not connected: enter a code from the Keepframe web page',
             pairing: 'Pairing…', paired: 'Paired with {host}', forgotten: 'Disconnected: stored pairing forgotten',
             unavailable: 'Open this panel in After Effects with CEP enabled', copied: 'Log copied',
@@ -37,6 +38,7 @@
             server: '서버 URL', code: '페어링 코드', pair: '페어링', disconnect: '연결 해제',
             status: '연결 상태', current: '현재 작업', log: '로그', copy: '로그 복사', version: '확장',
             build: '{version} · 빌드 {build}',
+            buildMismatch: 'AE 스크립트(빌드 {host})가 패널(빌드 {panel})과 일치하지 않습니다 — After Effects를 완전히 종료하고 다시 시작하세요',
             idle: '진행 중인 작업 없음', disconnected: '연결 안 됨: Keepframe 웹 페이지의 코드를 입력하세요',
             pairing: '페어링 중…', paired: '{host}에 페어링됨', forgotten: '연결 해제됨: 저장된 페어링 삭제',
             unavailable: 'CEP가 활성화된 After Effects에서 이 패널을 여세요', copied: '로그 복사됨',
@@ -84,47 +86,42 @@
     const secrets = [], ring = core.createLog(Date.now, secrets);
     let activeRunner, generation = 0, token = '';
 
+    const storedGet = name => {
+        const value = localStorage.getItem('keepframe.' + name);
+        if (value !== null && value !== undefined) return value;
+        const legacy = localStorage.getItem(name);  // pre-namespaced keys: migrate once
+        if (legacy !== null && legacy !== undefined) {
+            try { localStorage.setItem('keepframe.' + name, legacy); localStorage.removeItem(name); } catch (_) {}
+        }
+        return legacy;
+    };
+    const storedSet = (name, value) => localStorage.setItem('keepframe.' + name, value);
+    const storedRemove = name => { localStorage.removeItem('keepframe.' + name); localStorage.removeItem(name); };
+
     function translate(message) {
         if (message.includes('\n')) return message.split('\n').map(translate).join('\n');
         const key = Object.keys(strings.en).find(name => strings.en[name] === message);
         if (key) return table[key];
-        let match;
-        if ((match = /^Connected · (.*)$/.exec(message))) return t('connected', {host: match[1]});
-        if ((match = /^Syncing (.*) \/ (.*) (.*)…$/.exec(message)))
-            return t('syncing', {project: match[1], scene: match[2], version: match[3]});
-        if ((match = /^Preparing video for (.*) \/ (.*) (.*)…$/.exec(message)))
-            return t('preparing', {project: match[1], scene: match[2], version: match[3]});
-        if ((match = /^Rendering (\d+) frames of (.*) \/ (.*) (.*)…$/.exec(message)))
-            return t('rendering', {n: match[1], project: match[2], scene: match[3], version: match[4]});
-        if ((match = /^Uploading frame (\d+)\/(\d+)…$/.exec(message)))
-            return t('uploading', {i: match[1], n: match[2]});
-        if ((match = /^Rendered (\d+) frames — Keepframe is comparing them$/.exec(message)))
-            return t('rendered', {n: match[1]});
-        if ((match = /^AE did not write frame (\d+) within 60 s$/.exec(message)))
-            return t('frameTimeout', {frame: match[1]});
-        if ((match = /^Synced (.*): (\d+) created, (\d+) updated, (\d+) deleted$/.exec(message)))
-            return t('synced', {version: match[1], created: match[2], updated: match[3], deleted: match[4]});
-        if ((match = /^AE layers were edited by hand: (.*) — overwrite from the web page$/.exec(message)))
-            return t('edited', {ids: match[1]});
-        if ((match = /^a previous sync was interrupted — overwrite to finish it: (.*)$/.exec(message)))
-            return t('syncInterrupted', {ids: match[1]});
-        if ((match = /^Not connected: (.*) \(retrying in (\d+) s\)$/.exec(message)))
-            return t('retry', {reason: translate(match[1]), seconds: match[2]});
-        if ((match = /^After Effects did not finish within (\d+(?:\.\d+)?) min\. It may still be working on a large scene or waiting for a dialog — wait until AE responds, then send again\.$/.exec(message)))
-            return t('hostTimeout', {minutes: match[1]});
-        if (message.startsWith('Sync failed: ')) return t('failed', {reason: translate(message.slice(13))});
-        if (message.startsWith('Render failed: ')) return t('renderFailed', {reason: translate(message.slice(15))});
-        if (message.startsWith('Update the Keepframe extension: '))
-            return t('update', {url: message.slice('Update the Keepframe extension: '.length)});
         return message; // AE and server diagnostics retain their original wording.
     }
+    function renderStatus(status) {
+        if (typeof status === 'string') return translate(status);
+        if (Array.isArray(status)) return status.map(renderStatus).join('\n');
+        const vars = {};
+        for (const [name, value] of Object.entries(status.vars || {}))
+            vars[name] = typeof value === 'string' ? translate(value) :
+                (value !== null && typeof value === 'object' ? renderStatus(value) : value);
+        let text = t(status.key, vars);
+        if (status.line !== undefined) text += ' (line ' + status.line + ')';
+        return text;
+    }
     function log(message) {
-        ring.add(translate(message));
+        ring.add(renderStatus(message));
         el('log').value = ring.text();
         el('log').scrollTop = el('log').scrollHeight;
     }
     function setStatus(message, details) {
-        el('status').textContent = translate(core.redact(message, secrets));
+        el('status').textContent = core.redact(renderStatus(message), secrets);
         const update = el('update-link');
         const url = details && details.downloadUrl;
         update.hidden = !url;
@@ -145,8 +142,8 @@
     function showError(error) {
         const message = core.redact(error.message || error, secrets);
         const validated = core.validateServerUrl(el('server-url').value);
-        const details = message.startsWith('Update the Keepframe extension: ') && validated.ok ?
-            {downloadUrl: validated.url + '/ae/keepframe.zxp'} : undefined;
+        const details = error.statusPayload && error.statusPayload.key === 'update' && validated.ok ?
+            {downloadUrl: error.statusPayload.vars.url} : undefined;
         setStatus(message, details); log(message);
     }
     let deps;
@@ -190,13 +187,13 @@
         setStatus(table.pairing);
         try {
             if (current !== generation) return;
-            const paired = await core.pair({serverUrl, code, previousDeviceId: localStorage.getItem('deviceId') || undefined}, deps);
+            const paired = await core.pair({serverUrl, code, previousDeviceId: storedGet('deviceId') || undefined}, deps);
             if (current !== generation) return;
             secrets.push(paired.token);
             try {
-                localStorage.setItem('serverUrl', paired.serverUrl);
-                localStorage.setItem('deviceId', paired.deviceId);
-                localStorage.setItem('token', paired.token);
+                storedSet('serverUrl', paired.serverUrl);
+                storedSet('deviceId', paired.deviceId);
+                storedSet('token', paired.token);
             } catch (_) { throw new Error(table.storageFailed); }
             token = paired.token;
             el('server-url').value = paired.serverUrl;
@@ -211,7 +208,7 @@
         stop(); token = '';
         el('pairing-code').value = ''; el('pair').disabled = false;
         el('current-job').textContent = table.idle;
-        try { localStorage.removeItem('token'); localStorage.removeItem('deviceId'); }
+        try { storedRemove('token'); storedRemove('deviceId'); }
         catch (_) { showError(new Error(table.storageFailed)); return; }
         setStatus(table.forgotten); log(table.forgotten);
     });
@@ -224,9 +221,9 @@
     });
     window.addEventListener('beforeunload', stop);
     try {
-        const serverUrl = localStorage.getItem('serverUrl') || '';
+        const serverUrl = storedGet('serverUrl') || '';
         el('server-url').value = serverUrl;
-        token = localStorage.getItem('token') || '';
+        token = storedGet('token') || '';
         if (token) { secrets.push(token); connect(serverUrl); }
     } catch (error) { showError(error); }
 }());

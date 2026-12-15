@@ -138,6 +138,7 @@ def test_leave_one_out_excludes_self():
     assert band["min"] <= band["median"] <= band["max"]
 
 
+@pytest.mark.perf
 def test_runtime_30s_clip_under_60s(tmp_path):
     path = tmp_path / "long.mp4"
     H, W = SIZE

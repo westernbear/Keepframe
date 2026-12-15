@@ -32,7 +32,7 @@ from ..ir.schema import Canonical, FontGuess, Gradient, GradientStop, Scene, Tex
 from ..log import get, scrub_paths
 from .raster import (TextFonts, bounded_style, embedded_face, fade_stops, first_baseline, hex_rgb, resolve_fonts,
                      scene_font_file, split_runs, text_canvas, text_size)
-from .registry import FontFace, FontRegistry, safe_alias
+from .registry import MAX_FONT_BYTES, FontFace, FontRegistry, safe_alias
 
 log = get("keepframe.fonts")
 BASIC_LATIN = frozenset(range(0x20, 0x7F))
@@ -47,7 +47,6 @@ SUBSET_WAIT_S = 20.0
 FINAL_WAIT_S = 300.0               # final renders wait this long and fail rather than fall back (R39)
 SUBSET_RETRY_S = 600.0
 MAX_PENDING = 32
-MAX_SOURCE_BYTES = 20 * 2**20      # uploads are <= 20 MiB (Task 11); bundled files <= 5.9 MB
 MAX_CODEPOINTS = 2048              # per face
 MAX_CACHE_BYTES = 256 * 2**20      # oldest subsets evicted first
 
@@ -210,8 +209,6 @@ def text_html(c: Canonical, *, registry: FontRegistry | None = None, scene_dir: 
             f'<span style="{attr(frame)}">{inner}</span></span></span>')
 
 
-# --- @font-face ---------------------------------------------------------------------------------------------
-
 def _source_sha(face: FontFace) -> str:
     return face.sha256 or hashlib.sha256(face.path.read_bytes()).hexdigest()
 
@@ -240,8 +237,8 @@ def _pool() -> ThreadPoolExecutor:
 
 def _request(face: FontFace, codepoints: Iterable[int], wght: float | None, cache_dir) -> bytes | Future:
     """Cached bytes, or the (possibly shared) future of the subset job for this key."""
-    if face.path.stat().st_size > MAX_SOURCE_BYTES:
-        raise SubsetUnavailable(f"{face.path.name} is over {MAX_SOURCE_BYTES >> 20} MiB")
+    if face.path.stat().st_size > MAX_FONT_BYTES:
+        raise SubsetUnavailable(f"{face.path.name} is over {MAX_FONT_BYTES >> 20} MiB")
     cps = sorted(set(codepoints) | BASIC_LATIN)
     if len(cps) > MAX_CODEPOINTS:
         log.warning("font %s: %d codepoints, subset keeps %d", face.family, len(cps), MAX_CODEPOINTS)

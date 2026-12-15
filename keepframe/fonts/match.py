@@ -52,6 +52,9 @@ from pathlib import Path
 import cv2
 import numpy as np
 
+from ..analyze import textmeasure
+from ..analyze.textmeasure import _a01, _components, _line_groups, cap_height, stroke_width
+from ..ir.colour import COLOUR_DE
 from ..log import describe, get
 from .raster import _FT_LOCK, _HANGUL, LIGA_OFF, _length, _mtime, cmap, first_baseline, font_info
 from .registry import FontFace, FontRegistry
@@ -120,8 +123,6 @@ class FontFit:
     dx: float
     dy: float
 
-
-# --- faces and glyphs -------------------------------------------------------------------------------------------
 
 @functools.lru_cache(maxsize=256)
 def _pil(path: str, index: int, mtime: float):
@@ -219,7 +220,6 @@ _KERN: OrderedDict = OrderedDict()
 _ADV: OrderedDict = OrderedDict()
 
 
-# --- the prefilter's per-font data on disk --------------------------------------------------------------------
 # Stage 1 reads every eligible family: glyph metrics at its drawing weight, advances on the ADV_STEP grid, pair
 # kerning and coverage. They are kept per font file next to the calibration, so a new process draws (and opens) only
 # the families the fit reaches. Values are the computed ones, so results never depend on what was cached.
@@ -399,7 +399,7 @@ def _with_parts(g: _Glyph) -> _Glyph:
 
 
 def _cap_r(parts) -> float:
-    """`textstyle.cap_height`'s rule on glyph parts (R px): the 90th percentile height above the median part bottom
+    """`textmeasure.cap_height`'s rule on glyph parts (R px): the 90th percentile height above the median part bottom
     of the parts sitting on it — dots, accents and descenders left out, so a family's weight barely moves it."""
     if not parts:
         return 0.0
@@ -490,8 +490,6 @@ def glyph_set(face: FontFace, weight: float, text: str, *, bitmaps: bool = True)
     return _GlyphSet(glyphs, kern)
 
 
-# --- layout (the composer's model) -------------------------------------------------------------------------------
-
 @dataclass
 class _Fonts:
     primary: FontFace
@@ -553,7 +551,7 @@ def _layout_with(fonts: _Fonts, text: str, pset: _GlyphSet, fset: _GlyphSet | No
 @dataclass
 class _Base:
     """A composed candidate, area-resized from R px to the base scale."""
-    img: np.ndarray                    # float32
+    img: np.ndarray
     q: tuple[float, float]             # base px per R px (x, y)
     origin: tuple[float, float]        # line-0 pen on its baseline, base edge coordinates
     centroid: tuple[float, float]      # ink centroid, base pixel-centre coordinates
@@ -618,15 +616,6 @@ def _scaled(g: _Glyph, sc: float) -> np.ndarray:
     return out
 
 
-# --- the observation -------------------------------------------------------------------------------------------
-
-def _a01(alpha) -> np.ndarray:
-    a = np.asarray(alpha, np.float32)
-    if a.ndim == 3:
-        a = a[..., -1]
-    return a / 255.0 if a.size and a.max() > 1.5 else a
-
-
 @dataclass
 class _Obs:
     alpha: np.ndarray                  # native coverage (the box)
@@ -669,7 +658,6 @@ def _tight(a: np.ndarray, thr: float = 0.25) -> tuple[int, int, int, int] | None
 
 
 def _line_bands(a: np.ndarray, n: int) -> list[tuple[int, int]] | None:
-    from ..analyze.textstyle import _components, _line_groups
     _, st, _ = _components(a, 0.5)
     if len(st) < n:
         return None
@@ -685,7 +673,6 @@ def _line_bands(a: np.ndarray, n: int) -> list[tuple[int, int]] | None:
 
 
 def _baselines(a: np.ndarray, n: int) -> list[float] | None:
-    from ..analyze.textstyle import _components, _line_groups
     _, st, _ = _components(a, 0.5)
     if len(st) < n:
         return None
@@ -738,7 +725,6 @@ def _observe(alpha, text: str, ratio: float | None, centres) -> _Obs:
     """The observation at the working scale: the tight box WORK_H px high plus a margin; text over MAX_CHARS
     characters cut to its longest line's longest run of whole words (the rest of the alpha masked); the stroke ratio
     measured when not given; centres kept only when there is one per non-space character."""
-    from ..analyze.textstyle import cap_height, stroke_width
     a = _a01(alpha)
     text = (text or "").replace("\r", "")
     full = text
@@ -815,7 +801,6 @@ def _observe(alpha, text: str, ratio: float | None, centres) -> _Obs:
 
 def _pieces(crop: np.ndarray, n: int, x0: int) -> list | None:
     """Connected pieces of the glyphs per line: (α-weighted x centre, left, right, mass), native x."""
-    from ..analyze.textstyle import _components, _line_groups
     lab, st, ids = _components(crop, 0.35)
     if not len(st):
         return None
@@ -832,8 +817,6 @@ def _pieces(crop: np.ndarray, n: int, x0: int) -> list | None:
         out.append(np.array(sorted(rows), np.float64).reshape(-1, 4))
     return out if len(out) == n else None
 
-
-# --- scoring ---------------------------------------------------------------------------------------------------
 
 def _soft_iou(a: np.ndarray, b: np.ndarray) -> float:
     inter = float(np.minimum(a, b).sum())
@@ -879,8 +862,6 @@ def _origin(obs: _Obs, base: _Base, M: np.ndarray) -> tuple[float, float]:
     X, Y = M @ u
     return obs.crop[0] + (X + 0.5) / obs.fx, obs.crop[1] + (Y + 0.5) / obs.f
 
-
-# --- per-family fit -----------------------------------------------------------------------------------------
 
 def _bucket(w: float) -> int:
     return min(900, max(100, int(w / 100 + 0.5) * 100))
@@ -956,7 +937,6 @@ def _cache_parts() -> dict:
     import fontTools
     from PIL import features
     from .. import __version__ as kf_version
-    from ..analyze import textstyle
     from . import raster
 
     def version(name: str):
@@ -967,8 +947,8 @@ def _cache_parts() -> dict:
 
     code = hashlib.sha256()
     for fn in (_measure_calibration, _render_glyph, _with_parts, _compose, _layout, _layout_with, glyph_set, advances,
-               _coverage, raster._length, raster.cmap, textstyle.stroke_width, textstyle.cap_height,
-               textstyle._components, textstyle._line_groups):
+               _coverage, raster._length, raster.cmap, textmeasure.stroke_width, textmeasure.cap_height,
+               textmeasure._components, textmeasure._line_groups):
         try:
             code.update(inspect.getsource(fn).encode())
         except (OSError, TypeError):   # no source shipped: the keepframe version stands for it
@@ -1049,7 +1029,6 @@ def _calibration(face: FontFace, mtime: float) -> tuple[tuple[float, float], ...
 
 
 def _measure_calibration(face: FontFace) -> tuple[tuple[float, float], ...]:
-    from ..analyze.textstyle import cap_height, stroke_width
     lo, hi = weight_range(face)
     weights = (lo, (lo + hi) / 2, hi) if hi > lo else (lo,)
     out = []
@@ -1142,7 +1121,6 @@ class _Fitter:
 
     def size_from_cap(self, base: _Base, shear: float = 0.0) -> float:
         """The size whose cap height (measured like the observation's, on the working canvas) matches."""
-        from ..analyze.textstyle import cap_height
         C, _ = _warp(self.obs, base, base.s, shear)
         cap = cap_height(C, self.obs.n_lines)
         if cap <= 0 or self.obs.cap <= 0:
@@ -1492,8 +1470,6 @@ def _finish(obs: _Obs, fam: _Family, ft: _Fitter, w: float, s: float, t: float, 
                    round(float(score), 4), round(float(ox), 2), round(float(dy), 2))
 
 
-# --- prefilter ---------------------------------------------------------------------------------------------
-
 def _eligible(registry: FontRegistry, chars: frozenset) -> list[str]:
     hangul = {c for c in chars if _HANGUL.match(c)}
     other = chars - hangul
@@ -1695,8 +1671,6 @@ def _prefilter(obs: _Obs, registry: FontRegistry, k: int) -> list[tuple[str, _Fa
     return [(name, fam, start, sc) for sc, name, fam, start in top]
 
 
-# --- public API ----------------------------------------------------------------------------------------------
-
 def prefilter(alpha, text: str, registry: FontRegistry, k: int = K_PREFILTER, *, stroke_ratio: float | None = None,
               centres=None) -> list[str]:
     """The k families (uploaded + bundled covering the text) to fit: stage 1 ranks every family by its glyph
@@ -1857,7 +1831,7 @@ def _copy_guess(job: TextJob, guess, registry: FontRegistry) -> tuple | None:
     return _guess(fits, conf, (guess.fallback, guess.fallback_weight, guess.fallback_scale), registry, job.prior)
 
 
-TWIN_CAP, TWIN_DE = 1.25, 20.0   # one style: cap heights within 1.25x, fills within ΔE 20 (titles.COLOUR_DE), stroke ratios within RATIO_TOL
+TWIN_CAP, TWIN_DE = 1.25, COLOUR_DE   # one style: cap heights within 1.25x, fills within ΔE COLOUR_DE, stroke ratios within RATIO_TOL
 
 
 def font_guesses(jobs: list[TextJob], registry: FontRegistry, *, max_renders: int | None = None) -> dict:
@@ -1869,7 +1843,6 @@ def font_guesses(jobs: list[TextJob], registry: FontRegistry, *, max_renders: in
     Work is counted, never timed, so the output does not depend on the host. A text repeated in the scene
     (same string) is matched on its own pixels with less work when its prefilter agrees with the first match
     (`_copy_guess`), else in full."""
-    from ..analyze.textstyle import _a01, cap_height
 
     def cap(job: TextJob) -> float:
         try:

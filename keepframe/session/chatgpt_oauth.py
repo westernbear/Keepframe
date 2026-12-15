@@ -222,14 +222,14 @@ def tokens_to_config(tokens: dict, previous: ProviderConfig | None = None) -> Pr
 
 
 class ChatGPTOAuth:
-    def __init__(self) -> None:
+    def __init__(self, workspace: Path | None = None, bind_host: str | None = None) -> None:
         self._lock = threading.Lock()
         self._pending: dict[str, PendingLogin] = {}
         self._admin_svc = None
         self._server: ThreadingHTTPServer | None = None
         self._thread: threading.Thread | None = None
-        self.bind_host = callback_bind_host()
-        self.workspace: Path | None = None
+        self.bind_host = bind_host or callback_bind_host()
+        self.workspace = Path(workspace) if workspace is not None else None
 
     def _pending_path(self) -> Path | None:
         if self.workspace is None:
@@ -336,9 +336,6 @@ class ChatGPTOAuth:
             self._thread = thread
             thread.start()
             log.info("chatgpt oauth callback http://localhost:%s/auth/callback bind=%s", CHATGPT_CALLBACK_PORT, host)
-
-
-FLOW = ChatGPTOAuth()
 
 
 _SUCCESS = """<!DOCTYPE html><html lang="ko"><head><meta charset="utf-8"/><title>Keepframe</title></head>

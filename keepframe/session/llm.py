@@ -5,13 +5,13 @@ import os
 import re
 import urllib.error
 import urllib.request
-from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Protocol
 
 from ..log import get
 from .oauth import fetch_access_token
 from .provider import OPENAI_COMPATIBLE_FALLBACK, ProviderConfig, default_base_url
+from .reply import AssistantReply
 
 log = get("keepframe.session")
 _VISION_MARKERS = ("claude", "gpt-4o", "gpt-4.1", "gpt-4-turbo", "gpt-5", "gpt-6", "gemini", "gemma-3", "vision", "-vl",
@@ -31,13 +31,6 @@ def _vision(model: str, override: Any = None) -> bool:
     except Exception:  # noqa: BLE001 - litellm missing or model unknown to it
         pass
     return any(marker in name for marker in _VISION_MARKERS) or bool(_O_SERIES.search(name))
-
-
-@dataclass
-class AssistantReply:
-    content: str = ""
-    tool_calls: list[dict[str, Any]] = field(default_factory=list)
-    reasoning: str = ""   # the model's thinking trace, when the provider returns one
 
 
 class LLMClient(Protocol):
@@ -67,13 +60,10 @@ class OpenAICompatibleClient:
         timeout: float = 120.0,
         vision: Any = None,
     ) -> None:
-        self.base_url = (
-            base_url
-            or os.environ.get("KEEPFRAME_LLM_BASE_URL")
-            or "https://api.openai.com/v1"
-        ).rstrip("/")
-        self.api_key = api_key or os.environ.get("KEEPFRAME_LLM_API_KEY") or os.environ.get("OPENAI_API_KEY")
-        self.model = model or os.environ.get("KEEPFRAME_LLM_MODEL") or "gpt-4o-mini"
+        cfg = ProviderConfig.from_env()
+        self.base_url = (base_url or cfg.base_url or "https://api.openai.com/v1").rstrip("/")
+        self.api_key = api_key or cfg.api_key or None
+        self.model = model or cfg.model
         self.timeout = timeout
         self.supports_vision = _vision(self.model, vision if vision is not None else os.environ.get("KEEPFRAME_LLM_VISION"))
 

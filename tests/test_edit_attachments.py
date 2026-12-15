@@ -15,9 +15,9 @@ from keepframe.ir.synth import make_synthetic_scene
 @pytest.mark.parametrize("via", ["edit", "api"])
 def test_server_attachment_path_string_is_rejected_without_read_or_version(tmp_path, monkeypatch, via):
     from keepframe.ir.store import current_scene, load_project
-    from tests.test_chat_attachments import _project
-    from tests.test_web_edit import _post
-    from tests.test_web_server import start
+    from tests.support import chat_project as _project
+    from tests.support import post_json as _post
+    from tests.support import start
 
     root, scene = _project(tmp_path)
     reads = []

@@ -42,8 +42,6 @@ _SYSTEM = (
 )
 
 
-# --------------------------------------------------------------------------- helpers
-
 def _keyframes(scene: Scene) -> list[int]:
     """[0, 1/3, 2/3, last] of the visible span, clipped to the scene and deduped (at most 4)."""
     last = max(0, int(scene.frames) - 1)
@@ -125,8 +123,6 @@ def _parse(raw: str) -> tuple[dict | None, list[str]]:
         out["issues"] = [item.strip() for item in issues]
     return (None, errors) if errors else (out, [])
 
-
-# --------------------------------------------------------------------------- public API
 
 def rubric_review(scene: Scene, scene_dir: Path, llm, *, max_calls: int = 2,
                   size: tuple[int, int] | None = None) -> dict | None:

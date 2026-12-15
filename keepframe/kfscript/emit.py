@@ -17,11 +17,11 @@ from ..ir.colour import delta_e, hex_to_rgb8, srgb8_to_lab
 from ..ir.gradient import gradient_at, gradient_css
 from ..ir.importance import rank_elements
 from ..ir.schema import Element, Scene
-from ..ir.tracks import PRESET_EASES, eval_track
+from ..ir.tracks import EASE_NAMES, PRESET_EASES, eval_track
 from ..session.brief import group_lines, motion_text
 from ..verify.matrix import extract_motions
 
-_PRESET_NAMES = {tuple(v): k for k, v in PRESET_EASES.items() if k != "linear"}
+_PRESET_NAMES = {t: n for t, n in EASE_NAMES.items() if n != "linear"}
 VIEW_CHARS = 48_000   # the agent view budget (≈ 12k tokens; P1 Task 5, sizes in docs/qa/kfscript/p1.md)
 _URI = re.compile(r'(src|poster|data-model)="data:[^"]*"')
 _LINEAR = tuple(PRESET_EASES["linear"])   # the bezier y = x: written as GSAP's "none"

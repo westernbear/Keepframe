@@ -97,7 +97,8 @@ def test_stamp_keeps_the_source_major_and_sorts_after_older_builds(tmp_path, mon
         versions[major] = re.search(r"const EXTENSION_VERSION = '([^']+)';", (stage / "js/core.js").read_text(encoding="utf-8"))[1]
     assert versions == {"1.2.0": "1.20261006.123045123", "2.0.0": "2.20261006.123045123"}
     assert tuple(map(int, versions["1.2.0"].split("."))) > (1, 20261007 - 1, 95826219)
-    assert "const SPEC_LEVEL = 4;" in (ROOT / "extension/js/core.js").read_text(encoding="utf-8")
+    from keepframe.ae.spec import SPEC_LEVEL
+    assert f"const SPEC_LEVEL = {SPEC_LEVEL};" in (ROOT / "extension/js/core.js").read_text(encoding="utf-8")
 
 
 def test_docker_build_stamps_without_git(tmp_path, monkeypatch):

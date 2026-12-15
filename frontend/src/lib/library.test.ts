@@ -3,7 +3,6 @@ import { T, errorText } from '@/i18n'
 import { badgeClass, badgeText, badgeTitle, formatConfidence, formatVersion, hrefForProject, statusLabel, thumbUrl, visibleProjects } from './library'
 
 describe('library', () => {
-  // Ported from tests/test_web_static.py::test_landing_and_library_link_to_demo (the library href rules)
   it('links each project by status: ingest, analyze, review, agent', () => {
     expect(hrefForProject({ id: 'a b', status: 'uploaded' })).toBe('/new?project=a%20b')
     expect(hrefForProject({ id: 'p', status: 'analyzing', job_id: 'j' })).toBe('/analyze?job=p')
@@ -16,7 +15,6 @@ describe('library', () => {
     expect(hrefForProject({ id: 'p', status: 'rejected' })).toBeNull()
   })
 
-  // Ported from tests/test_web_static.py::test_library_filters_are_wired
   it('filters by the review chip and by title or id', () => {
     const projects = [{ id: 'p1', title: 'Launch Promo', status: 'review' }, { id: 'p2', status: 'approved' }, { id: 'x3', title: 'Promo B', status: 'approved' }]
     expect(visibleProjects(projects, 'all', '')).toEqual(projects)

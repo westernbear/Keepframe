@@ -1,8 +1,7 @@
 import { T, Tf } from "@/i18n";
-import { ANALYZE_ESTIMATE_KEY, ANALYZE_START_KEY } from "@/lib/ingest";
+import { ANALYZE_ESTIMATE_KEY, ANALYZE_START_KEY, SECONDS_PER_MINUTE } from "@/lib/ingest";
 
 const ANALYZE_POLL_INTERVAL_MS = 1000;
-const SECONDS_PER_MINUTE = 60;
 const DEFAULT_SCENE_ID = "s1";
 
 // tests/test_plate_stage.py checks this against the backend STAGES: same ids, same order.

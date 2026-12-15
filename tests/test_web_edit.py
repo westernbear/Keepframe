@@ -6,21 +6,12 @@ from keepframe.analyze.constraints import extract_constraints
 from keepframe.ir.store import current_scene, init_project, load_project
 from keepframe.ir.synth import make_synthetic_scene
 from keepframe.session.llm import AssistantReply
-from tests.test_chat_attachments import _project, invalid_attachment_case
-from tests.test_session_agent import StubLLM
-from tests.test_web_server import start
+from tests.support import chat_project as _project
+from tests.test_chat_attachments import invalid_attachment_case
+from tests.support import StubLLM
+from tests.support import start
+from tests.support import post_json as _post
 
-
-def _post(srv, path, payload):
-    url = f"http://127.0.0.1:{srv.server_address[1]}{path}"
-    req = Request(url, data=json.dumps(payload).encode("utf-8"), method="POST")
-    req.add_header("Content-Type", "application/json")
-    req.add_header("Origin", f"http://127.0.0.1:{srv.server_address[1]}")
-    try:
-        with urlopen(req) as r:
-            return r.status, json.loads(r.read())
-    except HTTPError as e:
-        return e.code, json.loads(e.read())
 
 
 def test_edit_api_rejects_invalid_attachment_without_version(tmp_path, invalid_attachment_case):

@@ -157,9 +157,9 @@ export function Inspector({ view, core }: { view: ReviewView; core: ReviewCore }
           </div>
           <div id="constraints-panel" className="flex flex-col gap-3" hidden={!constraints.length}>
             {!IS_STATIC_DEMO && <div className="keep-presets flex flex-wrap gap-1.5">
-              {KEEP_PRESETS.map((p) => (
+              {(Object.keys(st?.keep_presets || {}).length ? Object.keys(st.keep_presets) : KEEP_PRESETS).map((p) => (
                 <Button key={p} tone="secondary" size="xs" disabled={view.jobRunning} onClick={async () => {
-                  const { on, off } = presetDiff(p, constraints, view.keepPending)
+                  const { on, off } = presetDiff(p, constraints, view.keepPending, st?.keep_presets)
                   const ok = await confirmAction({
                     title: Tf('review.keepPresetConfirm', { preset: T(`review.keepPreset.${p}`) }),
                     description: on || off ? Tf('review.keepPresetDiff', { on, off }) : T('review.keepPresetSame'),

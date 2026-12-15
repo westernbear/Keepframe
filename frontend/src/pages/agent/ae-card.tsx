@@ -10,7 +10,7 @@ import {
 } from '@/lib/ae'
 import { cn } from '@/lib/utils'
 import { createAeCore } from './ae-core'
-import { Disclosure, card, lock } from './ui'
+import { AGENT_STORAGE_KEYS, Disclosure, card, lock } from './ui'
 
 const INSTALL_COMMAND = '& "C:\\Program Files\\Common Files\\Adobe\\Adobe Desktop Common\\RemoteComponents\\UPI\\UnifiedPluginInstallerAgent\\UnifiedPluginInstallerAgent.exe" /install "$env:USERPROFILE\\Downloads\\keepframe.zxp"'
 const field = 'h-10 min-w-0 flex-1 rounded-lg border border-hairline bg-canvas px-3 font-mono text-caption text-ink outline-none focus-visible:border-brand'
@@ -67,7 +67,7 @@ export function AeCard({ projectId, sceneId, versionId, onReady, onSendState }: 
 
   return (
     <section className={cn(card, 'ae-card')} id="ae-card" aria-labelledby="ae-card-title">
-      <Disclosure id="ae-card" storageKey="kf.agent.aeCardOpen" defaultOpen titleKey="ae.title"
+      <Disclosure id="ae-card" storageKey={AGENT_STORAGE_KEYS.aeCardOpen} defaultOpen titleKey="ae.title"
         status={<span id="ae-status" className={cn('render-card__status text-caption', isConnected ? 'render-card__status--active text-success' : 'text-ink-muted')} role="status" aria-live="polite">{connectionStatus(connected)}</span>}>
         <details id="ae-install" open={c.installOpen} onToggle={(e) => core.setInstallOpen(e.currentTarget.open)} className="group/install">
           <summary className="flex min-h-11 cursor-pointer list-none items-center gap-1.5 text-caption text-ink-muted hover:text-ink">

@@ -27,6 +27,30 @@ class PlanConflict(RuntimeError):
     """Raised when an immutable plan or its approval state no longer matches."""
 
 
+def preflight_lottie(scene: Scene) -> None:
+    bg = scene.background
+    if bg.kind not in {"color", "image", "gradient", "video"}:
+        raise PlanConflict(f"Lottie does not support background kind {bg.kind}")
+    if bg.kind == "video" or (bg.kind == "gradient" and len(bg.gradient_keys) > 1):
+        raise PlanConflict(f"Lottie does not animate a {bg.kind} background; export HTML or After Effects")
+    for element in scene.elements:
+        if element.canonical.video:
+            raise PlanConflict(f"Lottie does not animate video sprite {element.id}; export HTML or After Effects")
+        if element.kind == "3d" and not element.canonical.texture:
+            raise PlanConflict(f"Lottie 3D element {element.id} requires a canonical texture fallback")
+        if element.kind != "3d" and element.canonical.model and not element.canonical.texture:
+            raise PlanConflict(f"Lottie does not support 3D element {element.id}")
+        if any(abs(key.v) > 1e-9 for prop in ("skx", "sky") for key in (element.tracks[prop].keys if prop in element.tracks else ())):
+            raise PlanConflict(f"Lottie does not support skew on element {element.id}")
+        if (element.pending_asset or element.kind) != "3d" and any(
+                abs(key.v) > 1e-6 for prop in ("rx", "ry") for key in (element.tracks[prop].keys if prop in element.tracks else ())):
+            raise PlanConflict(f"Lottie does not support rx/ry tilt on element {element.id}; export HTML or After Effects")
+        if len({key.v for key in element.z.keys}) > 1:
+            raise PlanConflict(f"Lottie does not support dynamic z on element {element.id}")
+        if element.canonical.glyphs is not None:
+            raise PlanConflict(f"Lottie does not support per-glyph reveal on element {element.id}; export HTML or After Effects")
+
+
 _PROCESS_LOCKS: dict[str, threading.RLock] = {}
 _PROCESS_LOCKS_GUARD = threading.Lock()
 
@@ -584,8 +608,6 @@ def create_render_plan(
     if scene.id != scene_id:
         raise PlanConflict("scene id does not match the authoritative version")
     if backend == "lottie":
-        from .lottie import preflight_lottie
-
         preflight_lottie(scene)
 
     locked_targets = _normalize_locked_targets(
@@ -851,10 +873,6 @@ def validate_render_plan_execution(root: Path, plan_id: str, execution_id: str) 
         return state
 
 
-# Short alias for callers that naturally ask for a plan's state.
-load_render_state = load_render_plan_state
-
-
 def _process_lock(path: Path) -> threading.RLock:
     key = str(path.resolve(strict=False))
     with _PROCESS_LOCKS_GUARD:
@@ -971,6 +989,5 @@ __all__ = [
     "create_render_plan",
     "load_render_plan",
     "load_render_plan_state",
-    "load_render_state",
     "validate_render_plan_execution",
 ]

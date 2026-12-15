@@ -14,15 +14,13 @@ from urllib.parse import quote, urlparse
 
 import pytest
 
-from tests.test_web_server import start
-from tests.test_ae_spec import png
+from tests.support import start
+from tests.support import png
 from keepframe.ir.schema import Background, Canonical, Element, FontGuess, Scene
 from keepframe.ir.store import init_project, new_version, scene_dir
 from keepframe.ae.spec import comp_spec
+from tests.support import EXTENSION, INFO, _ae_state as state, json_request, poll, request, upload_verify_frames, verify_request, wait_verify
 
-
-INFO = {"ae_version": "25.0", "extension_version": "1.0.0", "os": "Windows", "fonts": []}
-EXTENSION = {"X-Keepframe-Extension": "1.0.0", "Host": "keepframe.tailnet.ts.net:443"}
 
 
 @pytest.fixture
@@ -51,26 +49,6 @@ def project(tmp_path):
     return value
 
 
-def request(server, method, path, data=None, *, headers=None, body=None, browser=False):
-    headers = dict(headers or {})
-    if browser:
-        headers.setdefault("Origin", f"http://127.0.0.1:{server.server_address[1]}")
-    if data is not None:
-        body = json.dumps(data).encode()
-        headers.setdefault("Content-Type", "application/json")
-    conn = http.client.HTTPConnection("127.0.0.1", server.server_address[1], timeout=5)
-    try:
-        conn.request(method, path, body=body, headers=headers)
-        response = conn.getresponse()
-        payload = response.read()
-        return response.status, dict(response.getheaders()), payload
-    finally:
-        conn.close()
-
-
-def json_request(*args, **kwargs):
-    status, _, body = request(*args, **kwargs)
-    return status, json.loads(body) if body else None
 
 
 def pair(server):
@@ -218,19 +196,11 @@ def test_extension_requires_bearer(server):
         assert error == {"error": "device is not paired; pair again from the Keepframe web page"}
 
 
-def poll(server, headers, wait=0):
-    return json_request(server, "GET", f"/api/ae/next?wait={wait}", headers=headers)
-
 
 def send(server, **changes):
     return json_request(server, "POST", "/api/ae/send", {"project": "p1", "scene": "s1", **changes},
                         browser=True)
 
-
-def state(server):
-    status, value = json_request(server, "GET", "/api/ae/state?project=p1&scene=s1", browser=True)
-    assert status == 200
-    return value
 
 
 def test_send_uses_current_version_and_most_recent_connected_device(server, project, tmp_path):
@@ -1027,10 +997,6 @@ def fake_verify(monkeypatch):
         release.set()
 
 
-def verify_request(server, **changes):
-    return json_request(server, "POST", "/api/ae/verify", {"project": "p1", "scene": "s1", **changes},
-                        browser=True)
-
 
 def running_verify(server):
     _, headers, sync = running_sync(server)
@@ -1042,21 +1008,6 @@ def running_verify(server):
     return headers, job
 
 
-def upload_verify_frames(server, headers, job, *, skip=()):
-    for frame in job["params"]["frames"]:
-        if frame not in skip:
-            assert json_request(server, "PUT", f'/api/ae/jobs/{job["id"]}/files/frame_{frame:04d}.png',
-                                headers=headers, body=b"png")[0] == 204
-
-
-def wait_verify(server, expected="done"):
-    deadline = time.monotonic() + 3
-    while time.monotonic() < deadline:
-        report = state(server)["verify"]
-        if report["state"] == expected:
-            return report
-        time.sleep(0.01)
-    pytest.fail(f"verification did not reach {expected}: {report}")
 
 
 def test_verify_enqueues_render_frames_with_sampled_frames(server, project, tmp_path):
@@ -1444,7 +1395,7 @@ def test_old_panel_gets_426_for_a_spec_it_cannot_draw(server, project, tmp_path)
 
 
 def _video_project(tmp_path):
-    from tests.test_ae_spec import _video_scene
+    from tests.support import ae_video_scene as _video_scene
     root = tmp_path / "p1"
     value = _video_scene(scene_dir(root, "s1")).model_copy(update={"id": "s1"})
     init_project(root, {"file": "source.mp4"}, value)
@@ -1510,7 +1461,7 @@ def test_level2_panel_gets_426_for_retimed_footage(server, tmp_path):
     """Final review: footage that plays at a speed edit's rate needs a level-3 panel (AE time stretch); a level-2
     panel would silently play it at 1x."""
     from keepframe.edit.retime import retime_scene
-    from tests.test_ae_spec import _video_scene
+    from tests.support import ae_video_scene as _video_scene
     root = tmp_path / "p1"
     value = _video_scene(scene_dir(root, "s1")).model_copy(update={"id": "s1"})
     retime_scene(value, 2.0)

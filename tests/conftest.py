@@ -1,4 +1,5 @@
 
+import os
 import time
 
 import pytest
@@ -49,3 +50,22 @@ def _font_subset_cache(tmp_path_factory):
         os.environ.pop("KEEPFRAME_FONT_CACHE", None)
     else:
         os.environ["KEEPFRAME_FONT_CACHE"] = old
+
+
+def pytest_collection_modifyitems(items):
+    """Perf budgets measure wall clock; under xdist the machine load, not the code, decides.
+    They still run (and must pass) in serial runs and in CI's serial subset."""
+    if not os.environ.get("PYTEST_XDIST_WORKER"):
+        return
+    skip = pytest.mark.skip(reason="perf budget is load-sensitive under xdist; run serially")
+    for item in items:
+        if "perf" in item.keywords:
+            item.add_marker(skip)
+
+
+@pytest.fixture
+def ocr_shape_project(tmp_path, monkeypatch):
+    """A tiny OCR-shaped project (text/shape/object tracks) built by the shared helper."""
+    from tests.support import make_ocr_shape_project
+
+    return make_ocr_shape_project(tmp_path, monkeypatch)

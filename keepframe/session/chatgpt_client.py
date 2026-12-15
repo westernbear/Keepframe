@@ -14,7 +14,7 @@ from uuid import uuid4
 from .. import __version__
 from ..log import get
 from .chatgpt_oauth import account_id_from_token, refresh_chatgpt_token
-from .llm import AssistantReply
+from .reply import AssistantReply
 from .provider import ProviderConfig, load_llm_settings, save_llm_settings
 
 BASE_URL = "https://chatgpt.com/backend-api/codex"

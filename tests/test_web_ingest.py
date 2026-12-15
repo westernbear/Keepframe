@@ -2,19 +2,8 @@ import json, io
 import http.client
 from pathlib import Path
 import cv2, numpy as np
-from tests.test_web_server import start, get
-
-def _mp4(path: Path, solid=True):
-    w, h, n = 64, 36, 10
-    fourcc = cv2.VideoWriter_fourcc(*"mp4v")
-    wr = cv2.VideoWriter(str(path), fourcc, 10, (w, h))
-    for i in range(n):
-        if solid:
-            fr = np.full((h, w, 3), (20, 40, 80), np.uint8)
-        else:
-            fr = np.random.randint(0, 255, (h, w, 3), np.uint8)
-        wr.write(fr)
-    wr.release()
+from tests.support import start, get
+from tests.support import mp4_clip as _mp4
 
 def test_upload_range_project(tmp_path):
     vid = tmp_path / "a.mp4"

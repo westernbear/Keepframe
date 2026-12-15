@@ -10,7 +10,7 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_valida
 from ..brand.schema import Brand
 from ..ir.schema import Scene
 from ..log import get, scrub_paths
-from .plan import _brand_subset, _chronological_waves, _clip, _font_size, _is_noise_text, _logo_element_id, _slots
+from .planparts import _brand_subset, _chronological_waves, _clip, _font_size, _is_noise_text, _logo_element_id, _slots
 from .schema import ContentPlan, Replacement
 
 if TYPE_CHECKING:
@@ -127,7 +127,7 @@ def save_narrative(plan: NarrativePlan, path: Path) -> Path:
 
 def _narrative_user_message(scene: Scene, brand: Brand, prompt: str) -> str:
     # Entrance order (visible[0], then id) — the same chronology assign_from_beats clusters into waves.
-    # Group-aware slots (plan._slots): a text_fragments group is one slot spelling its whole string.
+    # Group-aware slots (_slots): a text_fragments group is one slot spelling its whole string.
     grouped = {m for g in scene.groups if g.reason == "text_fragments" for m in g.members}
     slots = sorted(_slots(scene), key=lambda slot: (slot[0].visible[0], slot[0].id))
     lines: list[str] = [f"text slots: {len(slots)}"]

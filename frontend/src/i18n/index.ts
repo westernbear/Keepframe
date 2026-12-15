@@ -71,7 +71,6 @@ export function setLang(next: Lang) {
   } catch { /* private mode: language lasts for this page only */ }
   document.documentElement.lang = next
   listeners.forEach((fn) => fn())
-  window.dispatchEvent(new CustomEvent('keepframe:lang', { detail: { lang: next } }))
 }
 
 export function toggleLang() {

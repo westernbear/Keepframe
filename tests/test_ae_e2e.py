@@ -17,10 +17,10 @@ import pytest
 from keepframe.ir.schema import Background, Canonical, Element, FontGuess, Scene
 from keepframe.ir.store import init_project, load_scene, new_version, scene_dir
 from tests.ae_fake_runner import run_jsx
-from tests.test_ae_api import json_request, request, verify_request
-from tests.test_ae_host_sync import comp, effects, layers, prop, read_state
-from tests.test_ae_spec import element, png, track
-from tests.test_web_server import start
+from tests.support import json_request, request, verify_request
+from tests.support import ae_comp as comp, ae_effects as effects, ae_layers as layers, ae_prop as prop, read_state
+from tests.support import element, png, ae_track as track
+from tests.support import start
 
 
 ROOT = Path(__file__).resolve().parents[1]

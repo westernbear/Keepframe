@@ -12,7 +12,6 @@ const versions = [{ id: 'v1' }]
 afterEach(() => localStorage.clear())
 
 describe('inspector', () => {
-  // Ported from tests/test_ir_spin.py::test_inspector_pending_3d_badge_is_bilingual_and_only_for_candidates
   it('the pending 3D badge is bilingual and only for candidates', () => {
     expect(ko['review.pending3d']).toBe('3D 후보')
     expect(en['review.pending3d']).toBe('3D candidate')
@@ -21,8 +20,7 @@ describe('inspector', () => {
     expect(objectDetail({ ...item, pending_asset: null }, undefined, undefined, undefined, 'v1', versions).pending3d).toBeNull()
   })
 
-  // Ported from tests/test_web_static.py::test_pending_solid_button_uses_edit_preview_and_confirmation (the
-  // inspector half; the edit-form half is in corrections.test.ts)
+
   it('the 3D generation button is read-only on a historical version and gone without a candidate', () => {
     const item = { id: 'e1', kind: 'sprite', pending_asset: '3d', canonical: {}, visible: [0, 11] }
     expect(objectDetail(item, undefined, undefined, undefined, 'v1', versions).pending3d!.disabled).toBe(false)
@@ -31,8 +29,7 @@ describe('inspector', () => {
     expect(objectDetail({ ...item, pending_asset: null }, undefined, undefined, undefined, 'v0', versions).pending3d).toBeNull()
   })
 
-  // Ported from tests/test_web_static.py::test_review_font_picker_preserves_font_and_corrects_selected_text
-  // (the label/select/button DOM and the explicit-apply click are covered by the phase-4 browser tests)
+  // The label/select/button DOM and the explicit-apply click are covered by the phase-4 browser tests.
   it('font picker preserves the font and corrects the selected text', () => {
     const font = { family_guess: 'DejaVu Serif', weight: 700, size_px: 40, candidates: ['DejaVu Sans', 'DejaVu Serif', 'Liberation Sans'] }
     const item: any = { id: 'e1', kind: 'text', canonical: { text: 'Launch faster', font }, visible: [0, 10] }
@@ -88,8 +85,7 @@ describe('inspector', () => {
     expect(sceneMeta(scenes, [], 's2')).toBe('10–19 · 전환 없음 · 링크 0')
   })
 
-  // Ported from tests/test_web_review.py::test_review_page_has_progress_bar and
-  // ::test_review_page_has_approve_button (the decisions behind setProgress and paintApprove)
+
   it('progress clamps to 0–100 and approve turns into "open agent" once approved', () => {
     expect(clampProgress(-4)).toBe(0)
     expect(clampProgress(45.6)).toBe(46)

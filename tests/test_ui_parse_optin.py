@@ -10,9 +10,9 @@ from keepframe.ir.schema import UIComponent, UIModel
 from keepframe.ir.store import current_scene, scene_dir
 from keepframe.ir.synth import make_synthetic_scene
 from keepframe.web.workspace import load_meta, write_meta
-from tests.test_jobs_dispatch import RecordingRunner
-from tests.test_web_analyze import _post, _setup_token_test
-from tests.test_web_server import start
+from tests.support import RecordingRunner
+from tests.support import post_json as _post, setup_token_test as _setup_token_test
+from tests.support import start
 
 
 def test_ui_parser_runs_only_for_ui_references(tmp_path, monkeypatch):
@@ -84,10 +84,10 @@ def test_ui_parse_failure_is_reported_and_analysis_continues(tmp_path, monkeypat
 def test_full_analyze_persists_reference_and_submits_ui_option(tmp_path, monkeypatch, reference):
     from keepframe.web import server as web_server
 
-    project = _setup_token_test(tmp_path, monkeypatch)
+    project, _idle_jobs = _setup_token_test(tmp_path, monkeypatch)
     runner = RecordingRunner()
-    monkeypatch.setattr(web_server.JOBS, "_runner", runner)
-    srv = start(tmp_path / "ws")
+    from keepframe.jobs import JobStore
+    srv = start(tmp_path / "ws", jobs=JobStore(runner=runner))
     try:
         code, estimate_body = _post(srv, "/api/estimate", {
             "project_id": project["id"], "mode": "full", "start": 0, "end": 9,
@@ -116,13 +116,13 @@ def test_agent_analysis_uses_persisted_reference(tmp_path, monkeypatch, referenc
     from keepframe.jobs import JobStore
     from keepframe.session.agent import SessionTurn
     from keepframe.session.llm import NullClient
-    from tests.test_web_agent import _project, _post as agent_post
+    from tests.support import post_json as agent_post
+    from tests.support import agent_project as _project
 
     _, scene = _project(tmp_path)
     if reference is not None:
         write_meta(tmp_path / "ws", "p1", reference=reference)
     runner = RecordingRunner()
-    monkeypatch.setattr("keepframe.web.server.JOBS", JobStore(runner=runner))
     monkeypatch.setattr("keepframe.web.server.make_llm", lambda *args: NullClient())
     monkeypatch.setattr("keepframe.web.server.probe_video", lambda path: {"frames": scene.frames})
 
@@ -131,7 +131,7 @@ def test_agent_analysis_uses_persisted_reference(tmp_path, monkeypatch, referenc
         return SessionTurn(reply="queued")
 
     monkeypatch.setattr("keepframe.web.server.SessionAgent.turn", request_analysis)
-    srv = start(tmp_path / "ws")
+    srv = start(tmp_path / "ws", jobs=JobStore(runner=runner))
     try:
         code, body = agent_post(srv, "/api/agent", {"project": "p1", "scene": scene.id, "message": "analyze"})
     finally:

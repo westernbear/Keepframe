@@ -1,10 +1,10 @@
 from __future__ import annotations
 import math
 from typing import TYPE_CHECKING
-from ..ir.schema import Element, GlyphReveal, Keyframe, Scene, Track
+from ..ir.schema import Element, GlyphReveal, Scene, Track
 
 if TYPE_CHECKING:
-    from .intent import Target
+    from .targets import Target
 
 MAX_SCENE_SECONDS = 120
 

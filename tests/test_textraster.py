@@ -8,7 +8,9 @@ import pytest
 from keepframe.edit import apply as edit_apply, textraster
 from keepframe.edit.apply import apply_edit, measure_text, write_text_texture
 from keepframe.edit.intent import Intent, Target, plan
-from keepframe.edit.textraster import font_path, measure, render_lines, resolve_family
+from keepframe.edit.textraster import measure, render_lines
+from keepframe.fonts import system
+from keepframe.fonts.system import font_path, resolve_family
 from keepframe.ir.schema import Background, Canonical, Element, FontGuess, Scene
 
 needs_font = pytest.mark.skipif(font_path() is None, reason="no fontconfig font with Hangul")
@@ -61,7 +63,7 @@ def test_write_texture_creates_png_with_measured_dimensions(tmp_path, text, line
 def test_no_fontconfig_retains_hershey_fallback(tmp_path, monkeypatch, lines):
     font_path.cache_clear()
     resolve_family.cache_clear()
-    monkeypatch.setattr(textraster.shutil, "which", lambda _: None)
+    monkeypatch.setattr(system.shutil, "which", lambda _: None)
     try:
         assert font_path() is None and resolve_family("sans-serif") is None
         assert measure("Hello", 22) is None
@@ -121,7 +123,7 @@ def test_named_latin_font_uses_hangul_capable_fallback_for_measure_and_render(mo
     from PIL import ImageFont
 
     patterns = []
-    real_run = textraster.subprocess.run
+    real_run = system.subprocess.run
     path, index = real_run(["fc-match", "-f", "%{file}\n%{index}", "DejaVu Serif:lang=ko:charset=ac00"], capture_output=True, text=True).stdout.splitlines()
     font = ImageFont.truetype(path, 32, index=int(index))
     x0, y0, x1, y1 = font.getbbox(text)
@@ -131,7 +133,7 @@ def test_named_latin_font_uses_hangul_capable_fallback_for_measure_and_render(mo
         return real_run(args, **kwargs)
 
     font_path.cache_clear()
-    monkeypatch.setattr(textraster.subprocess, "run", run)
+    monkeypatch.setattr(system.subprocess, "run", run)
     try:
         measured = measure(text, 32, "DejaVu Serif")
         img = render_lines([text], 32, (255, 255, 255), "DejaVu Serif")
@@ -146,14 +148,14 @@ def test_named_latin_font_uses_hangul_capable_fallback_for_measure_and_render(mo
 @needs_font
 def test_font_cache_separates_latin_and_hangul_for_same_family(monkeypatch):
     patterns = []
-    real_run = textraster.subprocess.run
+    real_run = system.subprocess.run
 
     def run(args, **kwargs):
         patterns.append(args[-1])
         return real_run(args, **kwargs)
 
     font_path.cache_clear()
-    monkeypatch.setattr(textraster.subprocess, "run", run)
+    monkeypatch.setattr(system.subprocess, "run", run)
     try:
         for size in range(20, 40):
             for text in ["Sale", "가"]:
@@ -173,8 +175,8 @@ def test_fontconfig_subprocess_failures_fall_back_instead_of_crashing(tmp_path, 
 
     font_path.cache_clear()
     resolve_family.cache_clear()
-    monkeypatch.setattr(textraster.shutil, "which", lambda _: "/usr/bin/fc-match")
-    monkeypatch.setattr(textraster.subprocess, "run", fail)
+    monkeypatch.setattr(system.shutil, "which", lambda _: "/usr/bin/fc-match")
+    monkeypatch.setattr(system.subprocess, "run", fail)
     try:
         assert font_path() is None and resolve_family("sans-serif") is None
         assert measure("Hello", 22) is None
@@ -204,8 +206,8 @@ def test_font_collection_uses_fontconfig_face_index(tmp_path, monkeypatch):
         opened.append((path, size, kwargs.get("index")))
         return SimpleNamespace(getbbox=lambda text: (0, 0, 20, 30))
 
-    monkeypatch.setattr(textraster.shutil, "which", lambda _: "/usr/bin/fc-match")
-    monkeypatch.setattr(textraster.subprocess, "run", run)
+    monkeypatch.setattr(system.shutil, "which", lambda _: "/usr/bin/fc-match")
+    monkeypatch.setattr(system.subprocess, "run", run)
     monkeypatch.setattr(ImageFont, "truetype", truetype)
     try:
         assert measure("가", 32)
@@ -222,8 +224,8 @@ def test_missing_or_invalid_collection_index_does_not_open_face_zero(tmp_path, m
     path = tmp_path / "chosen.ttc"
     path.touch()
     opened = []
-    monkeypatch.setattr(textraster.shutil, "which", lambda _: "/usr/bin/fc-match")
-    monkeypatch.setattr(textraster.subprocess, "run", lambda args, **kwargs: SimpleNamespace(
+    monkeypatch.setattr(system.shutil, "which", lambda _: "/usr/bin/fc-match")
+    monkeypatch.setattr(system.subprocess, "run", lambda args, **kwargs: SimpleNamespace(
         returncode=0, stdout=args[2].replace("%{file}", str(path)).replace("%{index}", index)))
     monkeypatch.setattr(ImageFont, "truetype", lambda *args, **kwargs: opened.append(args) or SimpleNamespace(getbbox=lambda _: (0, 0, 20, 30)))
     font_path.cache_clear()
@@ -250,8 +252,8 @@ def test_failed_font_lookup_is_retried_then_success_is_cached(tmp_path, monkeypa
         value = value.replace("%{family[0]}", "NanumGothic").replace("%{family}", "NanumGothic,나눔고딕")
         return SimpleNamespace(returncode=0, stdout=value)
 
-    monkeypatch.setattr(textraster.shutil, "which", lambda _: "/usr/bin/fc-match")
-    monkeypatch.setattr(textraster.subprocess, "run", run)
+    monkeypatch.setattr(system.shutil, "which", lambda _: "/usr/bin/fc-match")
+    monkeypatch.setattr(system.subprocess, "run", run)
     font_path.cache_clear()
     resolve_family.cache_clear()
     try:
@@ -275,8 +277,8 @@ def test_resolve_families_returns_all_names_and_shares_successful_cache(monkeypa
         calls.append(args)
         return SimpleNamespace(returncode=0, stdout="NanumGothic, 나눔고딕\n")
 
-    monkeypatch.setattr(textraster.shutil, "which", lambda _: "/usr/bin/fc-match")
-    monkeypatch.setattr(textraster.subprocess, "run", run)
+    monkeypatch.setattr(system.shutil, "which", lambda _: "/usr/bin/fc-match")
+    monkeypatch.setattr(system.subprocess, "run", run)
     resolve_family.cache_clear()
     try:
         assert textraster.resolve_families("나눔고딕") == ("NanumGothic", "나눔고딕")

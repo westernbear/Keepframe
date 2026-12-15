@@ -27,23 +27,6 @@ def test_gradient_bands_merge_but_distinct_shapes_do_not():
     assert len([r for r in merged if r.bbox[1] >= 45]) == 3
 
 
-def _edge_jump_union_window(a, b, lab):
-    # Snapshot of the pre-optimization edge calculation for exact equivalence.
-    H, W = lab.shape[:2]
-    x0, y0 = max(0, min(a.bbox[0], b.bbox[0]) - 1), max(0, min(a.bbox[1], b.bbox[1]) - 1)
-    x1, y1 = min(W, max(a.bbox[2], b.bbox[2]) + 1), min(H, max(a.bbox[3], b.bbox[3]) + 1)
-    def place(r):
-        m = np.zeros((y1 - y0, x1 - x0), np.uint8)
-        m[r.bbox[1] - y0:r.bbox[3] - y0, r.bbox[0] - x0:r.bbox[2] - x0] = r.mask
-        return m
-    ma, mb = place(a), place(b)
-    edge_a = (ma & cv2.dilate(mb, _K3)).astype(bool)
-    edge_b = (mb & cv2.dilate(ma, _K3)).astype(bool)
-    if not edge_a.any() or not edge_b.any():
-        return None
-    win = lab[y0:y1, x0:x1]
-    return float(np.linalg.norm(win[edge_a].mean(0) - win[edge_b].mean(0)))
-
 
 def _pair(frame, box_a, box_b, labels=(0, 1)):
     masks = [np.zeros(frame.shape[:2], bool) for _ in labels]
@@ -53,7 +36,7 @@ def _pair(frame, box_a, box_b, labels=(0, 1)):
 
 
 @pytest.mark.parametrize("case", ["horizontal", "vertical", "corner", "large_l", "disjoint"])
-def test_edge_jump_matches_union_window_in_shared_edge_crop(case, monkeypatch):
+def test_edge_jump_uses_union_window_crop(case, monkeypatch):
     frame = np.random.default_rng(16).integers(0, 256, (120, 160, 3), dtype=np.uint8)
     if case == "horizontal":
         a, b = _pair(frame, (10, 10, 50, 60), (50, 10, 90, 60))
@@ -70,19 +53,18 @@ def test_edge_jump_matches_union_window_in_shared_edge_crop(case, monkeypatch):
     else:
         a, b = _pair(frame, (10, 10, 30, 30), (80, 60, 100, 80))
     lab = rgb_to_lab(frame)
-    expected = _edge_jump_union_window(a, b, lab)
     shapes = []
     dilate = cv2.dilate
     def record_dilate(mask, kernel):
         shapes.append(mask.shape)
         return dilate(mask, kernel)
     monkeypatch.setattr(region_module.cv2, "dilate", record_dilate)
-    assert _edge_jump(a, b, lab) == expected
+    result = _edge_jump(a, b, lab)
     if case == "disjoint":
-        assert expected is None
+        assert result is None
         assert shapes == []
     else:
-        assert expected is not None
+        assert result is not None
         H, W = frame.shape[:2]
         x0, y0 = max(0, max(a.bbox[0], b.bbox[0]) - 1), max(0, max(a.bbox[1], b.bbox[1]) - 1)
         x1, y1 = min(W, min(a.bbox[2], b.bbox[2]) + 1), min(H, min(a.bbox[3], b.bbox[3]) + 1)

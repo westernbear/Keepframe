@@ -425,8 +425,11 @@ def test_slow_subset_does_not_block_compose(tmp_path, fake_subset, monkeypatch):
     css = fcss.font_face_css(scene, tmp_path, REG, cache_dir=tmp_path / "c")
     assert time.perf_counter() - t < 1.0
     assert "kf-inter" in css and "kf-lobster" not in css            # that face falls back in the browser this time
-    time.sleep(1.6)                                                  # the subset finished in the background ...
-    assert "kf-lobster" in fcss.font_face_css(scene, tmp_path, REG, cache_dir=tmp_path / "c")   # ... and is cached
+    deadline = time.perf_counter() + 10
+    while "kf-lobster" not in (css := fcss.font_face_css(scene, tmp_path, REG, cache_dir=tmp_path / "c")):
+        assert time.perf_counter() < deadline, "background subset never landed"
+        time.sleep(0.05)
+    assert "kf-lobster" in css                                       # ... and is cached
     assert calls.count("Lobster") == 1
 
 
@@ -463,7 +466,7 @@ def test_subset_caps_source_size_and_codepoints(tmp_path, monkeypatch):
     monkeypatch.setattr(fcss, "MAX_CODEPOINTS", 120)
     data = fcss.subset_font(REG.face("Inter"), range(0x20, 0x3000), cache_dir=tmp_path)
     assert len(TTFont(_io.BytesIO(data)).getBestCmap()) <= 120
-    monkeypatch.setattr(fcss, "MAX_SOURCE_BYTES", 1000)
+    monkeypatch.setattr(fcss, "MAX_FONT_BYTES", 1000)
     with pytest.raises(fcss.SubsetUnavailable):
         fcss.subset_font(REG.face("Lobster"), [0x41], cache_dir=tmp_path)
     assert fcss.font_face_css(_text_scene("Lobster"), tmp_path, REG, cache_dir=tmp_path) == ""

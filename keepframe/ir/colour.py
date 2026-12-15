@@ -9,6 +9,8 @@ _MI = np.linalg.inv(_M)
 _WHITE = _M @ np.ones(3)
 _EPS, _KAPPA = 216 / 24389, 24389 / 27
 
+COLOUR_DE = 20.0  # ΔE76 above which two fills count as different colours (titles, shots and font twins share this)
+
 
 def _linear(c: np.ndarray) -> np.ndarray:
     return np.where(c <= 0.04045, c / 12.92, ((c + 0.055) / 1.055) ** 2.4)

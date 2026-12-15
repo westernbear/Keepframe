@@ -9,38 +9,11 @@ from keepframe.ir.synth import make_synthetic_scene
 from keepframe.ir.store import init_project
 from keepframe.session.agent import SessionTurn
 from keepframe.session.llm import NullClient
-from tests.test_web_server import start, get
+from tests.support import start, get
+from tests.support import post_json as _post
+from tests.support import agent_project as _project
 
 
-def _post(srv, path, payload, *, origin=None):
-    base = f"http://127.0.0.1:{srv.server_address[1]}"
-    headers = {
-        "Content-Type": "application/json",
-        "Origin": origin or base,
-    }
-    req = Request(
-        f"{base}{path}",
-        data=json.dumps(payload).encode("utf-8"),
-        headers=headers,
-        method="POST",
-    )
-    try:
-        with urlopen(req) as r:
-            return r.status, json.loads(r.read())
-    except HTTPError as e:
-        return e.code, json.loads(e.read())
-
-
-def _project(tmp_path):
-    root = tmp_path / "ws" / "p1"
-    scene = make_synthetic_scene(root / "gold", seed=11, with_text=False)
-    init_project(
-        root,
-        {"file": "ref.mp4", "fps": scene.fps, "size": list(scene.size), "mode": "range", "range": [0, scene.frames - 1]},
-        scene,
-    )
-    (root / "meta.json").write_text(json.dumps({"id": "p1", "title": "t", "status": "approved"}))
-    return root, scene
 
 
 def test_agent_page_serves(tmp_path):
@@ -189,31 +162,3 @@ def test_agent_rejects_oversized_message_with_ui_context(tmp_path):
     assert body["error"] == "message is too large"
 
 
-def capture_agent_client(server, workspace, monkeypatch):
-    root = workspace / "client-project"
-    if not (root / "project.json").exists():
-        scene = make_synthetic_scene(root / "scenes" / "s1", seed=1, frames=12, with_text=False)
-        scene = scene.model_copy(update={"id": "s1"})
-        init_project(root, {"file": "ref.mp4", "fps": scene.fps, "size": list(scene.size),
-                            "mode": "range", "range": [0, 11]}, scene)
-        (root / "meta.json").write_text(json.dumps({"id": root.name, "scene": "s1", "version": "v1"}))
-    captured = []
-
-    class CaptureAgent:
-        def __init__(self, client):
-            captured.append(client)
-
-        def turn(self, *args, **kwargs):
-            return SessionTurn(reply="captured")
-
-    thread = threading.Thread(target=server.serve_forever, daemon=True)
-    with monkeypatch.context() as patch:
-        patch.setattr("keepframe.web.server.SessionAgent", CaptureAgent)
-        thread.start()
-        try:
-            code, body = _post(server, "/api/agent", {"project": root.name, "scene": "s1", "message": "hello"})
-            assert code == 200, body
-        finally:
-            server.shutdown()
-            thread.join()
-    return captured[0]

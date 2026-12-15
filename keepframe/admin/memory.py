@@ -227,10 +227,6 @@ class MemoryAdmin:
     def list_quarantine(self) -> list[QuarantineItem]:
         return list(self._quarantine)
 
-    def add_quarantine(self, item: QuarantineItem) -> QuarantineItem:
-        self._quarantine.append(item)
-        return item
-
     def list_audit(self) -> list[AuditEvent]:
         return list(reversed(self._audit))
 

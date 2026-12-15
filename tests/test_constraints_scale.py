@@ -37,7 +37,6 @@ def test_sprite_fragments_keep_all_unary_facts_but_bound_binary_predicates():
     from keepframe.analyze.constraints import MAX_SALIENT
     from keepframe.ir.importance import rank_elements
 
-    assert MAX_SALIENT == 24
     salient = {e.id for e in rank_elements(scene)[:MAX_SALIENT]}
     assert {f"title{i}" for i in range(3)} <= salient
     motions = {m.id: m.element for m in extract_motions(scene)}

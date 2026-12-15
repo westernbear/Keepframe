@@ -7,7 +7,7 @@ from dataclasses import dataclass
 import cv2
 import numpy as np
 
-from ..ir.colour import delta_e, srgb8_to_lab
+from ..ir.colour import COLOUR_DE, delta_e, srgb8_to_lab
 
 DEFAULT_THRESHOLD = 0.42
 MIN_SCENE_FRAMES = 6
@@ -75,7 +75,7 @@ SPIKE, SPIKE_WINDOW = 3.0, 2        # PySceneDetect AdaptiveDetector's defaults:
 FLOOR = 0.15 * DEFAULT_THRESHOLD    # below this a frame-to-frame change is motion, not a cut
 DUPLICATE = 0.005                   # a repeated frame (30 fps content in a 60 fps file) is no neighbour
 CONTENT_DE = 12                     # a pixel this far from the border colour is content (stroke_mask's distance)
-GROUND_DE = 20.0                    # a new ground differs by this much (titles.COLOUR_DE: a different colour)
+GROUND_DE = COLOUR_DE               # a new ground differs by this much (a different colour)
 KEPT = 0.5                          # structure correlation above which a picture's content is still there in the next
 FLASH_FRAMES = 30                   # two cuts at most this far apart that return to the first ground are a flash
 

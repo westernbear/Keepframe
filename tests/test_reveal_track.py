@@ -7,10 +7,8 @@ import pytest
 from keepframe.analyze.keyframes import ERR, fill_gaps, tracks_from_raw
 from keepframe.ir.schema import Background, Canonical, Element, FontGuess, Keyframe, Scene, Track
 from keepframe.ir.tracks import element_bbox, eval_props, eval_track
+from tests.support import reveal_track as track
 
-
-def track(start, end, first=0, last=10):
-    return Track(keys=[Keyframe(t=first, v=start), Keyframe(t=last, v=end)])
 
 
 def reveal_scene(tmp_path, text="MMMMMMMM"):

@@ -7,7 +7,7 @@ import {
   renderPlanId, renderWarningLines, shouldPollRender, upsertRenderPlan,
 } from '@/lib/agent-render'
 import { cn } from '@/lib/utils'
-import { Disclosure, card } from './ui'
+import { AGENT_STORAGE_KEYS, Disclosure, card } from './ui'
 
 const select = 'h-10 rounded-lg border border-hairline bg-canvas px-3 text-body-sm text-ink outline-none focus-visible:border-brand disabled:opacity-60'
 
@@ -100,7 +100,7 @@ export function RenderCard({ r, projectId, reviewStatus, ae }: { r: RenderCardSt
   const toAe = r.backend === 'ae'   // not a render plan: the AE card's send, offered here too
   return (
     <section className={card} id="render-card" aria-labelledby="render-card-title">
-      <Disclosure id="render-card" storageKey="kf.agent.renderCardOpen" defaultOpen titleKey="agent.renderTitle"
+      <Disclosure id="render-card" storageKey={AGENT_STORAGE_KEYS.renderCardOpen} defaultOpen titleKey="agent.renderTitle"
         status={
           <span id="render-status" role="status" aria-live="polite" hidden={!v.hasPlan} title={v.statusTitle}
             className={cn('render-card__status rounded-md px-2.5 py-1 font-mono text-micro',

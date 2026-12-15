@@ -13,19 +13,9 @@ from keepframe.analyze.pipeline import AnalyzeOptions, _stage_solids, _stage_spr
 from keepframe.analyze.text import TextBox, TextTrack
 from keepframe.ir.gradient import render_gradient
 from keepframe.ir.schema import Gradient, GradientStop, TextureMeta
-
-LEAK = "/home/secret-operator/keepframe-ws/p1/stages/x.npy token=sk-live-4f9a8b7c6d5e"
-FRAGMENTS = ("secret-operator", "keepframe-ws", "sk-live", "4f9a8b7c6d5e", "/home/", "RuntimeError")
+from tests.support import LEAK, assert_no_leaks as _clean, boom
 
 
-def boom(*a, **k):
-    raise RuntimeError(LEAK)
-
-
-def _clean(*texts):
-    for text in texts:
-        found = [frag for frag in FRAGMENTS if frag in text]
-        assert not found, (found, text[:300])
 
 
 def _sd(tmp_path):
@@ -203,7 +193,8 @@ def test_confidence_lowered_once_and_not_compounded_on_rerun(tmp_path, monkeypat
     from keepframe.analyze.report import reconstruction_and_confidence
     from keepframe.ir.schema import Background, Keyframe, Track
     from keepframe.ir.store import current_scene, init_project, scene_dir
-    from tests.test_matting import OPTS, _disc, _frames, _grad, _scene
+    from tests.support import matting_disc as _disc, matting_frames as _frames, matting_grad as _grad, matting_scene as _scene
+    from tests.support import MATTING_OPTS as OPTS
     monkeypatch.setattr(matting, "texture_v2", boom)
     n = 8
     tracks = {"x": Track(keys=[Keyframe(t=0, v=80.0), Keyframe(t=n - 1, v=200.0)]), "y": Track(keys=[Keyframe(t=0, v=90.0)])}

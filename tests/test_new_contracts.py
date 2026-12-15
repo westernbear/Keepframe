@@ -15,7 +15,7 @@ from keepframe.ir.schema import Background, Scene, UIComponent, UIModel
 from keepframe.session.agent import SessionAgent, SessionTurn
 from keepframe.session.store import append_turn, llm_history, page
 from keepframe.session.ui_context import MAX_IMAGE_BYTES, UIContextError, multimodal_content, validate_ui_context
-from tests.test_three import _triangle_glb
+from tests.support import triangle_glb as _triangle_glb
 
 
 def test_asset_api_contract_reencodes_raster_and_rejects_unsafe_payloads():
