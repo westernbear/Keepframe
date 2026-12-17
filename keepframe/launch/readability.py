@@ -132,7 +132,7 @@ def audit_labels(video: Path, board: dict, playback: list[dict]) -> dict:
             clip = params["clip"]
             times = clip["frame_times_s"]
             raw_frames = clip["frames"]
-            for label in labels:
+            for label_index,label in enumerate(labels):
                 after = label["phase"] == "outcome"
                 marker = d.get("result_sample_s",demo["outcome_at_s"])
                 judged = []
@@ -174,6 +174,29 @@ def audit_labels(video: Path, board: dict, playback: list[dict]) -> dict:
                     judged.append({**result, "frame":s["frame"], "source_s":times[s["source_index"]]})
                     if result["state"]=="readable" and after:
                         break
+                if after and not any(x["state"]=="readable" for x in judged):
+                    from .proof_layout import _contains
+
+                    lensed=(by_shot.get(shot["id"],{}).get("native_inspection") or {}).get("samples",[])
+                    for sample in lensed:
+                        if sample.get("label_index")!=label_index or not _contains(label["rect"],sample["native_rect"]):
+                            continue
+                        i=sample["source_index"]
+                        if not 0<=i<len(raw_frames) or times[i]<marker-1e-6:
+                            continue
+                        if cap is None:
+                            cap=cv2.VideoCapture(str(video))
+                        cap.set(cv2.CAP_PROP_POS_FRAMES,sample["frame"])
+                        got,out=cap.read()
+                        if not got:
+                            continue
+                        actual=_read_frame(raw_frames[i])
+                        focused={**label,"rect":sample["native_rect"]}
+                        result=audit_native_label(actual,out,focused,sample["plane"],sample["box"])
+                        judged.append({**result,"frame":sample["frame"],"source_s":times[i],
+                                       "presentation":"verified_original_native_value_crop"})
+                        if result["state"]=="readable":
+                            break
                 rank = {"readable":0,"unreadable":1,"cropped":2,"source_unverified":3,
                         "ocr_unavailable":4,"ocr_language_unverified":5}
                 best = min(judged,key=lambda x:rank.get(x["state"],9)) if judged else {

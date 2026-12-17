@@ -126,6 +126,7 @@ _PRODUCT_MOTION_PROBE = """() => {
                 const ready = Math.max(0, d.hero_exit.start_s - 1/b.fps);
                 positions.push(ready/s.dur);
             }
+            if (d.native_inspection) positions.push(Math.max(0,d.native_inspection.open_s - 1/b.fps)/s.dur);
             if (d.detail) {
                 const normalEnd = Math.max(0, (d.detail.context_fade_from_s ?? d.detail.motion_from_s ?? d.detail.start_s) - 1 / b.fps);
                 positions.push(normalEnd / s.dur);
@@ -184,6 +185,34 @@ _PRODUCT_MOTION_PROBE = """() => {
             fractions.push(visibleViews.reduce((a,v)=>a+v.fraction,0));
             indices.add(visibleViews[0].index);
             samples.push(...visibleViews.map(v=>v.sample));
+        }
+        let inspected=null;
+        if (d?.native_inspection) {
+            const plan=d.native_inspection;
+            const samples=[];
+            const frames=[Math.ceil((s.start+plan.settle_s)*b.fps),
+                Math.ceil((s.start+s.dur)*b.fps-1e-7)-1];
+            const root=document.getElementById(s.id);
+            for (const frame of new Set(frames)) {
+                window.__seek(frame);
+                for (const pane of plan.views) {
+                    const image=root.querySelector(`[data-native-inspection="${pane.label_index}"] img`);
+                    if (!image?.complete || !image.naturalWidth || +getComputedStyle(root).opacity<.98) continue;
+                    const media=image.closest(".kf-demo-media");
+                    if (+getComputedStyle(media).opacity<.98) continue;
+                    const r=image.getBoundingClientRect(), v=media.getBoundingClientRect();
+                    const [x,y,w,h]=pane.native_rect;
+                    const roi=[Math.ceil(r.left+x*r.width),Math.ceil(r.top+y*r.height),
+                               Math.floor(r.left+(x+w)*r.width),Math.floor(r.top+(y+h)*r.height)];
+                    const source_index=Number(image.dataset.inspectionSource);
+                    if (!Number.isInteger(source_index) || roi[0]<Math.floor(v.left) || roi[1]<Math.floor(v.top)
+                        || roi[2]>Math.ceil(v.right) || roi[3]>Math.ceil(v.bottom) ||
+                        roi[0]<0 || roi[1]<0 || roi[2]>b.size[0] || roi[3]>b.size[1]) continue;
+                    samples.push({frame,source_index,box:roi,plane:[r.left,r.top,r.right,r.bottom],
+                                  label_index:pane.label_index,native_rect:pane.native_rect});
+                }
+            }
+            inspected={expected_samples:2*plan.views.length,samples};
         }
         let detail = null;
         if (d?.detail) {
@@ -372,6 +401,7 @@ _PRODUCT_MOTION_PROBE = """() => {
         return {shot_id: s.id, visible_samples: fractions.length, distinct_frames: indices.size, samples,
                 ...(navigation ? {native_navigation:navigation} : {}),
                 ...(split ? {split_entry:split} : {}),
+                ...(inspected ? {native_inspection:inspected} : {}),
                 min_visible_fraction: fractions.length ? +Math.min(...fractions).toFixed(4) : 0,
                 ...(detail ? {detail} : {}), ...(panel ? {panel_handoff:panel} : {}),
                 ...(pairedOutcome ? {paired_outcome:pairedOutcome} : {})};

@@ -264,6 +264,21 @@ def _encoded_split_entry(cap, roi, source_frames) -> dict:
             "source_error_max":round(max(errors),3) if errors else None}
 
 
+def _encoded_native_inspection(cap, evidence, sources) -> dict:
+    from .witness import _read_frame
+
+    errors=[]
+    for sample in evidence["samples"]:
+        i=sample["source_index"]
+        source=_read_frame(sources[i]) if type(i) is int and 0<=i<len(sources) else None
+        cap.set(cv2.CAP_PROP_POS_FRAMES,sample["frame"])
+        ok,frame=cap.read()
+        if ok:
+            errors.append(_navigation_source_error(frame,sample["box"],sample["plane"],source))
+    return {"ok": len(errors)==evidence["expected_samples"] and bool(errors) and max(errors)<=12,
+            "encoded_samples":len(errors), "source_error_max":round(max(errors),3) if errors else None}
+
+
 def _encoded_product_playback(video: Path, frames_dir: Path, proof: list[dict],
                               source_clips: dict | None = None) -> list[dict]:
     """Verify viewport witnesses against the final file after encode/mux.
@@ -348,10 +363,13 @@ def _encoded_product_playback(video: Path, frames_dir: Path, proof: list[dict],
             paired = [{"role":p["role"], **_verify_outcome_surface(cap,frames_dir,p)}
                       for p in shot.get("paired_outcome",[])]
             split = _encoded_split_entry(cap,shot["split_entry"],source_frames) if shot.get("split_entry") else None
+            inspect = _encoded_native_inspection(cap,shot["native_inspection"],source_frames) if shot.get("native_inspection") else None
             results.append({"shot_id": shot["shot_id"],
                             "ok": bool(ok and (detail is None or detail["ok"]) and (handoff is None or handoff["ok"])
-                                       and (split is None or split["ok"]) and all(p["ok"] for p in paired)),
+                                       and (split is None or split["ok"]) and (inspect is None or inspect["ok"])
+                                       and all(p["ok"] for p in paired)),
                             **({"split_entry":split} if split is not None else {}),
+                            **({"native_inspection":inspect} if inspect is not None else {}),
                             **({"paired_outcome": paired} if paired else {}),
                             **({"native_navigation":navigation_ok,
                                 "navigation_source_error_max":round(max(nav_errors),3) if nav_errors else None}

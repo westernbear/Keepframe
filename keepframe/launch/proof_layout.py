@@ -202,3 +202,19 @@ def fit_witness_pair(source, size, controls, result, fallback, labels, frames, *
     existing_pair=fallback if len(fallback)==2 else None
     options=balanced_pairs(source,size,controls,result,bottom,legacy=existing_pair,compact_text=True)
     return choose_native_layout(fallback,options,labels,frames,size,ocr=ocr)
+
+
+def partition_verified_result(region, labels):
+    """Partition compact literal fields without dropping declared result pixels."""
+    relevant=[item["rect"] for item in labels if item["phase"]=="outcome"
+              and _contains(region,item["rect"])]
+    if len(relevant)!=2 or region[2]*region[3] > .24:
+        return None
+    left,right=sorted(relevant,key=lambda r:r[0])
+    gap=right[0]-left[0]-left[2]
+    vertical=max(0.,min(left[1]+left[3],right[1]+right[3])-max(left[1],right[1]))
+    if gap < .003 or vertical < .5*min(left[3],right[3]):
+        return None
+    x,y,w,h=region
+    cut=left[0]+left[2]+gap/2
+    return [[x,y,cut-x,h],[cut,y,x+w-cut,h]]

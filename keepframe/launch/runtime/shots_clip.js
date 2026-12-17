@@ -289,6 +289,31 @@
           bottom:side?"33%":"6%",textAlign:side?"left":"center"});
       }
     }
+    const inspection=direction?.native_inspection;
+    if (inspection) {
+      const clock={sec:0};
+      sub.fromTo(clock,{sec:0},{sec:c.dur,duration:c.dur,ease:"none"},0);
+      const original=secondMedia ? [media,secondMedia] : [media];
+      const lenses=inspection.views.map(view => {
+        const layer=el("div","kf-demo-media kf-demo-value-inspection",wrap);
+        const im=el("img","",layer);
+        im.alt="";
+        layer.dataset.nativeInspection=String(view.label_index);
+        layer.style.opacity="0";
+        placeRecordedDetail(layer,im,view);
+        return {layer,im};
+      });
+      after.push(() => {
+        const amount=ease((clock.sec-inspection.open_s)/Math.max(.06,inspection.settle_s-inspection.open_s));
+        const i=indexAt(playback.sec);
+        for (const part of original) part.style.opacity=String(1-amount);
+        for (const {layer,im} of lenses) {
+          layer.style.opacity=String(amount);
+          im.dataset.inspectionSource=String(i);
+          if (amount>0 && im.getAttribute("src")!==frames[i]) im.src=frames[i];
+        }
+      });
+    }
     const heroExit=direction?.hero_exit;
     if (heroExit) {
       const clock={sec:0};

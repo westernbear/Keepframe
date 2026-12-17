@@ -104,6 +104,13 @@ or propose a final pair from the native control and the primary visual result wi
 Compact text views may occupy less of the canvas only when the actual source glyphs predict a strict reading gain
 and no required control, result or proof label is lost. A `native_fit` forecast in the storyboard is only a
 candidate reason. The final source-aligned H.264 review is still mandatory and can veto the edit.
+An intermediate result with two or three distinct approved native values can also hold its complete
+original evidence first, then show separate magnified crops of the literal values. Exact words in both
+the first and later source result frames must locate to stable pixels. This inspection happens only
+after the measured state change and an unchanged-view evidence sample. The final export checks each
+crop against the original at two points and reads its true glyphs at 320 pixels; it cannot pass from
+editorial captions, recreated labels, or a different product state. Uncertain OCR or insufficient space
+keeps the existing complete view.
 In a structured brief, `Title:` describes the video;
 use `Product:` for a verified name. If no product name is available, the close can present the outcome without one.
 `tighten_setup: true` is an editor-selected candidate for a shorter start: the director removes only a visually stable

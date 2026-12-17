@@ -853,6 +853,25 @@ def direct_recorded_edit(board: dict) -> None:
         hold = max(.10, read_before_close - (tail - result))
         length = math.ceil((tail - begin + hold) * fps - 1e-8) / fps
         shot["dur"] = round(length, 4)
+        inspection=None
+        if not final_ui and not navigated and result_rect and frames and not paired_close:
+            outcome_labels=[(i,label) for i,label in enumerate(labels) if label["phase"]=="outcome"]
+            opens=result-begin+.46
+            settles=opens+.22
+            if 2<=len(outcome_labels)<=3 and shot["dur"]-settles>=1.02:
+                from .native_inspect import plan_inspection
+                from .proof_layout import native_copy_forecast
+
+                geometry=paired or ([present] if present else [])
+                if not geometry or not all(native_copy_forecast(label,frames["outcome"],geometry,board["size"])
+                                            for _,label in outcome_labels):
+                    views=plan_inspection(clip,board["size"],result_rect,[label for _,label in outcome_labels],
+                                          frames["outcome"],frames.get("outcome_hold",frames["outcome"]))
+                    if views:
+                        for view in views:
+                            view["label_index"]=outcome_labels[view["label_index"]][0]
+                        inspection={"open_s":round(opens,6),"settle_s":round(settles,6),"views":views,
+                                    "basis":"verified_native_value_rasters_after_full_state"}
         params["direction"] = {"source": "editor_annotation", **framing, "result_sample_s": result,
                                "play_in_s": begin, "play_out_s": tail, "outcome_read_s": read, "end_hold_s": hold,
                                "cut_idle_setup_s": round(begin-original_begin,4), "setup_reason": rhythm,
@@ -864,6 +883,7 @@ def direct_recorded_edit(board: dict) -> None:
                                **({"paired_panels": paired} if paired and not navigated else {}),
                                **({"paired_close":paired_close} if paired_close else {}),
                                **({"native_fit":{k:v for k,v in native_fit.items() if k!="panes"}} if native_fit else {}),
+                               **({"native_inspection":inspection} if inspection else {}),
                                **({"observed_navigation":True} if navigated else {}),
                                **({"pre_navigation_panels":before_navigation} if before_navigation else {}),
                                **({"control_framing":"enlarged_complete_panel" if present else
