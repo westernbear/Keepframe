@@ -141,7 +141,7 @@ def choose_native_layout(baseline, candidates, labels, frames, size, *, ocr=None
     return best
 
 
-def balanced_pairs(source, size, controls, companion, bottom, *, legacy=None):
+def balanced_pairs(source, size, controls, companion, bottom, *, legacy=None, compact_text=False):
     """Pack complete source regions in a fixed safe well; do not move behind the close."""
     cw,ch=source["w"],source["h"]
     w,h=size
@@ -179,11 +179,26 @@ def balanced_pairs(source, size, controls, companion, bottom, *, legacy=None):
                     factor=min(w*bw/sw,h*bh/sh)
                     vw,vh=factor*sw/w,factor*sh/h
                     relative=vw/crop[2]
-                    if (factor<1.20*wide or vw*vh<.061 or
+                    if (factor<1.20*wide or vw*vh<(.056 if compact_text else .061) or
                             role=="result" and old_companion and relative < old_companion-1e-6):
                         break
                     panes.append({"role":role,"viewport":[a+(bw-vw)/2,b+(bh-vh)/2,vw,vh],
                                   "crop":crop,"protected_rect":box})
-                if len(panes)==2 and sum(area(p["viewport"]) for p in panes)>=.21:
+                if len(panes)==2 and sum(area(p["viewport"]) for p in panes)>=(.125 if compact_text else .21):
                     candidates.append(panes)
     return candidates
+
+
+
+def fit_witness_pair(source, size, controls, result, fallback, labels, frames, *, bottom, ocr=None):
+    """Compare the usual complete view with an OCR-supported two-view plate.
+
+    Thin native text panels need less physical height than a graphic, without
+    discarding any declared controls. The lower area floor is allowed only
+    where exact source-derived label readability positively improves.
+    """
+    if not controls or not result or not labels or not frames:
+        return None
+    existing_pair=fallback if len(fallback)==2 else None
+    options=balanced_pairs(source,size,controls,result,bottom,legacy=existing_pair,compact_text=True)
+    return choose_native_layout(fallback,options,labels,frames,size,ocr=ocr)

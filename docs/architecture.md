@@ -99,8 +99,12 @@ the director can test a bounded set of balanced apertures with the original UI r
 before rendering. Only an option that recovers a missed label, keeps all already legible labels, and does not
 shrink the companion result can win. It checks the real state at onset and during the hold. Unknown OCR or
 ties keep the existing layout; a matching annotation alone does not shorten the result reading budget.
-A `native_fit` forecast in the storyboard is only a candidate reason. The final source-aligned H.264 review is
-still mandatory and can veto the edit. In a structured brief, `Title:` describes the video;
+The same bounded comparison can replace a technically complete but hard-to-read intermediate plate,
+or propose a final pair from the native control and the primary visual result without requiring a third marked area.
+Compact text views may occupy less of the canvas only when the actual source glyphs predict a strict reading gain
+and no required control, result or proof label is lost. A `native_fit` forecast in the storyboard is only a
+candidate reason. The final source-aligned H.264 review is still mandatory and can veto the edit.
+In a structured brief, `Title:` describes the video;
 use `Product:` for a verified name. If no product name is available, the close can present the outcome without one.
 `tighten_setup: true` is an editor-selected candidate for a shorter start: the director removes only a visually stable
 recorded prefix, reserves time to read the action, and keeps the original approved in/out range in the board.

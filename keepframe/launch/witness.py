@@ -421,7 +421,8 @@ def _wrapped_copy_height(name: str, takeaway: str, width: float, u: float) -> fl
 
 
 def _paired_close_composition(source: dict, size, primary, companion, name: str,
-                              takeaway: str, fixed: dict | None, *, labels=(), frames=None) -> dict | None:
+                              takeaway: str, fixed: dict | None, *, labels=(), frames=None,
+                              explicit_readability_fit=False) -> dict | None:
     """Hold two source panes only if their complete evidence and approved copy fit."""
     w,h = size
     u = min(w,h)/1080*(1.3 if h>w else 1.)
@@ -440,7 +441,7 @@ def _paired_close_composition(source: dict, size, primary, companion, name: str,
             return None
         return {"panes":panes,"copy_viewport":[.08,top,.84,remaining],"copy_type_scale":type_scale}
 
-    usual=make_layout(_paired_composition(source,size,primary,companion))
+    usual=None if explicit_readability_fit else make_layout(_paired_composition(source,size,primary,companion))
     if not labels or not frames:
         return usual
     from .proof_layout import balanced_pairs, choose_native_layout
@@ -448,7 +449,8 @@ def _paired_close_composition(source: dict, size, primary, companion, name: str,
     # Reserve real closing type first. A wider evidence crop must not steal
     # reading room or downgrade a complete partner to decorative thumbnail.
     bottom=.92-.044-_wrapped_copy_height(name,takeaway,.84*w,u*.71)/h
-    packs=balanced_pairs(source,size,primary,companion,bottom,legacy=(usual or {}).get("panes"))
+    packs=balanced_pairs(source,size,primary,companion,bottom,legacy=(usual or {}).get("panes"),
+                         compact_text=explicit_readability_fit)
     options=[p for option in packs if (p:=make_layout(option))]
     wide_scale=min(w*(.92 if h>w else .88)/source["w"],.79*h/source["h"])
     current=usual["panes"] if usual else [fixed or {"crop":[0.,0.,1.,1.],
@@ -762,26 +764,43 @@ def direct_recorded_edit(board: dict) -> None:
                           and board["shots"][-1]["template"] == "logo"
                           and board["shots"][-1]["params"].get("compact"))
         paired_close = None
+        native_fit = None
+        labels=focus.get("critical_text") or [] if focus else []
+        frames=None
+        if control and result_rect and labels and not navigated:
+            # Sample the visible pre-click affordance and two verified native
+            # result points separately, never a copy or recreated control.
+            read_index=min(range(before_index+1),key=lambda i:abs(times[i]-max(begin,focus["at_s"]-.28)))
+            hold_index=max((i for i,t in enumerate(times) if result<=t<=tail+1e-6),default=result_index)
+            frames={"action":_read_frame(clip["frames"][read_index]),
+                    "outcome":_read_frame(clip["frames"][result_index]),
+                    **({"outcome_hold":_read_frame(clip["frames"][hold_index])} if hold_index!=result_index else {})}
+            if not last_step and together:
+                from .proof_layout import fit_witness_pair
+
+                canvas_w,canvas_h=board["size"]
+                canvas_scale=min(canvas_w*(.92 if canvas_h>canvas_w else .88)/clip["w"],.79*canvas_h/clip["h"])
+                prior=paired or [present or {"crop":[0.,0.,1.,1.],
+                    "viewport":[0.,0.,canvas_scale*clip["w"]/canvas_w,1.]}]
+                native_fit=fit_witness_pair(clip,board["size"],control,together,prior,labels,frames,bottom=.80)
+                if native_fit:
+                    present=None
+                    paired=native_fit["panes"]
         if ready_to_close and not navigated and compound_native and companions:
             related = companions[0]
             for region in companions[1:]:
                 related = _union_rect(related, region)
-            labels=focus.get("critical_text") or []
-            # Prefer a frame just before the press, where a real pointer has
-            # not yet covered the affordance. The final render still tests it.
-            read_index=min(range(before_index+1),key=lambda i:abs(times[i]-max(begin,focus["at_s"]-.28)))
-            hold_index=max((i for i,t in enumerate(times) if result<=t<=tail+1e-6),default=result_index)
-            frames=({"action":_read_frame(clip["frames"][read_index]),
-                     "outcome":_read_frame(clip["frames"][result_index]),
-                     **({"outcome_hold":_read_frame(clip["frames"][hold_index])} if hold_index!=result_index else {})}
-                    if labels else None)
             paired_close = _paired_close_composition(
                 clip, board["size"], _union_rect(control,result_rect), related,
                 board["shots"][-1]["params"].get("name") or "",demo["takeaway"],present,
                 labels=labels,frames=frames)
-            if paired_close:
-                present = None
-                paired = paired_close["panes"]
+        elif ready_to_close and not navigated and frames and together:
+            paired_close = _paired_close_composition(
+                clip,board["size"],control,together,board["shots"][-1]["params"].get("name") or "",
+                demo["takeaway"],present,labels=labels,frames=frames,explicit_readability_fit=True)
+        if paired_close:
+            present = None
+            paired = paired_close["panes"]
         # A control on the previous, replaced page is essential until navigation,
         # but must not dictate the reading scale of the separately witnessed result.
         after_group = together if navigated else proof_group
@@ -844,6 +863,7 @@ def direct_recorded_edit(board: dict) -> None:
                                **({"present_frame": present} if present else {}),
                                **({"paired_panels": paired} if paired and not navigated else {}),
                                **({"paired_close":paired_close} if paired_close else {}),
+                               **({"native_fit":{k:v for k,v in native_fit.items() if k!="panes"}} if native_fit else {}),
                                **({"observed_navigation":True} if navigated else {}),
                                **({"pre_navigation_panels":before_navigation} if before_navigation else {}),
                                **({"control_framing":"enlarged_complete_panel" if present else
