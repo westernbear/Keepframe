@@ -6,7 +6,7 @@ import threading
 from typing import Any, Callable, Protocol
 
 from keepframe.log import get
-from keepframe.progress import bind_stage, remaining_eta, reset_stage
+from keepframe.progress import LAUNCH_STAGES, STAGES, bind_stage, remaining_eta, reset_stage
 
 from .dispatch import JobFailed, run_job
 from .spec import Job, JobSpec
@@ -54,7 +54,7 @@ class ThreadRunner:
                     raise JobFailed("cancelled")
                 job.stage = name
                 job.detail = detail
-                job.eta_s = remaining_eta(name, orig_eta)
+                job.eta_s = remaining_eta(name, orig_eta, LAUNCH_STAGES if job.kind == "launch" else STAGES)
                 extra = f" {detail}" if detail else ""
                 log.info("job %s stage=%s%s", job.id, name, extra)
 

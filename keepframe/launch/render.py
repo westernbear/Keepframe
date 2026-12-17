@@ -85,11 +85,42 @@ def _worker(job: dict) -> dict:
     return stats
 
 
+_PRODUCT_MOTION_PROBE = """() => {
+    const b = window.BOARD;
+    return b.shots.filter(s => s.template === 'ui_clip').map(s => {
+        const indices = new Set(), fractions = [], samples = [];
+        for (const position of [0.12, 0.50, 0.88]) {
+            const frame = Math.round((s.start + s.dur * position) * b.fps);
+            window.__seek(frame);
+            const image = document.getElementById(s.id)?.querySelector('img[data-demo-frame]:not([hidden])');
+            if (!image?.complete || !image.naturalWidth) continue;
+            let visible = true;
+            for (let node = image; node && node.id !== 'stage'; node = node.parentElement) {
+                const css = getComputedStyle(node);
+                if (css.visibility !== 'visible' || css.display === 'none' || +css.opacity < 0.65) visible = false;
+            }
+            const r = image.getBoundingClientRect();
+            const width = Math.max(0, Math.min(b.size[0], r.right) - Math.max(0, r.left));
+            const height = Math.max(0, Math.min(b.size[1], r.bottom) - Math.max(0, r.top));
+            const fraction = width * height / (b.size[0] * b.size[1]);
+            if (!visible || fraction < 0.10) continue;
+            fractions.push(fraction);
+            indices.add(image.dataset.demoFrame);
+            samples.push({frame, box: [Math.max(0, Math.ceil(r.left)), Math.max(0, Math.ceil(r.top)),
+                                       Math.min(b.size[0], Math.floor(r.right)), Math.min(b.size[1], Math.floor(r.bottom))]});
+        }
+        return {shot_id: s.id, visible_samples: fractions.length, distinct_frames: indices.size, samples,
+                min_visible_fraction: fractions.length ? +Math.min(...fractions).toFixed(4) : 0};
+    });
+}"""
+
+
 def probe(html: Path, size, gpu: bool = True) -> dict:
     from playwright.sync_api import sync_playwright
     with sync_playwright() as p:
         browser, page = _open(p, html, size, gpu)
         info = page.evaluate("({events: window.__events, duration: window.__duration, messages: window.__messages})")
+        info["product_motion"] = page.evaluate(_PRODUCT_MOTION_PROBE)
         info["gpu"] = page.evaluate("""() => { const c = document.createElement('canvas').getContext('webgl');
             const d = c && c.getExtension('WEBGL_debug_renderer_info'); return d ? c.getParameter(d.UNMASKED_RENDERER_WEBGL) : null; }""")
         browser.close()
@@ -140,6 +171,7 @@ def render(html: Path, size, fps: float, duration: float, out_dir: Path, *, work
                 stats[k] += s[k]
     stats.update(render_s=round(time.time() - t0, 1), workers=len(jobs), gpu_renderer=info.get("gpu"))
     result = {"frames_dir": str(frames_dir), "events": info["events"], "messages": info["messages"],
+              "product_motion": info["product_motion"],
               "duration": duration, "fps": fps, "stats": stats}
     (out_dir / "render.json").write_text(json.dumps(result, indent=1), encoding="utf-8")
     return result
