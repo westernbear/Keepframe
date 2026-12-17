@@ -72,7 +72,7 @@ def _load_image_bytes(path: Path, *, max_dim: int = 1920) -> tuple[bytes, int, i
     return buf.tobytes(), w, h, arr
 
 
-def _ingest_video_clip(path: Path, assets_dir: Path, idx: int, max_frames: int) -> dict[str, Any] | None:
+def _ingest_video_clip(path: Path, assets_dir: Path, idx: int, max_frames: int, witness: dict | None = None) -> dict[str, Any] | None:
     cap = cv2.VideoCapture(str(path))
     if not cap.isOpened():
         return None
@@ -97,7 +97,9 @@ def _ingest_video_clip(path: Path, assets_dir: Path, idx: int, max_frames: int) 
 
     dur = len(raw_frames) / src_fps
     target_n = min(max_frames, max(2, int(round(dur * min(15.0, src_fps)))))
-    indices = np.linspace(0, len(raw_frames) - 1, target_n).astype(int)
+    from .action_sampling import sample_indices
+
+    indices = sample_indices(len(raw_frames), src_fps, target_n, witness)
     clip_sub = assets_dir / "clips" / f"clip_{idx}"
     clip_sub.mkdir(parents=True, exist_ok=True)
 
@@ -144,6 +146,7 @@ def ingest_user_assets(
     logo: Path | None = None,
     assets: Sequence[Path] = (),
     max_clip_frames: int = 90,
+    demo_witnesses: dict | None = None,
 ) -> dict:
     """Ingest user-supplied logo, images/UI screenshots, and demo video clips into `out_dir/assets/`."""
     out_dir = Path(out_dir)
@@ -214,7 +217,9 @@ def ingest_user_assets(
         elif ext in VIDEO_EXTS:
             clip_idx += 1
             try:
-                clip = _ingest_video_clip(ap, assets_dir, clip_idx, max_clip_frames)
+                hint = demo_witnesses.get(f"clip_{clip_idx}") if isinstance(demo_witnesses,dict) else None
+                clip = (_ingest_video_clip(ap, assets_dir, clip_idx, max_clip_frames, witness=hint)
+                        if isinstance(hint,dict) else _ingest_video_clip(ap, assets_dir, clip_idx, max_clip_frames))
                 if clip is None:
                     _msg(product, "user_clip_unreadable", f"could not decode clip: {ap.name}")
                     continue

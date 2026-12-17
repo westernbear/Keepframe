@@ -64,7 +64,7 @@ def run(out_dir: Path, *, ref: Path | None = None, url: str | None = None, promp
             try:
                 from .assets import ingest_user_assets
                 product = ingest_user_assets(product, out_dir / "product", logo=Path(logo) if logo else None,
-                                             assets=[Path(a) for a in assets])
+                                             assets=[Path(a) for a in assets], demo_witnesses=demo_witnesses)
             except Exception as e:  # noqa: BLE001
                 _msg(msgs, "user_assets_failed", repr(e)[:300])
 

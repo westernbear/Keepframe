@@ -128,9 +128,23 @@ _PRODUCT_MOTION_PROBE = """() => {
                 positions.push(ready/s.dur);
             }
             if (coherent) {
-                const before = at(Math.max(begin+.10,d.action_s-.46));
-                const after = at(Math.min(d.play_out_s,d.result_sample_s+.34));
-                positions.push(before,after);
+                positions.push(at(Math.max(begin+.10,d.action_s-.46)));
+                // Compare distinct *original raster intervals*, not offsets
+                // that may both land on the same frame of a sparse capture.
+                // Prefer output ticks inside the interval, away from a
+                // shutter-sensitive source change when enough ticks exist.
+                const eligible=[];
+                for (let i=0;i<times.length-1;i++) {
+                    const start=times[i], stop=Math.min(times[i+1],d.play_out_s);
+                    if (start<d.result_sample_s-1e-6 || stop<=start+1e-6) continue;
+                    const lo=Math.ceil((s.start+at(start)*s.dur)*b.fps-1e-6);
+                    const hi=Math.ceil((s.start+at(stop)*s.dur)*b.fps-1e-6)-1;
+                    if (lo>hi) continue;
+                    eligible.push(Math.floor((lo+hi)/2));
+                }
+                for (const frame of new Set([eligible[0],eligible.at(-1)])) {
+                    if (Number.isFinite(frame)) positions.push((frame/b.fps-s.start)/s.dur);
+                }
             }
             if (d.native_inspection) positions.push(Math.max(0,d.native_inspection.open_s - 1/b.fps)/s.dur);
             if (d.detail) {

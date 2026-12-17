@@ -179,7 +179,7 @@ def plan_coherent(clip,size,control,target,result,labels,samples,*,inspect=None)
     if any(v is None for v in (prior,early,post,held)):
         return None
     if not (_same_raster(early,prior,control)
-            and _same_raster(prior,post,control, fraction=.32)
+            and same_control_geometry(prior,post,control,target)
             and _same_raster(post,held,control)):
         return None
     read=inspect or _line
@@ -246,3 +246,58 @@ def _both_states_read(plan,size,clip,values,prior,held,*,bounds_from):
             if not seen or seen[1]<40 or _words(seen[0])!=_words(v[key]):
                 return False
     return True
+
+
+def same_control_geometry(before, after, group, target):
+    """Verify shared control layout when native selection changes its palette."""
+    import cv2
+    import numpy as np
+
+    from .action_entry import _crop
+
+    if _same_raster(before,after,group,fraction=.32):
+        return True
+    a,b=_crop(before,group),_crop(after,group)
+    if a is None or b is None or a.shape!=b.shape or min(a.shape[:2])<28:
+        return False
+    normal_w=256
+    normal_h=max(40,min(192,round(normal_w*a.shape[0]/a.shape[1])))
+    gx,gy,gw,gh=group
+    x0,y0=max(0,round((target[0]-gx)*normal_w/gw)-2),max(0,round((target[1]-gy)*normal_h/gh)-2)
+    x1=min(normal_w,round((target[0]+target[2]-gx)*normal_w/gw)+2)
+    y1=min(normal_h,round((target[1]+target[3]-gy)*normal_h/gh)+2)
+    if max(0,x1-x0)*max(0,y1-y0)>.64*normal_w*normal_h:
+        return False
+
+    def edges(frame):
+        scaled=cv2.resize(frame,(normal_w,normal_h),interpolation=cv2.INTER_AREA)
+        gray=cv2.cvtColor(scaled,cv2.COLOR_BGR2GRAY)
+        # Pick local contrast but disregard gradient polarity: filling an
+        # existing native option dark can invert its letters without moving it.
+        gray=cv2.createCLAHE(clipLimit=2.1,tileGridSize=(8,4)).apply(gray)
+        edge=cv2.Canny(cv2.GaussianBlur(gray,(3,3),.58),32,92)
+        edge[y0:y1,x0:x1]=0
+        edge[:2,:]=0
+        edge[-2:,:]=0
+        edge[:,:2]=0
+        edge[:,-2:]=0
+        return edge
+
+    x,y=edges(a),edges(b)
+    xi,yi=x>0,y>0
+    n,m=int(xi.sum()),int(yi.sum())
+    if min(n,m)<80:
+        return False
+    kernel=np.ones((3,3),np.uint8)
+    # Outlines and distinct text landmarks must register in both directions.
+    hit_x=xi & (cv2.dilate(y,kernel)>0)
+    hit_y=yi & (cv2.dilate(x,kernel)>0)
+    if min(float(hit_x.sum()/n),float(hit_y.sum()/m)) < .62:
+        return False
+    support=[]
+    for row in range(3):
+        for col in range(4):
+            region=np.s_[row*normal_h//3:(row+1)*normal_h//3,col*normal_w//4:(col+1)*normal_w//4]
+            if min(int(hit_x[region].sum()),int(hit_y[region].sum()))>=11:
+                support.append((row,col))
+    return len({r for r,_ in support})>=2 and len({c for _,c in support})>=2

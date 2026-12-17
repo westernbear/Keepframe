@@ -95,3 +95,28 @@ def test_encoded_coherent_sample_set_cannot_succeed_without_both_states(tmp_path
          "geometry_error_px":0,"has_before_and_after":False},[])
     assert report["ok"] is False
     assert report["encoded_samples"]==0
+
+
+def test_native_selection_can_change_paint_without_moving_the_control_geometry():
+    import cv2
+    import numpy as np
+
+    def panel(active):
+        a=np.full((240,480,3),(250,246,231),np.uint8)
+        for j,label in enumerate(("Overview","Compare metrics","Export table")):
+            y=18+j*72
+            on=j==active
+            color=(60,61,111) if on else (236,234,203)
+            ink=(252,250,247) if on else (17,28,54)
+            cv2.rectangle(a,(15,y),(460,y+62),color,-1)
+            cv2.rectangle(a,(15,y),(460,y+62),ink,2)
+            cv2.putText(a,label,(37,y+37),cv2.FONT_HERSHEY_SIMPLEX,.72,ink,2)
+        return a
+    before,after=panel(0),panel(1)
+    full=[0.,0.,1.,1.]
+    marked=[.031,.375,.93,.258]
+    assert not coherent_proof._same_raster(before,after,full,fraction=.32)
+    assert coherent_proof.same_control_geometry(before,after,full,marked)
+    translated=cv2.warpAffine(after,np.float32([[1.,0.,24.],[0.,1.,14.]]),(480,240))
+    assert not coherent_proof.same_control_geometry(before,translated,full,marked)
+    assert not coherent_proof.same_control_geometry(before,np.zeros_like(before),full,marked)
