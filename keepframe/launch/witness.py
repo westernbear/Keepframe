@@ -706,6 +706,12 @@ def direct_recorded_edit(board: dict) -> None:
         rhythm = "keep_editor_range"
         if focus and demo.get("tighten_setup"):
             begin, rhythm = _idle_setup_anchor(clip, times, begin, focus["at_s"], len(demo.get("action", "").split()))
+        if focus and (shot.get("sequence") or {}).get("index",0)>1 and times:
+            from .action_entry import find_action_entry
+
+            entry=find_action_entry(clip,begin,focus["at_s"],focus,demo.get("action") or "")
+            if entry is not None:
+                begin,rhythm=entry,"settled_native_action_destination"
         opening = demo.get("opening")
         if opening and begin > opening["at_s"]:
             begin, rhythm = opening["at_s"], "keep_approved_opening"
