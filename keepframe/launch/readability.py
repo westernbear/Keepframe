@@ -178,7 +178,8 @@ def audit_labels(video: Path, board: dict, playback: list[dict]) -> dict:
                     from .proof_layout import _contains
 
                     lensed=(by_shot.get(shot["id"],{}).get("native_inspection") or {}).get("samples",[])
-                    for sample in lensed:
+                    anchored=(by_shot.get(shot["id"],{}).get("coherent_proof") or {}).get("samples",[])
+                    for sample in [*lensed,*(i for i in anchored if i["phase"]=="after")]:
                         if sample.get("label_index")!=label_index or not _contains(label["rect"],sample["native_rect"]):
                             continue
                         i=sample["source_index"]

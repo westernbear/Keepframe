@@ -289,6 +289,40 @@
           bottom:side?"33%":"6%",textAlign:side?"left":"center"});
       }
     }
+    const coherent=direction?.coherent_proof;
+    if (coherent) {
+      const plate=el("div","kf-demo-cluster",wrap);
+      stageBox(plate,coherent.frame_box);
+      if (title) title.hidden=true;
+      if (caption) caption.style.visibility="hidden";
+      for (const layer of [media,secondMedia,cluster,lockup]) {
+        if (layer) layer.style.visibility="hidden";
+      }
+      const approvedTitle=String(demo.opening?.text || demo.action || "").trim();
+      if (approvedTitle) {
+        const name=el("div","kf-demo-title",wrap,esc(approvedTitle));
+        name.dataset.demoPhase="opening";
+        Object.assign(name.style,{position:"absolute",left:"8%",width:"84%",top:"6%",
+          color:"var(--fg)",letterSpacing:"-.032em",textAlign:"left",
+          fontSize:`${Math.min(W*.052,H*.083,W*.84/(Math.max(7,approvedTitle.length)*.56))}px`});
+      }
+      const excerpts=coherent.views.map(view => {
+        const layer=el("div","kf-demo-media",wrap);
+        layer.dataset.sourcePane=view.role;
+        Object.assign(layer.style,{borderRadius:`${Math.max(3,U*7)}px`,boxShadow:"none",outline:"none"});
+        const im=el("img","",layer);
+        im.alt="";
+        placeRecordedDetail(layer,im,view);
+        return im;
+      });
+      after.push(() => {
+        const i=indexAt(playback.sec);
+        for (const im of excerpts) {
+          im.dataset.demoFrame=String(i);
+          if (im.getAttribute("src")!==frames[i]) im.src=frames[i];
+        }
+      });
+    }
     const inspection=direction?.native_inspection;
     if (inspection) {
       const clock={sec:0};

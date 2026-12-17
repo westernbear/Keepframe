@@ -570,6 +570,8 @@ def link_stable_panel_handoffs(shots: list[dict], fps: float) -> None:
             continue
         pa, pb = current["params"], following["params"]
         da, db = pa.get("direction", {}), pb.get("direction", {})
+        if da.get("coherent_proof") or db.get("coherent_proof"):
+            continue  # The fixed native cluster is not either legacy aperture.
         paired, target = da.get("paired_panels"), db.get("present_frame")
         if not paired or not target or pa["clip"]["frames"] != pb["clip"]["frames"]:
             continue
@@ -599,7 +601,8 @@ def link_stable_split_entries(shots: list[dict], fps: float) -> None:
             continue
         pp,sp=prev["params"],shot["params"]
         pa,pb=pp.get("direction",{}),sp.get("direction",{})
-        if (not pb.get("paired_panels") or pb.get("pre_navigation_panels")
+        if (pa.get("coherent_proof") or pb.get("coherent_proof")
+                or not pb.get("paired_panels") or pb.get("pre_navigation_panels")
                 or pp["clip"]["frames"] != sp["clip"]["frames"]
                 or any(pa.get(key) for key in ("paired_panels","present_frame","detail"))):
             continue
@@ -861,6 +864,7 @@ def direct_recorded_edit(board: dict) -> None:
         length = math.ceil((tail - begin + hold) * fps - 1e-8) / fps
         shot["dur"] = round(length, 4)
         inspection=None
+        coherent=None
         if not final_ui and not navigated and result_rect and frames and not paired_close:
             outcome_labels=[(i,label) for i,label in enumerate(labels) if label["phase"]=="outcome"]
             opens=result-begin+.46
@@ -872,8 +876,17 @@ def direct_recorded_edit(board: dict) -> None:
                 geometry=paired or ([present] if present else [])
                 if not geometry or not all(native_copy_forecast(label,frames["outcome"],geometry,board["size"])
                                             for _,label in outcome_labels):
-                    views=plan_inspection(clip,board["size"],result_rect,[label for _,label in outcome_labels],
-                                          frames["outcome"],frames.get("outcome_hold",frames["outcome"]))
+                    if (control and not companions and not focus.get("related_action_rects")
+                            and focus["at_s"]-begin>=1.05 and "outcome_hold" in frames):
+                        from .coherent_proof import plan_coherent
+
+                        entry_index=min(range(before_index+1),key=lambda i:abs(times[i]-begin))
+                        proof_frames={**frames,"early":_read_frame(clip["frames"][entry_index])}
+                        coherent=plan_coherent(clip,board["size"],control,focus["rect"],result_rect,
+                                               outcome_labels,proof_frames)
+                    views=None if coherent else plan_inspection(
+                        clip,board["size"],result_rect,[label for _,label in outcome_labels],
+                        frames["outcome"],frames.get("outcome_hold",frames["outcome"]))
                     if views:
                         for view in views:
                             view["label_index"]=outcome_labels[view["label_index"]][0]
@@ -891,6 +904,7 @@ def direct_recorded_edit(board: dict) -> None:
                                **({"paired_close":paired_close} if paired_close else {}),
                                **({"native_fit":{k:v for k,v in native_fit.items() if k!="panes"}} if native_fit else {}),
                                **({"native_inspection":inspection} if inspection else {}),
+                               **({"coherent_proof":coherent} if coherent else {}),
                                **({"observed_navigation":True} if navigated else {}),
                                **({"pre_navigation_panels":before_navigation} if before_navigation else {}),
                                **({"control_framing":"enlarged_complete_panel" if present else

@@ -91,6 +91,7 @@ _PRODUCT_MOTION_PROBE = """() => {
         const indices = new Set(), fractions = [], samples = [];
         const d = s.params?.direction || null, demo = s.params?.demo || {};
         const times = s.params?.clip?.frame_times_s || [];
+        const coherent=d?.coherent_proof;
         const phaseOf = index => d?.pre_navigation_panels && Number.isFinite(times[index])
             ? (times[index] < d.result_sample_s - 1e-6 ? "before" : "after") : null;
         let positions = [0.12, 0.50, 0.88];
@@ -126,6 +127,11 @@ _PRODUCT_MOTION_PROBE = """() => {
                 const ready = Math.max(0, d.hero_exit.start_s - 1/b.fps);
                 positions.push(ready/s.dur);
             }
+            if (coherent) {
+                const before = at(Math.max(begin+.10,d.action_s-.46));
+                const after = at(Math.min(d.play_out_s,d.result_sample_s+.34));
+                positions.push(before,after);
+            }
             if (d.native_inspection) positions.push(Math.max(0,d.native_inspection.open_s - 1/b.fps)/s.dur);
             if (d.detail) {
                 const normalEnd = Math.max(0, (d.detail.context_fade_from_s ?? d.detail.motion_from_s ?? d.detail.start_s) - 1 / b.fps);
@@ -153,8 +159,8 @@ _PRODUCT_MOTION_PROBE = """() => {
                 const fraction = Math.max(0,x1-x0)*Math.max(0,y1-y0)/(b.size[0]*b.size[1]);
                 const sourceIndex = Number(image.dataset.demoFrame);
                 const phase = phaseOf(sourceIndex);
-                const activePanes = phase === "before" ? d.pre_navigation_panels : d?.paired_panels;
-                if (!visible || fraction < (activePanes ? .055 : .10)) continue;
+                const activePanes = coherent?.views ?? (phase === "before" ? d.pre_navigation_panels : d?.paired_panels);
+                if (!visible || fraction < (coherent ? .011 : activePanes ? .055 : .10)) continue;
                 const view = media.dataset.sourcePane || "single";
                 const pane = activePanes?.find(p => p.role === view);
                 const detail = media.dataset.resultDetail === '1';
@@ -179,12 +185,48 @@ _PRODUCT_MOTION_PROBE = """() => {
                     protected_fraction:+retained.toFixed(4),result_detail:detail}});
             }
             const phase = phaseOf(Number(visibleViews[0]?.index));
-            const expected = phase === "before" ? d.pre_navigation_panels : d?.paired_panels;
+            const expected = coherent?.views ?? (phase === "before" ? d.pre_navigation_panels : d?.paired_panels);
             if (visibleViews.length !== (expected?.length || 1) ||
                 new Set(visibleViews.map(v=>v.index)).size !== 1) continue;
             fractions.push(visibleViews.reduce((a,v)=>a+v.fraction,0));
             indices.add(visibleViews[0].index);
             samples.push(...visibleViews.map(v=>v.sample));
+        }
+        let coherentEvidence=null;
+        if (coherent) {
+            const phases={
+                before:sample=>times[sample.source_index]<d.action_s-.05,
+                after:sample=>times[sample.source_index]>=d.result_sample_s-1e-6,
+            };
+            const witnesses={};
+            let geometry=0;
+            for (const [phase,test] of Object.entries(phases)) {
+                const options=samples.filter(test);
+                const distinct=new Map();
+                for (const i of options.sort((a,b)=>a.frame-b.frame)) {
+                    if (!distinct.has(i.source_index) || phase==="after") distinct.set(i.source_index,i.frame);
+                }
+                const unique=[...distinct.values()];
+                const chosen=unique.length>=2 ? [unique[0],unique.at(-1)] : [];
+                witnesses[phase]=options.filter(i=>chosen.includes(i.frame)).flatMap(i=>{
+                    const pane=coherent.views.find(v=>v.role===i.view);
+                    const measured=phase==="before" ? pane?.before_native_rect : pane?.native_rect;
+                    const rect=measured ?? pane?.protected_rect;
+                    if (!rect) return [];
+                    const [x,y,w,h]=rect,[l,t,r,bottom]=i.plane, sw=r-l,sh=bottom-t;
+                    const box=[Math.ceil(l+x*sw),Math.ceil(t+y*sh),
+                               Math.floor(l+(x+w)*sw),Math.floor(t+(y+h)*sh)];
+                    if (box[0]<i.box[0]-1 || box[1]<i.box[1]-1 || box[2]>i.box[2]+1 || box[3]>i.box[3]+1) return [];
+                    const first=samples.find(a=>a.view===i.view);
+                    geometry=Math.max(geometry,...i.plane.map((v,k)=>Math.abs(v-first.plane[k])));
+                    return [{...i,box,phase,native_rect:rect,label_index:pane.label_index}];
+                });
+            }
+            const expected=2*coherent.views.length;
+            const before=witnesses.before, after=witnesses.after;
+            coherentEvidence={expected_samples:2*expected, geometry_error_px:+geometry.toFixed(3),
+                basis:coherent.basis, has_before_and_after:before.length===expected && after.length===expected,
+                samples:[...before,...after]};
         }
         let inspected=null;
         if (d?.native_inspection) {
@@ -430,6 +472,7 @@ _PRODUCT_MOTION_PROBE = """() => {
                 ...(navigation ? {native_navigation:navigation} : {}),
                 ...(split ? {split_entry:split} : {}),
                 ...(inspected ? {native_inspection:inspected} : {}),
+                ...(coherentEvidence ? {coherent_proof:coherentEvidence} : {}),
                 min_visible_fraction: fractions.length ? +Math.min(...fractions).toFixed(4) : 0,
                 ...(detail ? {detail} : {}), ...(panel ? {panel_handoff:panel} : {}),
                 ...(pairedOutcome ? {paired_outcome:pairedOutcome} : {}),

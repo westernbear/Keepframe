@@ -79,3 +79,11 @@ def test_rendered_handoff_rejects_visibly_changed_seam_even_with_matching_geomet
     assert check["pixel_error_max"] < 8
     assert check["boundary_average_difference"] > 100
     assert not check["ok"]
+
+
+def test_legacy_handoff_cannot_target_a_hidden_coherent_layer(monkeypatch):
+    shots,_=pair(monkeypatch)
+    shots[1]["params"]["direction"]["coherent_proof"]={"views":[{"role":"coherent-control"}]}
+    link_stable_panel_handoffs(shots,24)
+    assert "panel_handoff" not in shots[0]["params"]["direction"]
+    assert "panel_handoff_entry" not in shots[1]["params"]["direction"]

@@ -279,6 +279,14 @@ def _encoded_native_inspection(cap, evidence, sources) -> dict:
             "encoded_samples":len(errors), "source_error_max":round(max(errors),3) if errors else None}
 
 
+def _encoded_coherent_proof(cap, evidence, sources) -> dict:
+    measured=_encoded_native_inspection(cap,evidence,sources)
+    measured.update(ok=bool(measured["ok"] and evidence["has_before_and_after"]
+                            and evidence["geometry_error_px"]<=1.1),
+                    geometry_error_px=evidence["geometry_error_px"],basis=evidence.get("basis"))
+    return measured
+
+
 def _encoded_product_playback(video: Path, frames_dir: Path, proof: list[dict],
                               source_clips: dict | None = None) -> list[dict]:
     """Verify viewport witnesses against the final file after encode/mux.
@@ -364,14 +372,18 @@ def _encoded_product_playback(video: Path, frames_dir: Path, proof: list[dict],
                       for p in shot.get("paired_outcome",[])]
             split = _encoded_split_entry(cap,shot["split_entry"],source_frames) if shot.get("split_entry") else None
             inspect = _encoded_native_inspection(cap,shot["native_inspection"],source_frames) if shot.get("native_inspection") else None
+            coherent=(_encoded_coherent_proof(cap,shot["coherent_proof"],source_frames)
+                      if shot.get("coherent_proof") else None)
             end_focus = _encoded_split_entry(cap,shot["closing_focus"],source_frames) if shot.get("closing_focus") else None
             results.append({"shot_id": shot["shot_id"],
                             "ok": bool(ok and (detail is None or detail["ok"]) and (handoff is None or handoff["ok"])
                                        and (split is None or split["ok"]) and (inspect is None or inspect["ok"])
                                        and (end_focus is None or end_focus["ok"])
+                                       and (coherent is None or coherent["ok"])
                                        and all(p["ok"] for p in paired)),
                             **({"split_entry":split} if split is not None else {}),
                             **({"native_inspection":inspect} if inspect is not None else {}),
+                            **({"coherent_proof":coherent} if coherent is not None else {}),
                             **({"closing_focus":end_focus} if end_focus is not None else {}),
                             **({"paired_outcome": paired} if paired else {}),
                             **({"native_navigation":navigation_ok,
