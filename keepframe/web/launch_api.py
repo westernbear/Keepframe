@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import math
 import os
 import re
 import secrets
@@ -40,8 +41,6 @@ SIZE_PRESETS: dict[str, tuple[int, int]] = {
     "1080x1920": (1080, 1920),
     "1280x720": (1280, 720),
 }
-
-LAUNCH_STAGES = ("ingest", "blueprint", "storyboard", "qc", "render", "sound", "verify")
 
 _PROJECT_ID_RE = re.compile(r"[A-Za-z0-9_-]{1,64}")
 _RANGE_RE = re.compile(r"bytes=(\d*)-(\d*)$")
@@ -209,7 +208,7 @@ def _active_launch_job(jobs: JobStore, pid: str, meta: dict[str, Any]):
 
 
 def handle_create_launch(handler, workspace: Path, jobs: JobStore) -> None:
-    if not handler._same_origin():
+    if not handler.same_origin():
         return
     workspace = Path(workspace)
     workspace.mkdir(parents=True, exist_ok=True)
@@ -221,7 +220,7 @@ def handle_create_launch(handler, workspace: Path, jobs: JobStore) -> None:
     music_file: tuple[str, bytes] | None = None
 
     if "multipart/form-data" in ctype:
-        body = handler._read_body(MAX_LAUNCH_UPLOAD_BYTES)
+        body = handler.read_body(MAX_LAUNCH_UPLOAD_BYTES)
         fields = _parse_multipart_multi(body, ctype)
         title = _first_str(fields, "title", "").strip()
         prompt = _first_str(fields, "prompt", "").strip()
@@ -231,6 +230,7 @@ def handle_create_launch(handler, workspace: Path, jobs: JobStore) -> None:
         fps_raw = _first_str(fields, "fps", "30")
         dur_raw = _first_str(fields, "duration", "")
         sound = _bool_val(_first_str(fields, "sound", "1"), default_val=True)
+        demo_layout = _first_str(fields, "demo_layout", "auto")
         ocr_ref = _bool_val(_first_str(fields, "ocr_ref", "0"), default_val=False)
         samples = _int_val(_first_str(fields, "samples", "8"), 8, 1, 16)
         default_gpu = os.environ.get("KEEPFRAME_LAUNCH_CPU") != "1"
@@ -257,6 +257,7 @@ def handle_create_launch(handler, workspace: Path, jobs: JobStore) -> None:
         fps_raw = data.get("fps", 30)
         dur_raw = data.get("duration")
         sound = _bool_val(data.get("sound"), default_val=True)
+        demo_layout = str(data.get("demo_layout") or "auto")
         ocr_ref = _bool_val(data.get("ocr_ref"), default_val=False)
         samples = _int_val(data.get("samples"), 8, 1, 16)
         default_gpu = os.environ.get("KEEPFRAME_LAUNCH_CPU") != "1"
@@ -264,29 +265,33 @@ def handle_create_launch(handler, workspace: Path, jobs: JobStore) -> None:
         reject_live = _bool_val(data.get("reject_live_action"), default_val=False)
         ref_project_id = str(data.get("ref_project_id") or "").strip()
 
+    from ..launch.workflow import DEMO_LAYOUTS
+    if demo_layout not in DEMO_LAYOUTS:
+        return handler.json(400, {"error": "invalid_demo_layout", "message": "unsupported demo layout"})
+
     if not any((ref_file, ref_project_id, url_raw, prompt)):
-        return handler._json(400, {"error": "input_required", "message": "reference, url, or prompt is required"})
+        return handler.json(400, {"error": "input_required", "message": "reference, url, or prompt is required"})
 
     try:
         url = _validate_service_url(url_raw)
     except ValueError as exc:
-        return handler._json(400, {"error": "invalid_url", "message": str(exc)})
+        return handler.json(400, {"error": "invalid_url", "message": str(exc)})
 
     brand_color: str | None = None
     if brand_color_raw:
         brand_color = normalize_hex(brand_color_raw)
         if brand_color is None:
-            return handler._json(400, {"error": "invalid_brand_color", "message": "brand_color must be a hex code like #10b981"})
+            return handler.json(400, {"error": "invalid_brand_color", "message": "brand_color must be a hex code like #10b981"})
 
     size = SIZE_PRESETS.get(size_key)
     if size is None:
-        return handler._json(400, {"error": "invalid_size", "message": f"unsupported size preset: {size_key}"})
+        return handler.json(400, {"error": "invalid_size", "message": f"unsupported size preset: {size_key}"})
 
     fps = _int_val(fps_raw, 30, 15, 60)
     try:
         duration = _float_opt(dur_raw, 5.0, 60.0)
     except ValueError as exc:
-        return handler._json(400, {"error": "invalid_duration", "message": str(exc)})
+        return handler.json(400, {"error": "invalid_duration", "message": str(exc)})
 
     # Validate uploaded file extensions & individual asset sizes before touching project files
     try:
@@ -294,25 +299,25 @@ def handle_create_launch(handler, workspace: Path, jobs: JobStore) -> None:
         if ref_file is not None:
             ref_name, ref_bytes = ref_file
             if not ref_bytes:
-                return handler._json(422, {"error": "invalid_reference", "message": "reference video is empty"})
+                return handler.json(422, {"error": "invalid_reference", "message": "reference video is empty"})
             _, ref_ext = _sanitize_file(ref_name, ALLOWED_VIDEO_EXT, "reference")
 
         logo_spec: tuple[str, str, bytes] | None = None
         if logo_file is not None:
             lname, lbytes = logo_file
             if len(lbytes) > MAX_ASSET_BYTES:
-                return handler._json(413, {"error": "asset_too_large", "message": "logo exceeds 64 MiB limit"})
+                return handler.json(413, {"error": "asset_too_large", "message": "logo exceeds 64 MiB limit"})
             if not lbytes:
-                return handler._json(400, {"error": "empty_asset", "message": "logo file is empty"})
+                return handler.json(400, {"error": "empty_asset", "message": "logo file is empty"})
             lstem, lext = _sanitize_file(lname, ALLOWED_IMAGE_EXT, "logo")
             logo_spec = (lstem, lext, lbytes)
 
         parsed_assets: list[tuple[str, str, bytes]] = []
         for idx, (aname, abytes) in enumerate(asset_files, start=1):
             if len(abytes) > MAX_ASSET_BYTES:
-                return handler._json(413, {"error": "asset_too_large", "message": f"asset exceeds 64 MiB limit: {aname}"})
+                return handler.json(413, {"error": "asset_too_large", "message": f"asset exceeds 64 MiB limit: {aname}"})
             if not abytes:
-                return handler._json(400, {"error": "empty_asset", "message": f"asset file is empty: {aname}"})
+                return handler.json(400, {"error": "empty_asset", "message": f"asset file is empty: {aname}"})
             astem, aext = _sanitize_file(aname, ALLOWED_ASSET_EXT, f"asset_{idx}")
             parsed_assets.append((astem, aext, abytes))
 
@@ -320,13 +325,13 @@ def handle_create_launch(handler, workspace: Path, jobs: JobStore) -> None:
         if music_file is not None:
             mname, mbytes = music_file
             if len(mbytes) > MAX_ASSET_BYTES:
-                return handler._json(413, {"error": "asset_too_large", "message": "music file exceeds 64 MiB limit"})
+                return handler.json(413, {"error": "asset_too_large", "message": "music file exceeds 64 MiB limit"})
             if not mbytes:
-                return handler._json(400, {"error": "empty_asset", "message": "music file is empty"})
+                return handler.json(400, {"error": "empty_asset", "message": "music file is empty"})
             mstem, mext = _sanitize_file(mname, ALLOWED_AUDIO_EXT, "music")
             music_spec = (mstem, mext, mbytes)
     except ValueError as exc:
-        return handler._json(400, {"error": "invalid_file", "message": str(exc)})
+        return handler.json(400, {"error": "invalid_file", "message": str(exc)})
 
     # Validate reference video readability (and optional live-action guard) using temp file first
     ref_info: dict[str, Any] | None = None
@@ -342,16 +347,16 @@ def handle_create_launch(handler, workspace: Path, jobs: JobStore) -> None:
             try:
                 ref_info = _verify_readable_video(tmp_ref_path)
             except ValueError:
-                return handler._json(422, {"error": "invalid_reference", "message": "reference video could not be decoded"})
+                return handler.json(422, {"error": "invalid_reference", "message": "reference video could not be decoded"})
             if reject_live:
                 reason = looks_live_action(tmp_ref_path)
                 if reason:
-                    return handler._json(422, {"error": reason, "code": "live_action"})
+                    return handler.json(422, {"error": reason, "code": "live_action"})
         elif ref_project_id:
             try:
                 src_root = _safe_project(workspace, ref_project_id)
             except (ValueError, FileNotFoundError):
-                return handler._json(404, {"error": "ref_project_not_found"})
+                return handler.json(404, {"error": "ref_project_not_found"})
             src_meta = load_meta(workspace, ref_project_id) or {}
             cands = [
                 src_root / "source.mp4",
@@ -361,11 +366,11 @@ def handle_create_launch(handler, workspace: Path, jobs: JobStore) -> None:
                 cands.append(src_root / str(src_meta["reference_file"]))
             existing = next((c for c in cands if c.is_file()), None)
             if existing is None:
-                return handler._json(404, {"error": "ref_video_not_found"})
+                return handler.json(404, {"error": "ref_video_not_found"})
             try:
                 ref_info = _verify_readable_video(existing)
             except ValueError:
-                return handler._json(422, {"error": "invalid_reference", "message": "reference video could not be decoded"})
+                return handler.json(422, {"error": "invalid_reference", "message": "reference video could not be decoded"})
             ref_source_path = existing
             ref_ext = existing.suffix.lower() or ".mp4"
 
@@ -427,6 +432,7 @@ def handle_create_launch(handler, workspace: Path, jobs: JobStore) -> None:
                 "duration": duration,
                 "samples": samples,
                 "sound": sound,
+                "demo_layout": demo_layout,
                 "ocr_ref": ocr_ref,
                 "gpu": gpu,
                 "reference_file": ref_rel,
@@ -454,6 +460,7 @@ def handle_create_launch(handler, workspace: Path, jobs: JobStore) -> None:
                     "duration": duration,
                     "samples": samples,
                     "sound": sound,
+                    "demo_layout": demo_layout,
                     "ocr_ref": ocr_ref,
                     "gpu": gpu,
                     "logo": str(logo_path) if logo_path else None,
@@ -469,7 +476,7 @@ def handle_create_launch(handler, workspace: Path, jobs: JobStore) -> None:
         if tmp_ref_path is not None:
             tmp_ref_path.unlink(missing_ok=True)
 
-    return handler._json(201, {"project": meta, "job": job.to_json()})
+    return handler.json(201, {"project": meta, "job": job.to_json()})
 
 
 def _resolve_output_video(out_dir: Path) -> Path | None:
@@ -487,6 +494,18 @@ def _resolve_output_video(out_dir: Path) -> Path | None:
         if p.is_file():
             return p
     return None
+
+
+def preview_reference(root: Path, meta: dict) -> Path | None:
+    """Use only the uploaded project-local reference for launch thumbnails and filmstrip."""
+    name = meta.get("reference_file", "reference.mp4")
+    if not isinstance(name, str):
+        return None
+    leaf = Path(name)
+    if leaf.name != name or leaf.stem != "reference" or leaf.suffix.lower() not in ALLOWED_VIDEO_EXT:
+        return None
+    path = root / leaf
+    return path if path.is_file() and not path.is_symlink() else None
 
 
 def _artifacts_map(root: Path, pid: str, meta: dict[str, Any]) -> dict[str, str]:
@@ -518,17 +537,17 @@ def handle_get_launch(handler, workspace: Path, jobs: JobStore, pid: str) -> Non
     try:
         root = _safe_project(workspace, pid)
     except ValueError:
-        return handler._json(400, {"error": "invalid_request"})
+        return handler.json(400, {"error": "invalid_request"})
     except FileNotFoundError:
-        return handler._json(404, {"error": "not found"})
+        return handler.json(404, {"error": "not found"})
 
     meta = load_meta(workspace, pid)
     if meta is None:
-        return handler._json(404, {"error": "not found"})
+        return handler.json(404, {"error": "not found"})
     job = _active_launch_job(jobs, pid, meta)
     out_dir = root / "out"
 
-    return handler._json(
+    return handler.json(
         200,
         {
             "project": meta,
@@ -544,20 +563,59 @@ def handle_get_launch(handler, workspace: Path, jobs: JobStore, pid: str) -> Non
     )
 
 
+def _pin_demo_inputs(board: dict, approved: dict | None) -> None:
+    """A rerender can change the edit, not the bound product asset or measured evidence."""
+    originals = {s.get("id"): s for s in ((approved or {}).get("shots") or [])
+                 if isinstance(s, dict) and s.get("template") == "ui_clip"}
+    for shot in board["shots"]:
+        if shot.get("template") != "ui_clip":
+            continue
+        original = originals.get(shot.get("id"))
+        clip = (original or {}).get("params", {}).get("clip")
+        if not isinstance(clip, dict) or not isinstance(shot.get("params"), dict):
+            raise ValueError("A product recording must use a clip already selected for this storyboard.")
+        params = shot["params"]
+        demo = params.get("demo")
+        if demo is None:
+            demo = (original or {}).get("params", {}).get("demo") or {}
+        if not isinstance(demo, dict):
+            raise ValueError("Invalid demo edit.")
+        duration = clip["duration"]
+        start, end = demo.get("in_s", 0), demo.get("out_s", duration)
+        hold = demo.get("end_hold_s", 0.25)
+        if not all(type(x) in (int, float) and math.isfinite(x) for x in (start, end, hold)):
+            raise ValueError("Product clip timing must be finite.")
+        if not (0 <= start < end <= duration and 0 <= hold <= 2):
+            raise ValueError("Product clip range must be ordered and remain inside the recording.")
+        terms = {k: demo[k].strip()[:72] for k in ("action", "outcome") if isinstance(demo.get(k), str)}
+        marker = demo.get("outcome_at_s")
+        if marker is not None and (
+            type(marker) not in (int, float) or not math.isfinite(marker) or not start < marker < end
+        ):
+            raise ValueError("The outcome timestamp must be inside the selected recording range.")
+        landmarks = {"outcome_at_s": marker} if marker is not None else {}
+        params["clip"] = clip
+        params["demo"] = {"in_s": start, "out_s": end, "end_hold_s": hold, **landmarks, **terms}
+        if "evidence" in original:
+            shot["evidence"] = original["evidence"]
+        else:
+            shot.pop("evidence", None)
+
+
 def handle_rerender_launch(handler, workspace: Path, jobs: JobStore, pid: str) -> None:
-    if not handler._same_origin():
+    if not handler.same_origin():
         return
     try:
         root = _safe_project(workspace, pid)
     except ValueError:
-        return handler._json(400, {"error": "invalid_request"})
+        return handler.json(400, {"error": "invalid_request"})
     except FileNotFoundError:
-        return handler._json(404, {"error": "not found"})
+        return handler.json(404, {"error": "not found"})
 
     meta = load_meta(workspace, pid) or {}
     active = _active_launch_job(jobs, pid, meta)
     if active is not None and active.status in ("queued", "running"):
-        return handler._json(409, {"error": "job_running"})
+        return handler.json(409, {"error": "job_running"})
 
     data = handler._bounded_json(2 << 20)
     if data is None:
@@ -569,9 +627,13 @@ def handle_rerender_launch(handler, workspace: Path, jobs: JobStore, pid: str) -
     board = data.get("board")
     if board is not None:
         if not isinstance(board, dict) or not isinstance(board.get("shots"), list) or not board["shots"]:
-            return handler._json(400, {"error": "invalid_board", "message": "board must contain a non-empty shots array"})
+            return handler.json(400, {"error": "invalid_board", "message": "board must contain a non-empty shots array"})
         if not all(isinstance(s, dict) for s in board["shots"]):
-            return handler._json(400, {"error": "invalid_board", "message": "each shot must be an object"})
+            return handler.json(400, {"error": "invalid_board", "message": "each shot must be an object"})
+        try:
+            _pin_demo_inputs(board, _read_json_opt(out_dir / "storyboard.json"))
+        except (ValueError, TypeError, KeyError, OverflowError) as exc:
+            return handler.json(400, {"error": "invalid_board", "message": str(exc)})
         board_path = out_dir / "storyboard_override.json"
         board_path.write_text(json.dumps(board, indent=2, ensure_ascii=False), encoding="utf-8")
 
@@ -582,7 +644,7 @@ def handle_rerender_launch(handler, workspace: Path, jobs: JobStore, pid: str) -
         if raw_c:
             brand_color = normalize_hex(raw_c)
             if brand_color is None:
-                return handler._json(400, {"error": "invalid_brand_color"})
+                return handler.json(400, {"error": "invalid_brand_color"})
         else:
             brand_color = None
 
@@ -591,7 +653,7 @@ def handle_rerender_launch(handler, workspace: Path, jobs: JobStore, pid: str) -
         try:
             duration = _float_opt(data.get("duration"), 5.0, 60.0)
         except ValueError as exc:
-            return handler._json(400, {"error": "invalid_duration", "message": str(exc)})
+            return handler.json(400, {"error": "invalid_duration", "message": str(exc)})
 
     sound = _bool_val(data["sound"], default_val=bool(meta.get("sound", True))) if "sound" in data else bool(meta.get("sound", True))
     samples = _int_val(data.get("samples"), int(meta.get("samples") or 8), 1, 16)
@@ -623,6 +685,7 @@ def handle_rerender_launch(handler, workspace: Path, jobs: JobStore, pid: str) -
             "duration": duration,
             "samples": samples,
             "sound": sound,
+            "demo_layout": meta.get("demo_layout", "auto"),
             "ocr_ref": bool(meta.get("ocr_ref", False)),
             "gpu": gpu,
             "logo": str(logo_path) if logo_path else None,
@@ -647,7 +710,7 @@ def handle_rerender_launch(handler, workspace: Path, jobs: JobStore, pid: str) -
         gpu=gpu,
     )
     job = jobs.submit("launch", spec=spec, job_id=jid, project_id=pid, stage="storyboard" if board_path else "ingest", eta_s=45)
-    return handler._json(202, {"project": meta, "job": job.to_json()})
+    return handler.json(202, {"project": meta, "job": job.to_json()})
 
 
 def _parse_byte_range(header: str, file_size: int) -> tuple[int, int] | None:
@@ -675,9 +738,9 @@ def handle_get_artifact(handler, workspace: Path, pid: str, name: str) -> None:
     try:
         root = _safe_project(workspace, pid)
     except ValueError:
-        return handler._json(400, {"error": "invalid_request"})
+        return handler.json(400, {"error": "invalid_request"})
     except FileNotFoundError:
-        return handler._json(404, {"error": "not found"})
+        return handler.json(404, {"error": "not found"})
 
     out_dir = root / "out"
     meta = load_meta(workspace, pid) or {}
@@ -702,7 +765,7 @@ def handle_get_artifact(handler, workspace: Path, pid: str, name: str) -> None:
 
     path = allowed.get(name)
     if path is None or not path.is_file():
-        return handler._json(404, {"error": "not found"})
+        return handler.json(404, {"error": "not found"})
 
     ctype = _ARTIFACT_CTYPES.get(path.suffix.lower(), "application/octet-stream")
     size = path.stat().st_size

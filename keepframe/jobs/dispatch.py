@@ -40,7 +40,7 @@ def _run_launch(args: dict[str, Any]) -> dict[str, Any]:
     import json
 
     from keepframe.launch.pipeline import run as run_launch_pipeline
-    from keepframe.progress import report_stage
+    from keepframe.progress import report_launch_stage
     from keepframe.web.workspace import write_meta
 
     workspace = Path(args["workspace"]) if args.get("workspace") else None
@@ -77,8 +77,9 @@ def _run_launch(args: dict[str, Any]) -> dict[str, Any]:
             music=Path(args["music"]) if args.get("music") else None,
             brand_color=args.get("brand_color"),
             ocr_ref=bool(args.get("ocr_ref", False)),
+            demo_layout=str(args.get("demo_layout") or "auto"),
             run_verify=True,
-            progress_cb=report_stage,
+            progress_cb=report_launch_stage,
         )
         ver_raw = res.get("verification")
         ver: dict[str, Any] = {}
@@ -104,7 +105,7 @@ def _run_launch(args: dict[str, Any]) -> dict[str, Any]:
                 status="done",
                 job_id=None,
                 error=None,
-                passed=bool(ver.get("passed", True)),
+                passed=bool(ver.get("passed", False)),
                 style_score=(ver.get("style_fidelity") or {}).get("style_fidelity_score"),
                 duration=dur_val,
             )
@@ -112,7 +113,7 @@ def _run_launch(args: dict[str, Any]) -> dict[str, Any]:
         return {
             "project_id": project_id,
             "video": res.get("video"),
-            "passed": bool(ver.get("passed", True)),
+            "passed": bool(ver.get("passed", False)),
         }
     except Exception as e:
         cancelled = isinstance(e, JobFailed) and e.code == "cancelled"
