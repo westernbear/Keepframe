@@ -88,6 +88,13 @@ def words_needed(html: Path) -> tuple[dict[str, int], set[str], dict[tuple[str, 
             # pixels, not via a duplicate explanatory subtitle.
             direction = p.get("direction") or {}
             opening = direction.get("opening") or {}
+            if direction.get("host_context"):
+                demo=p.get("demo") or {}
+                for phase,text in (("action",demo.get("action")),
+                                   ("outcome",demo.get("takeaway") or demo.get("outcome"))):
+                    if text:
+                        demo_words[s["id"],phase]=len(text.split())
+                continue
             if direction.get("coherent_proof"):
                 # Only charge for editorial text actually displayed. Native
                 # outcome legibility and before/after dwell are checked in

@@ -126,9 +126,9 @@ def audit_labels(video: Path, board: dict, playback: list[dict]) -> dict:
             params = shot.get("params",{})
             demo = params.get("demo") or {}
             labels = (demo.get("focus") or {}).get("critical_text") or []
-            if not labels:
-                continue
             d = params.get("direction") or {}
+            if not labels and not d.get("host_context"):
+                continue
             clip = params["clip"]
             times = clip["frame_times_s"]
             raw_frames = clip["frames"]
@@ -215,6 +215,31 @@ def audit_labels(video: Path, board: dict, playback: list[dict]) -> dict:
                 checks.append({"shot_id":shot["id"],**best,
                                **({"near_interaction_state":closest["state"]} if closest else {}),
                                **({"next_edit":fixes[best["state"]]} if best["state"] in fixes else {})})
+            native_host=d.get("host_context")
+            if native_host:
+                text=native_host["heading_text"]
+                heading={"text":text,"phase":"host_context","rect":native_host["heading_native_rect"]}
+                proof=(by_shot.get(shot["id"],{}).get("native_host_context") or {}).get("samples",[])
+                states={}
+                for sample in proof:
+                    if sample.get("role")!="host-heading":
+                        continue
+                    i=sample["source_index"]
+                    if not 0<=i<len(raw_frames):
+                        continue
+                    if cap is None:
+                        cap=cv2.VideoCapture(str(video))
+                    cap.set(cv2.CAP_PROP_POS_FRAMES,sample["frame"])
+                    ok,output=cap.read()
+                    if ok:
+                        actual=_read_frame(raw_frames[i])
+                        states[sample["phase"]]=audit_native_label(actual,output,heading,sample["plane"],sample["box"])
+                checks.append({"shot_id":shot["id"],"text":text,"phase":"host_context","display_width_px":320,
+                               "state":"readable" if len(states)==2 and all(r["state"]=="readable" for r in states.values())
+                                       else "unreadable" if states else "phase_not_sampled",
+                               "source_read":len(states)==2 and all(r["source_read"] for r in states.values()),
+                               "render_read":len(states)==2 and all(r["render_read"] for r in states.values()),
+                               "before_and_after":{k:v["state"] for k,v in states.items()}})
     finally:
         if cap is not None:
             cap.release()

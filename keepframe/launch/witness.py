@@ -24,6 +24,10 @@ def _union_rect(a, b) -> list[float]:
     return [x, y, max(a[0]+a[2], b[0]+b[2])-x, max(a[1]+a[3], b[1]+b[3])-y]
 
 
+def _source_rects_overlap(a,b):
+    return all(max(a[i],b[i]) < min(a[i]+a[i+2],b[i]+b[i+2])-1e-6 for i in range(2))
+
+
 def clean_demo_edit(demo: dict, duration: float) -> dict:
     """Allowlist source-time annotations. Neither region nor outcome is machine-certified."""
     if not isinstance(demo, dict):
@@ -62,6 +66,20 @@ def clean_demo_edit(demo: dict, duration: float) -> dict:
             if not (x <= ax+1e-8 and y <= ay+1e-8 and x+w >= ax+aw-1e-8 and y+h >= ay+ah-1e-8):
                 raise ValueError("The control group must contain the observed action and the complete option set.")
             out["focus"]["control_group_rect"] = group
+        host=focus.get("host_panel")
+        if host is not None:
+            heading=host.get("heading_text") if isinstance(host,dict) else None
+            if not isinstance(heading,str) or not 2<=len(heading.strip())<=56:
+                raise ValueError("The native host heading needs 2–56 source text characters.")
+            group=out["focus"].get("control_group_rect")
+            if group is None or "result_rect" not in out["focus"]:
+                raise ValueError("The host panel needs complete native controls and a marked original result.")
+            title=_source_rect(host.get("heading_rect"),"host heading")
+            surface=_source_rect(host.get("surface_rect"),"host surface")
+            if any(_source_rects_overlap(a,b) for a,b in ((title,group),(surface,group),(title,surface))):
+                raise ValueError("The host heading, controls and host surface must occupy distinct source regions.")
+            out["focus"]["host_panel"]={
+                "heading_text":" ".join(heading.split()),"heading_rect":title,"surface_rect":surface}
         related_action = focus.get("related_action_rects")
         if related_action is not None:
             if not isinstance(related_action,list) or len(related_action)>2:
@@ -98,6 +116,23 @@ def clean_demo_edit(demo: dict, duration: float) -> dict:
                 raise ValueError("A related result region needs the main result region and visible outcome.")
             if related:
                 out["focus"]["related_result_rects"] = [_source_rect(rect, "related result region") for rect in related]
+    intermediate=demo.get("intermediate_states")
+    if intermediate is not None:
+        if not isinstance(intermediate,list) or len(intermediate)>3 or "focus" not in out:
+            raise ValueError("Mark at most three intermediate native states after a witnessed action.")
+        latest=out["focus"]["at_s"]
+        normalized=[]
+        for item in intermediate:
+            a,b,text=(item.get(k) for k in ("in_s","out_s","text")) if isinstance(item,dict) else (None,None,None)
+            if not (_number(a) and _number(b) and latest<=a<b<=marker):
+                raise ValueError("An intermediate state must be inside the recorded transition and before confirmed readiness.")
+            if not isinstance(text,str) or not 2<=len(text.strip())<=56:
+                raise ValueError("An intermediate native state needs 2–56 original text characters.")
+            rect=_source_rect(item.get("rect"),"intermediate native state")
+            normalized.append({"in_s":a,"out_s":b,"text":" ".join(text.split()),"rect":rect})
+            latest=b
+        if normalized:
+            out["intermediate_states"]=normalized
     opening = demo.get("opening")
     if opening is not None:
         title = opening.get("text") if isinstance(opening,dict) else None
@@ -892,7 +927,25 @@ def direct_recorded_edit(board: dict) -> None:
                             view["label_index"]=outcome_labels[view["label_index"]][0]
                         inspection={"open_s":round(opens,6),"settle_s":round(settles,6),"views":views,
                                     "basis":"verified_native_value_rasters_after_full_state"}
+        host_plan=None
+        if paired_close and frames and not navigated and focus.get("host_panel") and not companions:
+            from .host_panel import plan_host_panel
+
+            entry_index=min(range(before_index+1), key=lambda i:abs(times[i]-begin))
+            host_plan=plan_host_panel(clip,board["size"],focus,_read_frame(clip["frames"][entry_index]),
+                                      frames["action"],frames["outcome"])
+            if host_plan:
+                host_plan["visible_result_hold_s"]=.52
+                paired=[pane for pane in host_plan["views"] if pane["role"] in ("control","result")]
+                paired_close={**paired_close,"panes":paired}
+        phases=[]
+        if demo.get("intermediate_states"):
+            from .source_phase import observed_intermediate
+
+            phases=observed_intermediate(clip,demo["intermediate_states"])
         params["direction"] = {"source": "editor_annotation", **framing, "result_sample_s": result,
+                               **({"intermediate_native":phases} if phases else {}),
+                               **({"host_context":host_plan} if host_plan else {}),
                                "play_in_s": begin, "play_out_s": tail, "outcome_read_s": read, "end_hold_s": hold,
                                "cut_idle_setup_s": round(begin-original_begin,4), "setup_reason": rhythm,
                                **({"opening":opening_plan} if opening_plan else {}),

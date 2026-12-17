@@ -287,6 +287,27 @@ def _encoded_coherent_proof(cap, evidence, sources) -> dict:
     return measured
 
 
+def _encoded_host_context(cap,evidence,source_frames):
+    from .action_entry import _crop
+    from .witness import _read_frame
+
+    result=_encoded_native_inspection(cap,evidence,source_frames)
+    before={s["source_index"] for s in evidence["samples"] if s["phase"]=="before"}
+    after=next((s for s in evidence["samples"] if s["phase"]=="after" and s["role"]=="result"),None)
+    changed=0.
+    if len(before)==1 and after:
+        index=next(iter(before))
+        if 0<=index<len(source_frames) and 0<=after["source_index"]<len(source_frames):
+            a=_crop(_read_frame(source_frames[index]),after["native_rect"])
+            b=_crop(_read_frame(source_frames[after["source_index"]]),after["native_rect"])
+            if a is not None and b is not None and a.shape==b.shape:
+                changed=float((cv2.absdiff(a,b).max(axis=2)>22).mean())
+    result.update(ok=bool(result["ok"] and changed>=.019),
+                  original_result_changed_fraction=round(changed,4),
+                  title=evidence["title"],basis=evidence["basis"])
+    return result
+
+
 def _encoded_product_playback(video: Path, frames_dir: Path, proof: list[dict],
                               source_clips: dict | None = None) -> list[dict]:
     """Verify viewport witnesses against the final file after encode/mux.
@@ -374,17 +395,23 @@ def _encoded_product_playback(video: Path, frames_dir: Path, proof: list[dict],
             inspect = _encoded_native_inspection(cap,shot["native_inspection"],source_frames) if shot.get("native_inspection") else None
             coherent=(_encoded_coherent_proof(cap,shot["coherent_proof"],source_frames)
                       if shot.get("coherent_proof") else None)
+            host_evidence=shot.get("native_host_context")
+            host=(_encoded_host_context(cap,host_evidence,source_frames) if host_evidence else None)
+            if host and host["ok"] and len(errors)>=2 and max(errors)<=8 and retained>=.99:
+                ok=True  # before/result counts use different visible apertures by design
             end_focus = _encoded_split_entry(cap,shot["closing_focus"],source_frames) if shot.get("closing_focus") else None
             results.append({"shot_id": shot["shot_id"],
                             "ok": bool(ok and (detail is None or detail["ok"]) and (handoff is None or handoff["ok"])
                                        and (split is None or split["ok"]) and (inspect is None or inspect["ok"])
                                        and (end_focus is None or end_focus["ok"])
+                                       and (host is None or host["ok"])
                                        and (coherent is None or coherent["ok"])
                                        and all(p["ok"] for p in paired)),
                             **({"split_entry":split} if split is not None else {}),
                             **({"native_inspection":inspect} if inspect is not None else {}),
                             **({"coherent_proof":coherent} if coherent is not None else {}),
                             **({"closing_focus":end_focus} if end_focus is not None else {}),
+                            **({"native_host_context":host} if host is not None else {}),
                             **({"paired_outcome": paired} if paired else {}),
                             **({"native_navigation":navigation_ok,
                                 "navigation_source_error_max":round(max(nav_errors),3) if nav_errors else None}
@@ -622,11 +649,15 @@ def verify_launch(
     passed = bool(decodable and dead_air_ok and layout_ok and runtime_ok and media_ok and audio_ok
                   and originality_ok and brand_ok and readability["ok"])
 
+    from .source_phase import audit_rendered_intermediate
+
+    temporary_states=audit_rendered_intermediate(out_video,board or {},product_motion or []) if decodable else []
     return {
         "schema": SCHEMA,
         "passed": passed,
         "craft": craft,
         "native_readability": readability,
+        "native_temporary_states": temporary_states,
         "product_motion": {"checked": product_motion is not None, "required": requires_demo, "ok": media_ok,
                            "shots": [{key: value for key, value in shot.items() if key != "samples"}
                                      for shot in (product_motion or [])],

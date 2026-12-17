@@ -92,6 +92,8 @@ _PRODUCT_MOTION_PROBE = """() => {
         const d = s.params?.direction || null, demo = s.params?.demo || {};
         const times = s.params?.clip?.frame_times_s || [];
         const coherent=d?.coherent_proof;
+        const host=d?.host_context;
+        let hostObservations=[];
         const phaseOf = index => d?.pre_navigation_panels && Number.isFinite(times[index])
             ? (times[index] < d.result_sample_s - 1e-6 ? "before" : "after") : null;
         let positions = [0.12, 0.50, 0.88];
@@ -131,6 +133,18 @@ _PRODUCT_MOTION_PROBE = """() => {
                 const before = at(Math.max(begin+.10,d.action_s-.46));
                 const after = at(Math.min(d.play_out_s,d.result_sample_s+.34));
                 positions.push(before,after);
+            }
+            if (host) {
+                hostObservations=[
+                    ["before", at(Math.max(begin+.08,d.action_s-.47))],
+                    ["after", at(Math.min(d.play_out_s,d.result_sample_s+.18))],
+                ];
+            }
+            for (const mark of d.intermediate_native ?? []) {
+                for (const index of mark.source_indices) {
+                    const t=times[index], stop=Math.min(times[index+1] ?? d.play_out_s,mark.out_s);
+                    if (t>=begin-1e-6 && t<=d.play_out_s+1e-6 && stop>t) positions.push(at((t+stop)/2));
+                }
             }
             if (d.native_inspection) positions.push(Math.max(0,d.native_inspection.open_s - 1/b.fps)/s.dur);
             if (d.detail) {
@@ -185,7 +199,11 @@ _PRODUCT_MOTION_PROBE = """() => {
                     protected_fraction:+retained.toFixed(4),result_detail:detail}});
             }
             const phase = phaseOf(Number(visibleViews[0]?.index));
-            const expected = coherent?.views ?? (phase === "before" ? d.pre_navigation_panels : d?.paired_panels);
+            let expected = coherent?.views ?? (phase === "before" ? d.pre_navigation_panels : d?.paired_panels);
+            if (host && Number.isFinite(times[Number(visibleViews[0]?.index)])
+                && times[Number(visibleViews[0].index)] < d.result_sample_s-1e-6) {
+                expected=expected?.filter(p=>p.role!=="result");
+            }
             if (visibleViews.length !== (expected?.length || 1) ||
                 new Set(visibleViews.map(v=>v.index)).size !== 1) continue;
             fractions.push(visibleViews.reduce((a,v)=>a+v.fraction,0));
@@ -227,6 +245,39 @@ _PRODUCT_MOTION_PROBE = """() => {
             coherentEvidence={expected_samples:2*expected, geometry_error_px:+geometry.toFixed(3),
                 basis:coherent.basis, has_before_and_after:before.length===expected && after.length===expected,
                 samples:[...before,...after]};
+        }
+        let hostProof=null;
+        if (host) {
+            const root=document.getElementById(s.id);
+            const found=[];
+            for (const [phase,position] of hostObservations) {
+                const frame=Math.round((s.start+s.dur*position)*b.fps);
+                window.__seek(frame);
+                const observed=[];
+                for (const pane of host.views) {
+                    if (phase==="before" && pane.role==="result") continue;
+                    const selector=pane.role.startsWith("host-")
+                        ? `[data-native-host-pane="${pane.role}"] img`
+                        : `[data-source-pane="${pane.role}"] img[data-demo-frame]:not([hidden])`;
+                    const im=root.querySelector(selector);
+                    const layer=im?.closest(".kf-demo-media");
+                    if (!im?.complete || !im.naturalWidth || !layer || +getComputedStyle(layer).opacity<.96) continue;
+                    const i=Number(im.dataset.hostSource ?? im.dataset.demoFrame);
+                    if (!Number.isInteger(i) || !Number.isFinite(times[i]) ||
+                        (phase==="before" ? times[i]>=d.action_s-1e-6 : times[i]<d.result_sample_s-1e-6)) continue;
+                    const [x,y,w,h]=pane.role==="host-heading" ? host.heading_native_rect : pane.protected_rect;
+                    const a=im.getBoundingClientRect(), v=layer.getBoundingClientRect();
+                    const box=[Math.ceil(a.left+x*a.width),Math.ceil(a.top+y*a.height),
+                               Math.floor(a.left+(x+w)*a.width),Math.floor(a.top+(y+h)*a.height)];
+                    if (box[0]<Math.floor(v.left) || box[1]<Math.floor(v.top) ||
+                        box[2]>Math.ceil(v.right) || box[3]>Math.ceil(v.bottom)) continue;
+                    observed.push({frame,source_index:i,phase,box,role:pane.role,native_rect:[x,y,w,h],
+                        plane:[a.left,a.top,a.right,a.bottom]});
+                }
+                if (new Set(observed.map(p=>p.source_index)).size===1) found.push(...observed);
+            }
+            hostProof={samples:found,expected_samples:7,basis:host.basis,
+                       title:host.heading_text};
         }
         let inspected=null;
         if (d?.native_inspection) {
@@ -472,6 +523,7 @@ _PRODUCT_MOTION_PROBE = """() => {
                 ...(navigation ? {native_navigation:navigation} : {}),
                 ...(split ? {split_entry:split} : {}),
                 ...(inspected ? {native_inspection:inspected} : {}),
+                ...(hostProof ? {native_host_context:hostProof} : {}),
                 ...(coherentEvidence ? {coherent_proof:coherentEvidence} : {}),
                 min_visible_fraction: fractions.length ? +Math.min(...fractions).toFixed(4) : 0,
                 ...(detail ? {detail} : {}), ...(panel ? {panel_handoff:panel} : {}),

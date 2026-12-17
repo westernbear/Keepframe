@@ -289,6 +289,39 @@
           bottom:side?"33%":"6%",textAlign:side?"left":"center"});
       }
     }
+    const nativeHost=direction?.host_context;
+    if (nativeHost) {
+      const plate=el("div","kf-demo-cluster",wrap);
+      stageBox(plate,nativeHost.frame_box);
+      wrap.prepend(plate);
+      if (cluster) cluster.style.visibility="hidden";
+      const type=el("div","kf-demo-title",wrap,esc(String(demo.action || "").trim()));
+      type.dataset.demoPhase="action";
+      Object.assign(type.style,{position:"absolute",left:"8%",top:"4.8%",width:"84%",textAlign:"left",
+        color:"var(--fg)",fontSize:`${Math.min(W*.046,H*.073,W*.82/(Math.max(7,type.textContent.length)*.56))}px`});
+      if (title) title.hidden=true;
+      if (caption) caption.style.visibility="hidden";
+      const regions=nativeHost.views.filter(p=>p.role.startsWith("host-")).map(view=>{
+        const layer=el("div","kf-demo-media",wrap);
+        layer.dataset.nativeHostPane=view.role;
+        const img=el("img","",layer);
+        img.alt="";
+        Object.assign(layer.style,{boxShadow:"none",outline:"none",borderRadius:`${Math.max(3,8*U)}px`});
+        placeRecordedDetail(layer,img,view);
+        return {layer,img};
+      });
+      after.push(() => {
+        const i=indexAt(playback.sec);
+        const resultShown=times[i]+1e-6>=direction.result_sample_s;
+        type.dataset.demoPhase=resultShown ? "outcome" : "action";
+        type.textContent=resultShown ? String(demo.takeaway || demo.outcome || "") : String(demo.action || "");
+        if (secondMedia) secondMedia.style.opacity=resultShown ? "1" : "0";
+        for (const {img} of regions) {
+          img.dataset.hostSource=String(i);
+          if (img.getAttribute("src")!==frames[i]) img.src=frames[i];
+        }
+      });
+    }
     const coherent=direction?.coherent_proof;
     if (coherent) {
       const plate=el("div","kf-demo-cluster",wrap);
