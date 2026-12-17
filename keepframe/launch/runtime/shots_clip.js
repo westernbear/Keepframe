@@ -298,6 +298,39 @@
           bottom:side?"33%":"6%",textAlign:side?"left":"center"});
       }
     }
+    // An outer lift is editorial attention. No cursor, filled text or
+    // simulated press is composited onto the original UI.
+    function lift(layer,raw) {
+      const u=clamp(raw,0,1);
+      layer.style.boxShadow=u<=.001 ? "none" :
+        "0 "+(u*6*U)+"px "+(u*26*U)+"px rgba(8,22,41,"+(u*.28)+"),"+
+        "0 0 0 "+(u*2.8*U)+"px rgba(255,255,255,"+(u*.75)+")";
+    }
+    const transfer=direction?.registered_transfer;
+    if (transfer) {
+      const outgoing=transfer.panes.map(view=>{
+        const layer=el("div","kf-demo-media",wrap);
+        layer.dataset.outgoingRegion=view.role;
+        Object.assign(layer.style,{borderRadius:"0",outline:"none",boxShadow:"none"});
+        const im=el("img","",layer);
+        im.src=frames[0];
+        im.alt="";
+        return {view,im,layer};
+      });
+      after.push(()=>{
+        const i=indexAt(playback.sec);
+        const u=curve((playback.sec-begin)/(transfer.until_s-begin));
+        for (const {view,im,layer} of outgoing) {
+          layer.style.display=u<1 ? "" : "none";
+          if (u>=1) continue;
+          const viewport=view.viewport.map((v,j)=>v+u*(view.rest_viewport[j]-v));
+          placeRecordedDetail(layer,im,{crop:view.crop,viewport});
+          if (im.getAttribute("src")!==frames[i]) im.src=frames[i];
+          im.dataset.transferSource=String(i);
+          if(view.role==="result") lift(layer,1-u);
+        }
+      });
+    }
     const nativeHost=direction?.host_context;
     if (nativeHost) {
       if (!nativeHost.embedded) {
@@ -317,6 +350,7 @@
         layer.dataset.nativeHostPane=view.role;
         const img=el("img","",layer);
         img.alt="";
+        img.src=frames[0];
         Object.assign(layer.style,{boxShadow:"none",outline:"none",borderRadius:`${Math.max(3,8*U)}px`});
         placeRecordedDetail(layer,img,view);
         return {layer,img};
@@ -345,11 +379,13 @@
         const actionLaneOn=!resultShown && playback.sec<=Math.min(direction.action_s+.14,direction.result_sample_s);
         for (const {layer,img,view} of actionLenses) {
           if (view.rest_viewport) {
-            const dt=Math.min(settle,view.return_s);
-            const u=curve((playback.sec-view.rest_s+dt)/dt);
+            const dt=transfer ? view.return_s : Math.min(settle,view.return_s);
+            const rising=transfer ? curve((playback.sec-view.expand_s)/(view.expanded_s-view.expand_s)) : 1;
+            const u=1-rising*(1-curve((playback.sec-view.rest_s+dt)/dt));
             const viewport=view.viewport.map((v,j)=>v+u*(view.rest_viewport[j]-v));
             placeRecordedDetail(layer,img,{crop:view.crop,viewport});
-            const on=actionLaneOn && playback.sec<view.rest_s-1e-6;
+            if (transfer) lift(layer,1-u);
+            const on=(transfer ? !resultShown && rising>0 : actionLaneOn) && playback.sec<view.rest_s-1e-6;
             layer.style.opacity=on ? "1" : "0";
             media.dataset.editorMotion=on ? "1" : "0";
           } else layer.style.opacity=actionLaneOn ? "1" : "0";
@@ -364,14 +400,17 @@
     }
     const coherent=direction?.coherent_proof;
     if (coherent) {
-      const plate=el("div","kf-demo-cluster",wrap);
-      stageBox(plate,coherent.frame_box);
+      const registered=coherent.layout==="registered_host";
+      if (!registered) {
+        const plate=el("div","kf-demo-cluster",wrap);
+        stageBox(plate,coherent.frame_box);
+      }
       if (title) title.hidden=true;
       if (caption) caption.style.visibility="hidden";
-      for (const layer of [media,secondMedia,cluster,lockup]) {
+      for (const layer of [media,secondMedia,cluster,registered?null:lockup]) {
         if (layer) layer.style.visibility="hidden";
       }
-      const approvedTitle=String(demo.opening?.text || demo.action || "").trim();
+      const approvedTitle=registered ? "" : String(demo.opening?.text || demo.action || "").trim();
       if (approvedTitle) {
         const name=el("div","kf-demo-title",wrap,esc(approvedTitle));
         name.dataset.demoPhase="opening";
@@ -385,11 +424,34 @@
         Object.assign(layer.style,{borderRadius:`${Math.max(3,U*7)}px`,boxShadow:"none",outline:"none"});
         const im=el("img","",layer);
         im.alt="";
+        im.src=frames[0];
+        if (registered) {
+          if (view.role==="registered-host") Object.assign(layer.style,{
+            borderRadius:18*U+"px",boxShadow:"0 "+(3*U)+"px "+(18*U)+"px rgba(12,24,32,.075)"});
+          else layer.style.borderRadius="0";
+        }
         placeRecordedDetail(layer,im,view);
         return im;
       });
       after.push(() => {
         const i=indexAt(playback.sec);
+        if (coherent.directed) {
+          const resultAt=direction.result_sample_s;
+          const arrive=curve((playback.sec-begin-.40)/.42);
+          const fade=curve((playback.sec-direction.action_s)/.18);
+          const ready=times[i]+1e-6>=resultAt ? curve((playback.sec-resultAt+.02)/.28) : 0;
+          for (const im of excerpts) {
+            const layer=im.parentNode;
+            if (layer.dataset.sourcePane==="control") lift(layer,arrive*(1-fade));
+            if (layer.dataset.sourcePane==="result") lift(layer,ready);
+          }
+          if (lockup && art.lockup.box[1]>.5) lockup.style.alignItems="flex-start";
+        }
+        if (registered && lockup && direction.opening) {
+          const away=curve((playback.sec-direction.opening.end_s+settle*.62)/(settle*.62));
+          lockup.style.opacity=String(1-away);
+          lockup.style.transform="translateY("+(-away*.013*H)+"px)";
+        }
         for (const im of excerpts) {
           im.dataset.demoFrame=String(i);
           if (im.getAttribute("src")!==frames[i]) im.src=frames[i];
@@ -405,6 +467,7 @@
         const layer=el("div","kf-demo-media kf-demo-value-inspection",wrap);
         const im=el("img","",layer);
         im.alt="";
+        im.src=frames[0];
         layer.dataset.nativeInspection=String(view.label_index);
         layer.style.opacity="0";
         placeRecordedDetail(layer,im,view);

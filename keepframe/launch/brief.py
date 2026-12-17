@@ -150,6 +150,51 @@ def _single_line_headline(body: str) -> str:
     return body.removesuffix(".").removesuffix("。")[:120]
 
 
+_EN_PRODUCTION_REQUEST = re.compile(
+    r"^(?:(?:please|can you|could you)\s+)?(?:make|create|produce|generate|edit|render|record|cut)\s+"
+    r"(?P<setup>(?:[\w-]+\s+){0,6}?)(?:demo|video|walkthrough|film|trailer|teaser|reel|storyboard|clip)\b",
+    re.I,
+)
+_EN_PRODUCTION_CONTEXT = re.compile(
+    r"\b(?:showing|demonstrating|explaining|showcasing|walking\s+through|that\s+(?:shows|explains|demonstrates)|"
+    r"(?:from|using)\s+(?:[\w-]+\s+){0,3}(?:footage|recording|screen capture|reference))\b",
+    re.I,
+)
+_EN_STAGE_CUE = re.compile(
+    r"(?:^|[.!?;]\s+)(?:then\s+)?(?:start|open|begin|end|finish|close)\s+(?:on|with|by)\b",
+    re.I,
+)
+_EN_STAGE_OBJECT = re.compile(r"\b(?:screen|frame|shot|scene|card|close-up|wide shot)\b", re.I)
+_EN_PRODUCTION_FOLLOWUP = re.compile(
+    r"^(?:please\s+)?(?:(?:then|finally)[,\s]+)?"
+    r"(?:show|highlight|include|display|focus|hold|keep|zoom|pan|fade|cut|pause)\b",
+    re.I,
+)
+_KO_PRODUCTION_REQUEST = re.compile(
+    r"(?:시연\s*영상|영상|동영상|데모|티저|쇼츠|릴스|스토리보드)[^.!?。]{0,32}(?:만들어|제작해|편집해|구성해)",
+)
+_KO_STAGE_CUE = re.compile(r"(?:첫|마지막)\s*(?:장면|화면|컷)[^.!?。]{0,48}(?:시작|마무리|끝내)")
+
+
+def _production_direction(line: str, *, context: bool = False) -> bool:
+    """Recognise explicit editing intent, not ordinary imperative product copy."""
+    if _KO_PRODUCTION_REQUEST.search(line) or _KO_STAGE_CUE.search(line):
+        return True
+    if context and _EN_PRODUCTION_FOLLOWUP.match(line):
+        return True
+    if _EN_STAGE_CUE.search(line) and (context or _EN_STAGE_OBJECT.search(line)):
+        return True
+    request = _EN_PRODUCTION_REQUEST.match(line)
+    if not request:
+        return False
+    tail = line[request.end():]
+    return bool(
+        _EN_PRODUCTION_CONTEXT.search(tail)
+        or (not tail.strip(" .!?") and re.search(r"\b(?:short|quick|brief|vertical|portrait)\b",
+                                                 request["setup"], re.I))
+    )
+
+
 def parse_brief(prompt: str, product: dict | None = None) -> dict[str, Any]:
     """Parse free-form Korean/English prompt text into structured launch-video brief fields."""
     raw = (prompt or "").strip()
@@ -170,6 +215,7 @@ def parse_brief(prompt: str, product: dict | None = None) -> dict[str, Any]:
         "colors": [],
         "stats": [],
         "raw_lines": [],
+        "production_directions": [],
     }
     if not raw:
         fields["stats"] = extract_stats(existing_text)
@@ -220,6 +266,12 @@ def parse_brief(prompt: str, product: dict | None = None) -> dict[str, Any]:
             free_lines.append(ln)
 
     fields["raw_lines"] = free_lines
+    explicit_direction = any(_production_direction(line) for line in free_lines)
+    directions = {line for line in free_lines if _production_direction(line, context=explicit_direction)}
+    if directions:
+        fields["production_directions"] = [line for line in free_lines if line in directions]
+        free_lines = [line for line in free_lines if line not in directions]
+
     existing_name = str((product or {}).get("name") or "").strip()
     single_line = _single_line_brand(free_lines[0], existing_name) if len(lines) == len(free_lines) == 1 else None
     if single_line:
@@ -268,12 +320,13 @@ def parse_brief(prompt: str, product: dict | None = None) -> dict[str, Any]:
             elif fields["headline"]:
                 fields["description"] = fields["headline"][:400]
 
-    # Extract stats from full prompt + existing product copy
-    fields["stats"] = extract_stats(raw + "\n" + existing_text)
+    # Camera/editing instructions are not product copy or evidence for a claimed metric.
+    copy_text = "\n".join(line for line in lines if line not in directions) if directions else raw
+    fields["stats"] = extract_stats(copy_text + "\n" + existing_text)
 
-    if not fields["demo_prompt"]:
-        feat_hint = fields["features"][0]["title"] if fields["features"] else (fields["headline"] or "")
-        nm = fields["name"] or (product or {}).get("name") or ""
+    feat_hint = fields["features"][0]["title"] if fields["features"] else (fields["headline"] or "")
+    nm = fields["name"] or (product or {}).get("name") or ""
+    if not fields["demo_prompt"] and (not directions or feat_hint or nm):
         if lang == "ko":
             raw_dp = f"{nm}로 {feat_hint} 시작" if nm and feat_hint else (feat_hint or f"{nm} 워크플로우")
         else:
@@ -301,6 +354,8 @@ def merge_brief(product: dict, brief: dict, *, brand_color: str | None = None) -
 
     if brief.get("demo_prompt"):
         out["demo_prompt"] = brief["demo_prompt"]
+    if brief.get("production_directions"):
+        out["production_directions"] = list(brief["production_directions"])
 
     if brief.get("features"):
         existing_feats = list(out.get("features") or [])

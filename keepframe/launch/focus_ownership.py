@@ -9,24 +9,38 @@ import math
 
 from .host_panel import _positive_overlap
 from .proof_layout import _contains, native_copy_forecast
-from .readability import _words
 
 
-def plan_copy(demo, frames, views, size, *, anchors=(), lenses=(), forecast=native_copy_forecast):
+def _identity(text):
+    # OCR tokenizers collapse signs and units. Copy ownership must not.
+    return " ".join(str(text).casefold().split())
+
+
+def plan_copy(demo, frames, views, size, *, anchors=(), lenses=(), outcome_lenses=(),
+              forecast=native_copy_forecast):
     labels = (demo.get("focus") or {}).get("critical_text") or []
     plan = {}
     for phase in ("action", "outcome"):
-        content = _words(demo.get(phase) or "")
+        content = _identity(demo.get(phase) or "")
         owner = "editorial"
         if content and frames and views:
             # Reuse a separately located native control only when it is inside
             # the user-marked box. Never use a partial/substring match.
-            matches = [k for k in labels if k["phase"] == phase and _words(k["text"]) == content]
+            matches = [k for k in labels if k["phase"] == phase and _identity(k["text"]) == content]
             if phase == "action":
-                matches.extend(a for a in anchors if a["phase"] == phase and _words(a["text"]) == content
+                matches.extend(a for a in anchors if a["phase"] == phase and _identity(a["text"]) == content
                                and any(_contains(k["rect"], a["rect"]) for k in labels
-                                       if k["phase"] == phase and _words(k["text"]) == content))
-            panes = [*views, *(lenses if phase == "action" else ())]
+                                       if k["phase"] == phase and _identity(k["text"]) == content))
+            else:
+                for lens in outcome_lenses:
+                    index, rect = lens.get("label_index"), lens.get("native_rect")
+                    if not (type(index) is int and 0 <= index < len(labels) and rect):
+                        continue
+                    mark = labels[index]
+                    if (mark in matches and _contains(mark["rect"],rect)
+                            and _contains(lens["crop"],rect)):
+                        matches.append({**mark,"rect":rect})
+            panes = [*views, *(lenses if phase == "action" else outcome_lenses)]
             moments = ("action",) if phase == "action" else ("outcome", "outcome_hold")
             if any(all(frames.get(k) is not None and forecast(label, frames[k], panes, size)
                        for k in moments) for label in matches):

@@ -140,6 +140,9 @@ def audit_labels(video: Path, board: dict, playback: list[dict]) -> dict:
                 samples = [s for s in samples if "plane" in s and type(s.get("source_index")) is int
                            and 0<=s["source_index"]<len(times)
                            and ((times[s["source_index"]] >= marker - 1e-6) == after)]
+                if (d.get("coherent_proof") or {}).get("layout") == "registered_host":
+                    role="result" if after else "control"
+                    samples=[i for i in samples if i.get("view")==role]
                 # At most two timestamps. Separate windows at a sampled time
                 # are inspected independently, never composited to rescue OCR.
                 frames = {s["frame"] for s in samples}
@@ -243,7 +246,7 @@ def audit_labels(video: Path, board: dict, playback: list[dict]) -> dict:
                                **({"near_interaction_state":closest["state"]} if closest else {}),
                                **({"next_edit":fixes[best["state"]]} if best["state"] in fixes else {})})
             native_host=d.get("host_context")
-            if native_host:
+            if native_host and native_host.get("heading_text"):
                 text=native_host["heading_text"]
                 heading={"text":text,"phase":"host_context","rect":native_host["heading_native_rect"]}
                 proof=(by_shot.get(shot["id"],{}).get("native_host_context") or {}).get("samples",[])

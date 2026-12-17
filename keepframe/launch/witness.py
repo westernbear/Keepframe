@@ -983,7 +983,8 @@ def direct_recorded_edit(board: dict) -> None:
                     visible_at=round(result-begin,6)
                     present={**shared,"layout":"stack","view_mode":"fixed_control_panel",
                              "composition":"embedded_original_host","compound_native":True,
-                             "protected_regions":[result_rect]}
+                             "protected_regions":[result_rect],
+                             **({"side_read_box":host_plan["side_read_box"]} if host_plan.get("side_read_box") else {})}
                     detail={**present,"start_s":visible_at,"motion_from_s":visible_at,
                             "context_fade_from_s":visible_at,"edge_transition":"track"}
                     paired=None
@@ -1009,6 +1010,25 @@ def direct_recorded_edit(board: dict) -> None:
                     inspection={**lenses,"open_s":round(opens,6),"settle_s":round(settles,6)}
             else:
                 host_plan=None
+        phases=[]
+        if demo.get("intermediate_states"):
+            from .source_phase import observed_intermediate
+
+            phases=observed_intermediate(clip,demo["intermediate_states"])
+        if (frames and not host_plan and not coherent and not navigated and not inspection
+                and not paired_close and not opening_plan and not focus.get("navigation")
+                and (not final_ui or ready_to_close)
+                and (focus.get("related_result_rects") or focus.get("host_panel"))):
+            from .dense_stage import try_dense
+
+            rescue = try_dense(
+                clip,board["size"],focus,paired or ([present] if present else []),
+                begin=begin,action=action,result=result,tail=tail,length=shot["dur"],fps=fps,
+                close=bool(ready_to_close),protected=[v["rect"] for v in phases],
+            )
+            if rescue:
+                (host_plan,present,detail,inspection,shot["dur"],hold),frames = rescue
+                paired = native_fit = None
         copy_plan = None
         entry_hold = 0.
         if (frames and not coherent and not navigated and
@@ -1016,7 +1036,7 @@ def direct_recorded_edit(board: dict) -> None:
             from .focus_ownership import attached_action, compact_pair, plan_copy
 
             host = host_plan or {}
-            if host and not inspection and not opening_plan:
+            if host and not inspection and not opening_plan and not host.get("side_read_box"):
                 attached = attached_action(host, focus, begin, fps, source=(clip["w"],clip["h"]),
                                                canvas=board["size"])
                 if attached:
@@ -1031,6 +1051,7 @@ def direct_recorded_edit(board: dict) -> None:
             copy_plan = plan_copy(
                 demo, frames, host.get("views") or paired, board["size"],
                 anchors=host.get("anchored_action_labels") or (), lenses=host.get("action_lenses") or (),
+                outcome_lenses=inspection["views"] if inspection and inspection.get("retain_native_stage") else (),
             )
             if host and copy_plan["outcome"] == "editorial":
                 # A distinct editorial sentence still owes a complete read.
@@ -1039,11 +1060,6 @@ def direct_recorded_edit(board: dict) -> None:
                 if shot["dur"] < min_duration:
                     shot["dur"] = round(math.ceil(min_duration*fps)/fps, 4)
                     hold = shot["dur"] - entry_hold - (tail - begin)
-        phases=[]
-        if demo.get("intermediate_states"):
-            from .source_phase import observed_intermediate
-
-            phases=observed_intermediate(clip,demo["intermediate_states"])
         params["direction"] = {"source": "editor_annotation", **framing, "result_sample_s": result,
                                **({"intermediate_native":phases} if phases else {}),
                                **({"host_context":host_plan} if host_plan else {}),
@@ -1148,6 +1164,9 @@ def direct_recorded_edit(board: dict) -> None:
                 close["params"]["closing_art"]=art
     integrate_orientation(board)
     link_stable_panel_handoffs(board["shots"], fps)
+    from .shared_stage import link_shared_stage
+
+    link_shared_stage(board["shots"],board["size"],fps)
     link_stable_split_entries(board["shots"],fps)
     link_pinned_hero(board["shots"],board["size"],fps)
     position = 0.

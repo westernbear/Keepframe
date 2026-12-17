@@ -190,3 +190,26 @@ def test_audit_observes_real_viewport_not_integer_text_intersection(monkeypatch)
     assert result["labels"][0]["state"]=="readable"
     sample["visible_aperture"]=[232,194,270,235]
     assert readability.audit_labels("example.mp4",board,proof)["labels"][0]["state"]=="cropped"
+
+
+def test_only_a_scheduled_and_contained_original_result_can_own_the_read():
+    d=annotated()
+    frames={"action":1,"outcome":2,"outcome_hold":3}
+    lens={"role":"result","label_index":1,"native_rect":[.195,.79,.21,.05],
+          "crop":[.192,.785,.22,.06],"viewport":[.25,.84,.42,.065]}
+    def choose(candidate,ok=(1,2,3)):
+        return plan_copy(d,frames,host()["views"],[360,640],outcome_lenses=[candidate],
+            forecast=lambda item,frame,views,size:frame in ok and item["rect"]==candidate["native_rect"] and candidate in views)
+    assert choose(lens)=={"action":"editorial","outcome":"native"}
+    assert choose(lens,(1,2))["outcome"]=="editorial"
+    assert choose({**lens,"label_index":0})["outcome"]=="editorial"
+    assert choose({**lens,"native_rect":[.24,.82,.31,.08]})["outcome"]=="editorial"
+
+
+@pytest.mark.parametrize(("visual","caption"),[("Up 7%","Up 7"),("Credit -50","Credit 50"),("Free €3","Free $3")])
+def test_numbers_and_units_are_not_copy_equivalents(visual,caption):
+    d=annotated()
+    d["outcome"]=caption
+    d["focus"]["critical_text"][1]["text"]=visual
+    assert plan_copy(d,{"action":1,"outcome":2,"outcome_hold":3},host()["views"],[360,640],
+                     forecast=lambda *_:True)["outcome"]=="editorial"

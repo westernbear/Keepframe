@@ -93,6 +93,25 @@
       const k = el("div", "kicker", cam, esc(cased(p.kicker)));
       sub.fromTo(k, {opacity: 0, y: 20 * U}, {opacity: 1, y: 0, duration: 0.5, ease: "kfOut"}, 0.05);
     }
+    const orient=B.shots.some(s=>s.id===root.id && s.role==="orient");
+    if (orient && !p.sub && !p.kicker) {
+      // A prose opening is read as one phrase. Fit after fonts load; a
+      // long product term must not get clipped under a word mask.
+      const phrase=el("div","words h1",cam,esc(p.text || ""));
+      Object.assign(phrase.style,{width:"84%",textWrap:"balance",overflowWrap:"anywhere",lineHeight:"1.08"});
+      loaded.push(()=>{
+        let px=Math.min(W*.11,H*.137);
+        phrase.style.fontSize=px+"px";
+        while (px > Math.min(W,H)*.044 && (phrase.scrollHeight>H*.68 || phrase.scrollWidth>W*.85)) {
+          px*=.95;
+          phrase.style.fontSize=px+"px";
+        }
+      });
+      sub.fromTo(phrase,{opacity:0,y:13*U},{opacity:1,y:0,duration:.16,ease:"kfOut"},0);
+      if (c.exit) sub.to(phrase,{opacity:0,y:-9*U,duration:.14,ease:"kfIn"},Math.max(.16,c.dur-.14));
+      sub.set({}, {}, c.dur);
+      return sub;
+    }
     const ws = words(cam, p.text, "h1", p.highlight);
     revealWords(sub, ws, 0.1);
     c.ev(0.08, "swoosh", -6);
@@ -356,6 +375,14 @@
     image.alt = "";
     image.dataset.witnessHandoff = "1";
     placeRecordedDetail(view,surface,detail);
+    if (detail.heading_view) {
+      const label=el("div","kf-demo-media",root);
+      const im=el("img","",label);
+      im.alt="";
+      im.src=p.handoff.frame;
+      Object.assign(label.style,{outline:"none",boxShadow:"none",borderRadius:Math.max(3,8*U)+"px"});
+      placeRecordedDetail(label,im,detail.heading_view);
+    }
     const stack = detail.layout === "stack";
     const words = el("div", "kf-detail-close", root);
     Object.assign(words.style,{position:"absolute",left:stack?"8%":"64%",right:stack?"8%":"5%",
@@ -385,10 +412,17 @@
       const [x,y,width,height]=detail.viewport;
       const available=1-y-height-.08;
       const column=Math.min(.86,Math.max(width,.64));
-      const size=Math.min(W*.055,H*.060);
+      const side=detail.side_read_box;
+      const size=side ? Math.min(W*.043,H*.072) : Math.min(W*.055,H*.060);
+      Object.assign(view.style,{boxShadow:"0 "+(3*U)+"px "+(18*U)+"px rgba(12,24,32,.075)",outline:"none"});
       Object.assign(words.style,{left:((1-column)*50)+"%",right:"",width:(column*100)+"%",
         top:((y+height+.032)*100)+"%",height:(available*100)+"%",bottom:"",
         gap:Math.min(W,H)*.015+"px",justifyContent:"flex-start",textAlign:"left"});
+      if (side) {
+        const [a,b,c,d]=side;
+        Object.assign(words.style,{left:(a*100)+"%",top:(b*100)+"%",width:(c*100)+"%",
+          height:(d*100)+"%",justifyContent:"center"});
+      }
       if (brand) Object.assign(brand.style,{fontSize:(size*.66)+"px",opacity:".74",letterSpacing:".012em"});
       line.dataset.demoPhase="takeaway";
       Object.assign(line.style,{fontWeight:"640",fontSize:size+"px",letterSpacing:"-.02em",lineHeight:"1.13",textWrap:"pretty"});

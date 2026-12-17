@@ -420,7 +420,7 @@ def _encoded_host_context(cap,evidence,source_frames):
                 readiness=native_change_agreement(older,newer,f[y0:y1,x0:x1])
     result.update(ok=bool(result["ok"] and changed>=.019 and readiness["ok"]),
                   original_result_changed_fraction=round(changed,4),encoded_ready_change=readiness,
-                  title=evidence["title"],basis=evidence["basis"],
+                  title=evidence.get("title"),basis=evidence["basis"],
                   mode=evidence.get("mode","separate_original_result"))
     return result
 

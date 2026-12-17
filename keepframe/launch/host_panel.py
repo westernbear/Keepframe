@@ -201,12 +201,12 @@ def plan_host_panel(clip,size,focus,source_open,source_action,source_ready,*,sou
         return True
     plan=layout_host_panel(size,(clip["w"],clip["h"]),targeted,focus["control_group_rect"],focus["result_rect"],
                            title_glyph_px=min(i[1] for i in samples),accept=accepts)
-    if not plan and host_relation(targeted,focus["control_group_rect"],focus["result_rect"])=="embedded_in_result":
+    embedded=host_relation(targeted,focus["control_group_rect"],focus["result_rect"])=="embedded_in_result"
+    if not plan and embedded:
         plan=layout_host_panel(size,(clip["w"],clip["h"]),targeted,focus["control_group_rect"],focus["result_rect"],
                                title_glyph_px=min(i[1] for i in samples),accept=accepts,result_bottom=.745)
-    if not plan:
-        return None
-    if plan.get("result_in_place") and source_held is not None:
+    needs_side=not plan
+    if plan and plan.get("result_in_place") and source_held is not None:
         missing=[x for x in focus.get("critical_text",[]) if x["phase"]=="outcome"
                  and not native_copy_forecast(x,source_ready,plan["views"],size)]
         if missing:
@@ -214,6 +214,18 @@ def plan_host_panel(clip,size,focus,source_open,source_action,source_ready,*,sou
                                        accepts_layout=accepts,locate=read, title_glyph=min(i[1] for i in samples))
             if footer:
                 plan=footer
+            else:
+                needs_side=True
+    if needs_side and embedded:
+        from .side_host import plan_side_read
+
+        side=plan_side_read(clip,size,{**focus,"host_panel":targeted},heading,min(i[1] for i in samples),
+                            controls,anchored,(source_open,source_action,source_ready,source_held),
+                            locate=read,readable=native_copy_forecast)
+        if side:
+            plan=side
+    if not plan:
+        return None
     plan["heading_native_rect"]=word_aperture
     plan["heading_text"]=text
     plan["anchored_action_labels"]=anchored

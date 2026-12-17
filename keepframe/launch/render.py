@@ -33,11 +33,35 @@ def _open(p, html: Path, size, gpu: bool):
 
 
 def _grab(page, f: float, size) -> np.ndarray:
-    page.evaluate("f => window.__seek(f)", f)
+    from playwright.sync_api import Error
+
+    # Under load Chromium may transiently fail to read back the compositor.
+    # Retry only that protocol error, re-seeking the exact same (possibly fractional) frame.
+    transient = "Page.screenshot: Protocol error (Page.captureScreenshot): Unable to capture screenshot"
     # JPEG q95 from the GPU compositor is ~12x faster than PNG (0.043 vs 0.518 s per 1080p grab, RTX 4070 SUPER)
-    jpg = page.screenshot(type="jpeg", quality=95, clip={"x": 0, "y": 0, "width": size[0], "height": size[1]},
-                          animations="disabled")
+    clip = {"x": 0, "y": 0, "width": size[0], "height": size[1]}
+    for delay in (0.05, 0.10, None):
+        page.evaluate("f => window.__seek(f)", f)
+        try:
+            jpg = page.screenshot(type="jpeg", quality=95, clip=clip, animations="disabled")
+        except Error as exc:
+            if delay is None or str(exc).partition("\n")[0] != transient:
+                raise
+            time.sleep(delay)
+        else:
+            break
     return cv2.imdecode(np.frombuffer(jpg, np.uint8), cv2.IMREAD_COLOR)
+
+
+def _render_workers(workers: int | None) -> int:
+    """Apply a per-render local cap to the requested or automatic Chromium worker count."""
+    workers = workers or max(1, min(8, (os.cpu_count() or 4) // 4))
+    cap = os.environ.get("KEEPFRAME_RENDER_WORKERS")
+    if cap is None:
+        return workers
+    if cap.isascii() and cap.isdecimal() and (limit := int(cap)) > 0:
+        return min(workers, limit)
+    raise ValueError("KEEPFRAME_RENDER_WORKERS must be a positive integer")
 
 
 def _changed(a: np.ndarray, b: np.ndarray) -> float:
@@ -138,7 +162,7 @@ _PRODUCT_MOTION_PROBE = """() => {
             if (host) {
                 const attached = host.action_lenses?.find(v => v.rest_viewport);
                 const reading = at(Math.max(begin+.08,d.action_s-.53));
-                const unmasked = attached ? at(attached.rest_s + 1/b.fps) : reading;
+                const unmasked = attached ? at(attached.unmasked_s ?? (attached.rest_s + 1/b.fps)) : reading;
                 if (attached) positions.push(unmasked);
                 hostObservations=[
                     ...(attached ? [["reading",reading]] : []),
@@ -249,7 +273,8 @@ _PRODUCT_MOTION_PROBE = """() => {
             const expected=2*coherent.views.length;
             const before=witnesses.before, after=witnesses.after;
             coherentEvidence={expected_samples:2*expected, geometry_error_px:+geometry.toFixed(3),
-                basis:coherent.basis, has_before_and_after:before.length===expected && after.length===expected,
+                basis:coherent.basis, subpixel_original_plane:coherent.layout==="registered_host",
+                has_before_and_after:before.length===expected && after.length===expected,
                 samples:[...before,...after]};
         }
         let hostProof=null;
@@ -268,6 +293,7 @@ _PRODUCT_MOTION_PROBE = """() => {
                 for (const pane of panes) {
                     if (phase==="before" && pane.role==="result" && !host.result_in_place) continue;
                     const selector=pane.role.startsWith("host-action-lens-") ? `[data-native-host-pane="${pane.role}"] img`
+                        : pane.role==="host-heading" && host.fixed_heading ? '[data-native-host-pane="host-heading"] img'
                         : host.embedded ? '.kf-demo-media img[data-demo-frame]:not([hidden])'
                         : pane.role.startsWith("host-") ? `[data-native-host-pane="${pane.role}"] img`
                         : `[data-source-pane="${pane.role}"] img[data-demo-frame]:not([hidden])`;
@@ -291,7 +317,7 @@ _PRODUCT_MOTION_PROBE = """() => {
             }
             hostProof={samples:found,expected_samples:2*proofViews.length-(host.result_in_place ? 0 : 1)+actionLenses.length,
                        basis:host.basis,title:host.heading_text,
-                       mode:host.embedded ? "embedded_original_host" :
+                       mode:host.dense && !host.heading_text ? "dense_unheaded_source" : host.embedded ? "embedded_original_host" :
                           host.result_in_place ? "same_original_surface" : "separate_original_result"};
         }
         let inspected=null;
@@ -607,6 +633,7 @@ def encode(frames_dir: Path, fps: float, out: Path, nvenc: bool | None = None) -
 
 def render(html: Path, size, fps: float, duration: float, out_dir: Path, *, workers: int | None = None,
            samples: int = 16, shutter: float = 0.5, gpu: bool = True, frames: list[int] | None = None) -> dict:
+    workers = _render_workers(workers)
     out_dir = Path(out_dir)
     frames_dir = out_dir / "frames"
     if frames_dir.exists():
@@ -616,7 +643,6 @@ def render(html: Path, size, fps: float, duration: float, out_dir: Path, *, work
     info = probe(html, size, gpu)
     n = int(round(duration * fps))
     frames = list(range(n)) if frames is None else frames
-    workers = workers or max(1, min(8, (os.cpu_count() or 4) // 4))
     chunks = [frames[i::workers] for i in range(workers)]   # interleaved: equal load across busy and still parts
     jobs = [{"html": str(html), "size": list(size), "frames": c, "samples": samples, "shutter": shutter,
              "frames_dir": str(frames_dir), "gpu": gpu} for c in chunks if c]

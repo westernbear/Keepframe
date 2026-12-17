@@ -25,7 +25,7 @@ from playwright.sync_api import sync_playwright
 from ..ir.colour import rgb8_to_hex
 
 FIELDS = ("name", "url", "headline", "subheadline", "description", "cta", "features", "colors",
-          "palette", "fonts", "logo", "screenshots", "source", "messages")
+          "palette", "fonts", "logo", "screenshots", "source", "messages", "production_directions")
 SOURCE_FIELDS = ("name", "headline", "subheadline", "description", "cta", "features", "colors",
                  "palette", "fonts", "logo", "screenshots")
 
@@ -565,7 +565,8 @@ def _blank(url: str | None) -> dict:
             "cta": None, "features": [], "colors": {"primary": None, "accent": None,
                                                     "background": None, "text": None},
             "palette": [], "fonts": {"heading": None, "body": None}, "logo": None,
-            "screenshots": [], "source": {f: None for f in SOURCE_FIELDS}, "messages": []}
+            "screenshots": [], "source": {f: None for f in SOURCE_FIELDS}, "messages": [],
+            "production_directions": []}
 
 
 def _from_prompt(prompt: str, product: dict) -> dict:
@@ -577,9 +578,9 @@ def _from_prompt(prompt: str, product: dict) -> dict:
     from .brief import _KV_MAP, parse_brief
     match = re.match(r"^([A-Za-z가-힣_ ]{1,24})[:：]", first)
     label = match.group(1).strip().lower().replace(" ", "_") if match else ""
-    if len(lines) == 1 or label in _KV_MAP:
-        brief = parse_brief(prompt, product)
-        return {field: brief.get(field) for field in ("name", "headline", "description")}
+    brief = parse_brief(prompt, product)
+    if len(lines) == 1 or label in _KV_MAP or brief["production_directions"]:
+        return {field: brief[field] for field in ("name", "headline", "description", "production_directions")}
     name = first if len(first) <= 60 else " ".join(first.split()[:8])[:60].rstrip(" ,;:-")
     return {"name": name, "headline": lines[1] if len(lines) > 1 else first,
             "description": " ".join(lines[1:]) if len(lines) > 1 else first}
@@ -1477,6 +1478,7 @@ def ingest(url: str | None, prompt: str = "", out_dir: Path = Path("."),
                 note("crawl_failed", f"{type(exc).__name__}: {str(exc)[:180]}")
 
     fallback = _from_prompt(prompt, product)
+    product["production_directions"] = fallback.get("production_directions") or []
     for field in ("name", "headline", "description"):
         if not product[field] and fallback.get(field):
             product[field] = fallback[field]
