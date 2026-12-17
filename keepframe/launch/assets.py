@@ -127,6 +127,7 @@ def _ingest_video_clip(path: Path, assets_dir: Path, idx: int, max_frames: int) 
         "id": f"clip_{idx}",
         "poster": poster_rel,
         "frames": rel_frames,
+        "frame_times_s": [round(int(i) / src_fps, 6) for i in indices],
         "n_frames": len(rel_frames),
         "fps": round(len(rel_frames) / max(0.1, dur), 2),
         "duration": round(dur, 3),

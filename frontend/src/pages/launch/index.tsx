@@ -77,7 +77,9 @@ export default function Launch() {
   const [logoFile, setLogoFile] = useState<File | null>(null)
   const [assetFiles, setAssetFiles] = useState<File[]>([])
   const [musicFile, setMusicFile] = useState<File | null>(null)
+  const [witnessJson, setWitnessJson] = useState('')
   const [sound, setSound] = useState(true)
+  const [demoLayout, setDemoLayout] = useState('auto')
   const [size, setSize] = useState('1920x1080')
   const [durationStr, setDurationStr] = useState('')
   const [submitting, setSubmitting] = useState(false)
@@ -114,6 +116,8 @@ export default function Launch() {
       setDetail(data)
       setLiveJob(data.job)
       setDraftBoard(data.storyboard)
+      if (typeof data.project.sound === 'boolean') setSound(data.project.sound)
+      if (typeof data.project.demo_layout === 'string') setDemoLayout(data.project.demo_layout)
       setSelectedShotId((prev) => {
         const shots = data.storyboard?.shots || []
         if (prev && shots.some((s) => s.id === prev)) return prev
@@ -173,8 +177,10 @@ export default function Launch() {
       if (logoFile) fd.append('logo', logoFile)
       for (const f of assetFiles) fd.append('assets', f)
       if (musicFile) fd.append('music', musicFile)
+      if (witnessJson.trim()) fd.append('demo_witnesses', witnessJson.trim())
       fd.append('sound', sound ? '1' : '0')
       fd.append('size', size)
+      fd.append('demo_layout', demoLayout)
       if (durationStr.trim()) fd.append('duration', durationStr.trim())
 
       const res = await createLaunchProject(fd)
@@ -222,6 +228,14 @@ export default function Launch() {
     if (!draftBoard?.shots?.length) return null
     return draftBoard.shots.find((s) => s.id === selectedShotId) || draftBoard.shots[0]
   }, [draftBoard, selectedShotId])
+  const relatedResultRects: Array<Array<number | null>> = selectedShot?.params.demo?.focus?.related_result_rects ?? []
+  function setRelatedResultRects(related_result_rects: Array<Array<number | null>>) {
+    if (!selectedShot?.params.demo?.focus) return
+    const demo = { ...selectedShot.params.demo, focus: { ...selectedShot.params.demo.focus, related_result_rects } }
+    setDraftBoard((prev) => (prev ? patchShotCopy(prev, selectedShot.id, { demo }) : prev))
+    setDirtyBoard(true)
+  }
+
 
   const bp = detail?.blueprint
   const ver = detail?.verification
@@ -452,6 +466,16 @@ export default function Launch() {
               </div>
             </div>
 
+            <label className="grid gap-1.5 text-caption font-medium text-ink">
+              {T('launch.selection.label')}
+              <select data-launch-demo-layout value={demoLayout} onChange={(e) => setDemoLayout(e.target.value)}
+                className="h-9 w-full rounded-md border border-hairline bg-surface-2 px-2.5 text-caption text-ink focus-visible:border-brand">
+                {(['auto', 'proof', 'context', 'reference'] as const).map((mode) => (
+                  <option key={mode} value={mode}>{T(`launch.selection.${mode}`)}</option>
+                ))}
+              </select>
+            </label>
+
             {/* Logo + Assets */}
             <div className="grid gap-3 sm:grid-cols-2">
               <div className="space-y-1.5">
@@ -524,6 +548,15 @@ export default function Launch() {
                 </div>
               </div>
             </div>
+
+            <details className="rounded-md border border-hairline-soft p-2">
+              <summary className="cursor-pointer text-micro font-medium text-ink">{T('launch.demo.importPlan')}</summary>
+              <label className="mt-2 grid gap-1 text-micro text-ink-muted">
+                {T('launch.demo.importPlanHelp')}
+                <textarea data-launch-witness-json className="min-h-20 rounded border border-hairline-soft bg-surface-1 p-2 font-mono"
+                  maxLength={60000} spellCheck={false} value={witnessJson} onChange={e=>setWitnessJson(e.target.value)} />
+              </label>
+            </details>
 
             {/* Multi-asset UI images & demo clips */}
             <div className="space-y-1.5">
@@ -700,6 +733,13 @@ export default function Launch() {
               </section>
             )}
 
+            {detail?.storyboard?.workflow && detail.storyboard.duration + 0.1 < detail.storyboard.workflow.requested_duration_s && (
+              <p className="m-0 rounded-md bg-surface-2 p-3 text-caption text-ink" data-launch-duration-note>
+                {T('launch.selection.shorter')}{' '}
+                {detail.storyboard.duration.toFixed(1)}s / {detail.storyboard.workflow.requested_duration_s.toFixed(1)}s
+              </p>
+            )}
+
             {/* Verification Scorecard */}
             {ver && (
               <section className="rounded-lg border border-hairline bg-surface-1 p-4 space-y-3" data-launch-scorecard>
@@ -711,9 +751,15 @@ export default function Launch() {
                       ver.passed ? 'bg-success/10 text-success ring-success/30' : 'bg-danger/10 text-danger ring-danger/30',
                     )}
                   >
-                    {ver.passed ? T('launch.verify.pass') : T('launch.verify.fail')}
+                    {ver.passed ? T('launch.verify.technicalPass') : T('launch.verify.fail')}
                   </span>
                 </div>
+                <p className="m-0 text-micro text-ink-muted">{T('launch.verify.previewNote')}</p>
+                {ver.craft?.demo_read_failures?.map(({ shot, phase, held, need }) => (
+                  <p key={`${shot}:${phase}`} className="m-0 text-caption text-danger" data-launch-demo-read>
+                    {shot} · {T(`launch.demo.${phase}`)}: {held.toFixed(2)}s / {need.toFixed(2)}s
+                  </p>
+                ))}
                 <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
                   <div className="rounded-md border border-hairline bg-surface-2/70 p-2.5">
                     <div className="text-micro text-ink-muted">{T('launch.verify.style')}</div>
@@ -739,6 +785,29 @@ export default function Launch() {
                       {`${ver.brand?.user_assets_used ?? 0} / ${ver.brand?.user_assets_total ?? 0}`}
                     </div>
                   </div>
+                  {ver.product_motion?.checked && ver.product_motion.required && (
+                    <div className="rounded-md border border-hairline bg-surface-2/70 p-2.5" data-launch-product-motion>
+                      <div className="text-micro text-ink-muted">{T('launch.verify.productMotion')}</div>
+                      <div className="mt-1 font-mono text-body-sm text-ink tabular-nums">
+                        {ver.product_motion.ok ? T('launch.verify.pass') : T('launch.verify.fail')}
+                        {' · '}{ver.product_motion.shots.filter((shot) => shot.visible_samples >= 2 && shot.distinct_frames >= 2).length} / {ver.product_motion.shots.length}
+                      </div>
+                    </div>
+                  )}
+                  {ver.native_readability?.checked && (
+                    <div className="rounded-md border border-hairline bg-surface-2/70 p-2.5 sm:col-span-2" data-launch-native-readability>
+                      <div className="text-micro text-ink-muted">{T('launch.nativeRead.title')}</div>
+                      <ul className="mt-1 space-y-1 text-body-sm text-ink">
+                        {ver.native_readability.labels.map((label,i) => (
+                          <li key={`${label.shot_id}:${i}`}>
+                            <span className="font-medium">{label.text}</span>
+                            {' · '}{T(`launch.nativeRead.${label.state}`)}
+                            {' · '}{label.display_width_px}px
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  )}
                   <div className="rounded-md border border-hairline bg-surface-2/70 p-2.5">
                     <div className="text-micro text-ink-muted">{T('launch.verify.cadence')}</div>
                     <div className="mt-1 font-mono text-body-sm text-ink tabular-nums">
@@ -857,7 +926,7 @@ export default function Launch() {
                       >
                         <div className="flex items-center gap-1.5 font-mono text-[11px]">
                           <span className={selected ? 'text-brand font-semibold' : ''}>{shot.id}</span>
-                          <span>{shot.template}</span>
+                          <span>{shot.sequence ? shot.sequence.index + "/" + shot.sequence.count : shot.template}</span>
                           <span>· {shot.dur.toFixed(1)}s</span>
                         </div>
                         <div className="max-w-[160px] truncate text-micro text-ink">{shotSummaryLabel(shot)}</div>
@@ -888,6 +957,250 @@ export default function Launch() {
                         className="border-hairline bg-surface-1 font-mono text-micro text-ink"
                       />
                     </div>
+
+                    {selectedShot.evidence?.reference && (
+                      <p className="m-0 rounded-md bg-surface-1 px-2.5 py-2 text-micro text-ink-muted sm:col-span-2"
+                         data-launch-reference-evidence>
+                        {T('launch.demo.reference')} · {selectedShot.evidence.reference.interval_s.map((x) => x.toFixed(2)).join(' → ')}s
+                      </p>
+                    )}
+
+                    {selectedShot.template === 'ui_clip' && selectedShot.evidence?.product && (
+                      <fieldset className="grid gap-2 rounded-md border border-hairline bg-surface-1 p-2.5 sm:col-span-2 sm:grid-cols-2">
+                        <legend className="px-1 text-micro font-medium text-ink">{T('launch.demo.recording')}</legend>
+                        <p className="m-0 text-micro text-ink-muted sm:col-span-2">
+                          {selectedShot.evidence.product.duration_s.toFixed(2)}s · {selectedShot.evidence.product.frame_count} {T('launch.demo.sampled')}
+                        </p>
+                        {(['in_s', 'out_s', 'outcome_at_s', 'end_hold_s', 'action', 'outcome', 'takeaway'] as const).map((key) => (
+                          <label key={key} className="grid gap-1 text-micro text-ink-muted">
+                            {T(`launch.demo.${key}`)}
+                            <Input
+                              data-launch-demo={key}
+                              type={key.endsWith('_s') ? 'number' : 'text'}
+                              min={key.endsWith('_s') ? 0 : undefined}
+                              max={key === 'end_hold_s' ? 2 : key.endsWith('_s') ? selectedShot.evidence?.product?.duration_s : undefined}
+                              step={key.endsWith('_s') ? '0.01' : undefined}
+                              maxLength={key.endsWith('_s') ? undefined : 72}
+                              value={selectedShot.params.demo?.[key] ?? ''}
+                              onChange={(e) => {
+                                const raw = e.target.value
+                                if (key.endsWith('_s') && !raw && key !== 'outcome_at_s') return
+                                const val = key.endsWith('_s') ? (raw ? Number(raw) : null) : raw
+                                const demo = { ...selectedShot.params.demo, [key]: val }
+                                setDraftBoard((prev) => (prev ? patchShotCopy(prev, selectedShot.id, { demo }) : prev))
+                                setDirtyBoard(true)
+                              }}
+                            />
+                          </label>
+                        ))}
+                        <div className="grid gap-2 rounded-md border border-hairline-soft p-2.5 sm:col-span-2">
+                          <label className="flex items-center gap-2 text-micro text-ink">
+                            <input
+                              type="checkbox" data-launch-focus-enable
+                              checked={Boolean(selectedShot.params.demo?.focus)}
+                              onChange={(e) => {
+                                const focus = e.target.checked ? { at_s: null, rect: [null, null, null, null] } : null
+                                const demo = { ...selectedShot.params.demo, focus,
+                                  tighten_setup: focus ? selectedShot.params.demo?.tighten_setup : false,
+                                  opening: focus ? selectedShot.params.demo?.opening : null }
+                                setDraftBoard((prev) => (prev ? patchShotCopy(prev, selectedShot.id, { demo }) : prev))
+                                setDirtyBoard(true)
+                              }}
+                            />
+                            {T('launch.demo.focus')}
+                          </label>
+                          {selectedShot.params.demo?.focus && (
+                            <div className="grid gap-2 sm:grid-cols-2">
+                              <p className="m-0 text-micro text-ink-muted sm:col-span-2">{T('launch.demo.focusHelp')}</p>
+                              <label className="grid gap-1 text-micro text-ink-muted sm:col-span-2">
+                                {T('launch.demo.focusTime')}
+                                <Input data-launch-focus-time type="number" min={0} step="0.01"
+                                  max={selectedShot.evidence?.product?.duration_s}
+                                  value={selectedShot.params.demo.focus.at_s ?? ''}
+                                  onChange={(e) => {
+                                    const at_s = e.target.value === '' ? null : Number(e.target.value)
+                                    const demo = { ...selectedShot.params.demo, focus: { ...selectedShot.params.demo.focus, at_s } }
+                                    setDraftBoard((prev) => (prev ? patchShotCopy(prev, selectedShot.id, { demo }) : prev))
+                                    setDirtyBoard(true)
+                                  }}
+                                />
+                              </label>
+                              {(['x', 'y', 'width', 'height'] as const).map((key, i) => {
+                                const value = selectedShot.params.demo.focus.rect[i]
+                                return (
+                                  <label key={key} className="grid gap-1 text-micro text-ink-muted">
+                                    {T(`launch.demo.focus_${key}`)}
+                                    <Input data-launch-focus-coordinate={key} type="number" min={0} max={100} step="0.1"
+                                      value={value == null ? '' : Number((100 * value).toFixed(3))}
+                                      onChange={(e) => {
+                                        const rect = [...selectedShot.params.demo.focus.rect]
+                                        rect[i] = e.target.value === '' ? null : Number(e.target.value) / 100
+                                        const demo = { ...selectedShot.params.demo, focus: { ...selectedShot.params.demo.focus, rect } }
+                                        setDraftBoard((prev) => (prev ? patchShotCopy(prev, selectedShot.id, { demo }) : prev))
+                                        setDirtyBoard(true)
+                                      }}
+                                    />
+                                  </label>
+                                )
+                              })}
+                              <label className="flex items-center gap-2 text-micro text-ink sm:col-span-2">
+                                <input type="checkbox" data-launch-result-enable
+                                  checked={Boolean(selectedShot.params.demo.focus.result_rect)}
+                                  onChange={(e) => {
+                                    const result_rect = e.target.checked ? [null, null, null, null] : null
+                                    const demo = { ...selectedShot.params.demo, focus: { ...selectedShot.params.demo.focus,
+                                      result_rect, related_result_rects: e.target.checked ? relatedResultRects : [],
+                                      navigation: e.target.checked ? selectedShot.params.demo.focus.navigation : false } }
+                                    setDraftBoard((prev) => (prev ? patchShotCopy(prev, selectedShot.id, { demo }) : prev))
+                                    setDirtyBoard(true)
+                                  }}
+                                />
+                                {T('launch.demo.resultRegion')}
+                              </label>
+                              {selectedShot.params.demo.focus.result_rect && <>
+                                <p className="m-0 text-micro text-ink-muted sm:col-span-2">{T('launch.demo.resultRegionHelp')}</p>
+                                {(['x', 'y', 'width', 'height'] as const).map((key, i) => {
+                                  const value = selectedShot.params.demo.focus.result_rect[i]
+                                  return <label key={key} className="grid gap-1 text-micro text-ink-muted">
+                                    {T(`launch.demo.focus_${key}`)}
+                                    <Input data-launch-result-coordinate={key} type="number" min={0} max={100} step="0.1"
+                                      value={value == null ? '' : Number((100 * value).toFixed(3))}
+                                      onChange={(e) => {
+                                        const result_rect = [...selectedShot.params.demo.focus.result_rect]
+                                        result_rect[i] = e.target.value === '' ? null : Number(e.target.value) / 100
+                                        const demo = { ...selectedShot.params.demo, focus: { ...selectedShot.params.demo.focus, result_rect } }
+                                        setDraftBoard((prev) => (prev ? patchShotCopy(prev, selectedShot.id, { demo }) : prev))
+                                        setDirtyBoard(true)
+                                      }}
+                                    />
+                                  </label>
+                                })}
+                                <label className="flex items-center gap-2 text-micro text-ink sm:col-span-2">
+                                  <input type="checkbox" data-launch-control-enable
+                                    checked={Boolean(selectedShot.params.demo.focus.control_group_rect)}
+                                    onChange={e => {
+                                      const control_group_rect = e.target.checked ? [null,null,null,null] : null
+                                      const demo = { ...selectedShot.params.demo, focus: { ...selectedShot.params.demo.focus,
+                                        control_group_rect, navigation: e.target.checked ? selectedShot.params.demo.focus.navigation : false } }
+                                      setDraftBoard(prev => (prev ? patchShotCopy(prev, selectedShot.id, { demo }) : prev))
+                                      setDirtyBoard(true)
+                                    }}
+                                  />
+                                  {T('launch.demo.completeControlGroup')}
+                                </label>
+                                {selectedShot.params.demo.focus.control_group_rect && <>
+                                  {(['x','y','width','height'] as const).map((key,i) => {
+                                    const value = selectedShot.params.demo.focus.control_group_rect[i]
+                                    return <label key={key} className="grid gap-1 text-micro text-ink-muted">
+                                      {T(`launch.demo.focus_${key}`)}
+                                      <Input data-launch-control-coordinate={key} type="number" min={0} max={100} step="0.1"
+                                        value={value == null ? '' : Number((100*value).toFixed(3))}
+                                        onChange={e => {
+                                          const control_group_rect = [...selectedShot.params.demo.focus.control_group_rect]
+                                          control_group_rect[i] = e.target.value === '' ? null : Number(e.target.value) / 100
+                                          const demo = { ...selectedShot.params.demo, focus: { ...selectedShot.params.demo.focus, control_group_rect } }
+                                          setDraftBoard(prev => (prev ? patchShotCopy(prev, selectedShot.id, { demo }) : prev))
+                                          setDirtyBoard(true)
+                                        }}
+                                      />
+                                    </label>
+                                  })}
+                                  <label className="flex items-center gap-2 text-micro text-ink sm:col-span-2">
+                                    <input type="checkbox" data-launch-navigation
+                                      checked={selectedShot.params.demo.focus.navigation === true}
+                                      onChange={e => {
+                                        const demo = { ...selectedShot.params.demo, focus: { ...selectedShot.params.demo.focus, navigation: e.target.checked } }
+                                        setDraftBoard(prev => (prev ? patchShotCopy(prev, selectedShot.id, { demo }) : prev))
+                                        setDirtyBoard(true)
+                                      }}
+                                    />
+                                    {T('launch.demo.recordedNavigation')}
+                                  </label>
+                                  <p className="m-0 text-micro text-ink-muted sm:col-span-2">{T('launch.demo.recordedNavigationHelp')}</p>
+                                </>}
+                                {relatedResultRects.map((rect, j) => <fieldset key={j} className="grid grid-cols-2 gap-2 border border-hairline-soft p-2 sm:col-span-2">
+                                  <legend className="text-micro text-ink-muted">{T('launch.demo.relatedResult')} {j+1}</legend>
+                                  {(['x','y','width','height'] as const).map((key,i) =>
+                                    <label key={key} className="grid gap-1 text-micro text-ink-muted">
+                                      {T(`launch.demo.focus_${key}`)}
+                                      <Input data-launch-result-related-coordinate={`${j}:${key}`} type="number" min={0} max={100} step="0.1"
+                                        value={rect[i] == null ? '' : Number((100 * rect[i]!).toFixed(3))}
+                                        onChange={e => {
+                                          const value = e.target.value === '' ? null : Number(e.target.value) / 100
+                                          setRelatedResultRects(relatedResultRects.map((r,k) => k === j ? r.map((v,l) => l === i ? value : v) : r))
+                                        }}
+                                      />
+                                    </label>)}
+                                  <button type="button" className="col-span-2 justify-self-start text-micro text-ink-muted underline"
+                                    onClick={() => setRelatedResultRects(relatedResultRects.filter((_,i) => i !== j))}>
+                                    {T('launch.demo.removeRelatedResult')}
+                                  </button>
+                                </fieldset>)}
+                                {relatedResultRects.length < 3 && <button type="button" data-launch-result-related-add
+                                  className="justify-self-start text-micro text-ink underline sm:col-span-2"
+                                  onClick={() => setRelatedResultRects([...relatedResultRects,[null,null,null,null]])}>
+                                  {T('launch.demo.addRelatedResult')}
+                                </button>}
+                              </>}
+                              {(!selectedShot.sequence || selectedShot.sequence.index === 1) && <>
+                                <label className="flex items-center gap-2 text-micro text-ink sm:col-span-2">
+                                  <input type="checkbox" data-launch-opening-enable
+                                    checked={Boolean(selectedShot.params.demo.opening)}
+                                    onChange={(e) => {
+                                      const opening = e.target.checked ? {text: '', at_s: selectedShot.params.demo.in_s} : null
+                                      const demo = { ...selectedShot.params.demo, opening }
+                                      setDraftBoard(prev => (prev ? patchShotCopy(prev, selectedShot.id, { demo }) : prev))
+                                      setDirtyBoard(true)
+                                    }}
+                                  />
+                                  {T('launch.demo.opening')}
+                                </label>
+                                {selectedShot.params.demo.opening && <>
+                                  <label className="grid gap-1 text-micro text-ink-muted">
+                                    {T('launch.demo.openingText')}
+                                    <Input data-launch-opening-text maxLength={72} value={selectedShot.params.demo.opening.text}
+                                      onChange={e => {
+                                        const demo = { ...selectedShot.params.demo,
+                                          opening: { ...selectedShot.params.demo.opening, text: e.target.value } }
+                                        setDraftBoard(prev => (prev ? patchShotCopy(prev, selectedShot.id, { demo }) : prev))
+                                        setDirtyBoard(true)
+                                      }}
+                                    />
+                                  </label>
+                                  <label className="grid gap-1 text-micro text-ink-muted">
+                                    {T('launch.demo.openingTime')}
+                                    <Input data-launch-opening-time type="number" min={0} step="0.01"
+                                      value={selectedShot.params.demo.opening.at_s ?? ''}
+                                      onChange={e => {
+                                        const demo = { ...selectedShot.params.demo,
+                                          opening: { ...selectedShot.params.demo.opening, at_s: e.target.value === '' ? null : Number(e.target.value) } }
+                                        setDraftBoard(prev => (prev ? patchShotCopy(prev, selectedShot.id, { demo }) : prev))
+                                        setDirtyBoard(true)
+                                      }}
+                                    />
+                                  </label>
+                                  <p className="m-0 text-micro text-ink-muted sm:col-span-2">{T('launch.demo.openingHelp')}</p>
+                                  {!dirtyBoard && selectedShot.params.direction?.opening_reason === 'not_enough_action_read_time' && (
+                                    <p className="m-0 text-micro text-ink-muted sm:col-span-2" data-launch-opening-omitted>{T('launch.demo.openingOmitted')}</p>
+                                  )}
+                                </>}
+                              </>}
+                              <label className="flex items-center gap-2 text-micro text-ink sm:col-span-2">
+                                <input type="checkbox" data-launch-tighten-setup
+                                  checked={selectedShot.params.demo.tighten_setup === true}
+                                  onChange={(e) => {
+                                    const demo = { ...selectedShot.params.demo, tighten_setup: e.target.checked }
+                                    setDraftBoard((prev) => (prev ? patchShotCopy(prev, selectedShot.id, { demo }) : prev))
+                                    setDirtyBoard(true)
+                                  }}
+                                />
+                                {T('launch.demo.tightenSetup')}
+                              </label>
+                            </div>
+                          )}
+                        </div>
+                      </fieldset>
+                    )}
 
                     {EDITABLE_TEXT_FIELDS.filter((k) => typeof selectedShot.params?.[k] === 'string').map((fieldKey) => (
                       <div key={fieldKey} className="space-y-1">

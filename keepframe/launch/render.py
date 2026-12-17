@@ -85,11 +85,200 @@ def _worker(job: dict) -> dict:
     return stats
 
 
+_PRODUCT_MOTION_PROBE = """() => {
+    const b = window.BOARD;
+    return b.shots.filter(s => s.template === 'ui_clip').map(s => {
+        const indices = new Set(), fractions = [], samples = [];
+        const d = s.params?.direction || null, demo = s.params?.demo || {};
+        let positions = [0.12, 0.50, 0.88];
+        if (d?.source === 'editor_annotation' && Number.isFinite(d.action_s)) {
+            const begin = d.play_in_s ?? demo.in_s ?? 0;
+            const src = Math.max(.03, d.play_out_s - begin);
+            const play = Math.min(src, s.dur - d.end_hold_s);
+            const at = sourceTime => (sourceTime - begin) / src * play / s.dur;
+            const focus = at(d.action_s), result = at(d.result_sample_s);
+            // Sample the wide result before the *next* shot's leading
+            // dissolve/slide can obscure the recording.
+            const next = b.shots[b.shots.indexOf(s) + 1];
+            const outSec = next && next.in !== 'cut' ? (next.td ?? .3) : 0;
+            const late = Math.max(0, s.dur - outSec - 1 / b.fps) / s.dur;
+            const firstFrame = 1 / b.fps / s.dur;
+            positions = [Math.max(.025, firstFrame), Math.max(.04, Math.min(.92, focus)),
+                         Math.max(.04, Math.min(.92, result)), late];
+            if (d.panel_handoff) {
+                const lastPair = Math.max(0, d.panel_handoff.from_s - 1 / b.fps);
+                positions.push(lastPair / s.dur);
+            }
+            if (d.detail) {
+                const normalEnd = Math.max(0, (d.detail.context_fade_from_s ?? d.detail.motion_from_s ?? d.detail.start_s) - 1 / b.fps);
+                positions.push(normalEnd / s.dur);
+            }
+        }
+        for (const position of positions) {
+            const frame = Math.min(Math.ceil((s.start + s.dur) * b.fps) - 1,
+                                   Math.round((s.start + s.dur * position) * b.fps));
+            if (samples.some(sample => sample.frame === frame)) continue;
+            window.__seek(frame);
+            const images = [...document.getElementById(s.id).querySelectorAll('img[data-demo-frame]:not([hidden])')];
+            const visibleViews = [];
+            for (const image of images) {
+                if (!image.complete || !image.naturalWidth) continue;
+                let visible = true;
+                for (let node = image; node && node.id !== 'stage'; node = node.parentElement) {
+                    const css = getComputedStyle(node);
+                    if (css.visibility !== 'visible' || css.display === 'none' || +css.opacity < 0.65) visible = false;
+                }
+                const r = image.getBoundingClientRect(), media = image.closest('.kf-demo-media');
+                const rect = media.getBoundingClientRect();
+                const x0 = Math.max(0, r.left, rect.left), y0 = Math.max(0, r.top, rect.top);
+                const x1 = Math.min(b.size[0], r.right, rect.right), y1 = Math.min(b.size[1], r.bottom, rect.bottom);
+                const fraction = Math.max(0,x1-x0)*Math.max(0,y1-y0)/(b.size[0]*b.size[1]);
+                if (!visible || fraction < (d?.paired_panels ? .055 : .10)) continue;
+                const view = media.dataset.sourcePane || "single";
+                const pane = d?.paired_panels?.find(p => p.role === view);
+                const detail = media.dataset.resultDetail === '1';
+                const protectedRect = pane?.protected_rect ?? d?.present_frame?.protected_rect
+                    ?? (detail ? d.detail?.protected_rect : d?.keep_rect);
+                let retained = 1;
+                if (protectedRect) {
+                    const [kx,ky,kw,kh] = protectedRect;
+                    const left = r.left+kx*r.width, top = r.top+ky*r.height;
+                    const w = kw*r.width, h = kh*r.height;
+                    const seenW = Math.max(0,Math.min(x1,left+w)-Math.max(x0,left));
+                    const seenH = Math.max(0,Math.min(y1,top+h)-Math.max(y0,top));
+                    retained=Math.min(1,seenW*seenH/Math.max(1e-6,w*h));
+                }
+                visibleViews.push({fraction,index:image.dataset.demoFrame,sample:{frame,view,
+                    box:[Math.ceil(x0),Math.ceil(y0),Math.floor(x1),Math.floor(y1)],
+                    source_index:Number(image.dataset.demoFrame),
+                    plane:[r.left,r.top,r.right,r.bottom],
+                    camera_scale:Number(image.closest('.kf-demo-camera')?.dataset.focusScale||1),
+                    editor_effect:image.closest('.kf-demo-camera')?.dataset.editorEffect==='1',
+                    protected_fraction:+retained.toFixed(4),result_detail:detail}});
+            }
+            if (visibleViews.length !== (d?.paired_panels?.length || 1) ||
+                new Set(visibleViews.map(v=>v.index)).size !== 1) continue;
+            fractions.push(visibleViews.reduce((a,v)=>a+v.fraction,0));
+            indices.add(visibleViews[0].index);
+            samples.push(...visibleViews.map(v=>v.sample));
+        }
+        let detail = null;
+        if (d?.detail) {
+            const next = b.shots[b.shots.indexOf(s) + 1];
+            const boundary = Math.ceil(next.start * b.fps - 1e-7);
+            const start = Math.ceil((s.start + d.detail.start_s) * b.fps);
+            const final = Math.round(b.duration * b.fps) - 1;
+            const expected = [[start,false], [boundary-1,false], [boundary,true], [final,true]]
+                .filter(([frame],i,all) => frame>=start && frame<=final
+                    && all.findIndex(([f])=>f===frame)===i);
+            const proof = [];
+            for (const [frame, close] of expected) {
+                window.__seek(frame);
+                const root = document.getElementById(close ? next.id : s.id);
+                const image = root.querySelector(close ? 'img[data-witness-handoff]' : '.kf-demo-media img:not([hidden])');
+                const view = image?.closest('.kf-demo-media');
+                if (!image?.complete || !image.naturalWidth || !view || (!close && view.dataset.resultDetail !== '1')) continue;
+                const a = view.getBoundingClientRect(), surface = image.getBoundingClientRect();
+                const [rx,ry,rw,rh] = d.detail.protected_rect;
+                const box = [Math.ceil(surface.left+rx*surface.width), Math.ceil(surface.top+ry*surface.height),
+                             Math.floor(surface.left+(rx+rw)*surface.width), Math.floor(surface.top+(ry+rh)*surface.height)];
+                if (box[0] < Math.floor(a.left) || box[1] < Math.floor(a.top)
+                    || box[2] > Math.ceil(a.right) || box[3] > Math.ceil(a.bottom)) continue;
+                if (+getComputedStyle(root).opacity < .97 || +getComputedStyle(image).opacity < .97) continue;
+                proof.push({frame, box, src:image.getAttribute('src')});
+            }
+            const before = proof.find(p=>p.frame===boundary-1);
+            const after = proof.find(p=>p.frame===boundary);
+            const end = proof.find(p=>p.frame===final);
+            const same = proof.length === expected.length && proof.length >= 3 &&
+                         before && after && end && before.src === after.src && after.src === end.src &&
+                         proof.every(p => p.box.every((v,i) => Math.abs(v-proof[0].box[i])<=1));
+            detail = {required_read_s:d.outcome_read_s, ready_s:start/b.fps, held_s:(final-start+1)/b.fps,
+                      same_surface:same, samples:proof.map(({frame,box})=>({frame,box}))};
+        }
+        let pairedOutcome = null;
+        if (d?.paired_close) {
+            const following = b.shots[b.shots.indexOf(s)+1];
+            const boundary = Math.ceil(following.start*b.fps-1e-7);
+            const start = Math.ceil((s.start+d.result_sample_s-d.play_in_s)*b.fps-1e-7);
+            const final = Math.round(b.duration*b.fps)-1;
+            const points = [[start,false],[boundary-1,false],[boundary,true],[final,true]]
+                .filter(([f],i,all) => f>=start && f<=final && all.findIndex(p=>p[0]===f)===i);
+            pairedOutcome = d.paired_close.panes.map(pane => {
+                const proof = [];
+                for (const [frame,closing] of points) {
+                    window.__seek(frame);
+                    const root = document.getElementById(closing ? following.id : s.id);
+                    const selector = `[data-source-pane="${pane.role}"] img`;
+                    const image = root.querySelector(closing ? selector : selector+":not([hidden])");
+                    if (!image?.complete || !image.naturalWidth || +getComputedStyle(root).opacity < .97) continue;
+                    const r = image.getBoundingClientRect();
+                    const view = image.closest(".kf-demo-media").getBoundingClientRect();
+                    const [x,y,w,h] = pane.protected_rect;
+                    const box = [Math.ceil(r.left+x*r.width),Math.ceil(r.top+y*r.height),
+                                 Math.floor(r.left+(x+w)*r.width),Math.floor(r.top+(y+h)*r.height)];
+                    if (box[0]<Math.floor(view.left) || box[1]<Math.floor(view.top)
+                        || box[2]>Math.ceil(view.right) || box[3]>Math.ceil(view.bottom)) continue;
+                    proof.push({frame,box,src:image.getAttribute("src")});
+                }
+                const prev=proof.find(p=>p.frame===boundary-1), next=proof.find(p=>p.frame===boundary);
+                const end=proof.find(p=>p.frame===final);
+                const same=proof.length===points.length && proof.length>=3 && prev && next && end &&
+                           prev.src===next.src && next.src===end.src &&
+                           proof.every(p=>p.box.every((v,i)=>Math.abs(v-proof[0].box[i])<=1));
+                return {role:pane.role,required_read_s:d.outcome_read_s,ready_s:start/b.fps,held_s:(final-start+1)/b.fps,
+                        same_surface:same,samples:proof.map(({frame,box})=>({frame,box}))};
+            });
+        }
+        let panel = null;
+        if (d?.panel_handoff) {
+            const h = d.panel_handoff;
+            const next = b.shots.find(n => n.id === h.next_shot);
+            const boundary = Math.ceil(next.start * b.fps - 1e-7);
+            const expected = [
+                [Math.floor((s.start + h.from_s) * b.fps), false],
+                [Math.round((s.start + (h.motion_s + h.until_s)/2) * b.fps), false],
+                [boundary-1, false],
+                [boundary, true],
+            ];
+            const proof = [];
+            for (const [frame, incoming] of expected) {
+                window.__seek(frame);
+                const root = document.getElementById(incoming ? next.id : s.id);
+                const sel = incoming ? '.kf-demo-media img:not([hidden])' : '[data-source-pane="result"] img';
+                const image = root.querySelector(sel);
+                const view = image?.closest('.kf-demo-media');
+                if (!image?.complete || !image.naturalWidth || !view || +getComputedStyle(root).opacity < .97
+                    || +getComputedStyle(view).opacity < .97) continue;
+                const a = view.getBoundingClientRect(), surface = image.getBoundingClientRect();
+                if (Math.abs((surface.width/surface.height)/(image.naturalWidth/image.naturalHeight)-1) > .012) continue;
+                const [x,y,w,h] = d.paired_panels[1].protected_rect;
+                const box = [Math.ceil(surface.left+x*surface.width), Math.ceil(surface.top+y*surface.height),
+                             Math.floor(surface.left+(x+w)*surface.width), Math.floor(surface.top+(y+h)*surface.height)];
+                if (box[0] < Math.floor(a.left) || box[1] < Math.floor(a.top)
+                    || box[2] > Math.ceil(a.right) || box[3] > Math.ceil(a.bottom)) continue;
+                proof.push({frame,box});
+            }
+            const previous = proof.find(p => p.frame === boundary-1);
+            const following = proof.find(p => p.frame === boundary);
+            panel = {boundary, samples: proof,
+                     same_view: proof.length === 4 && previous && following &&
+                     following.box.every((v,i) => Math.abs(v - previous.box[i]) <= 1)};
+        }
+        return {shot_id: s.id, visible_samples: fractions.length, distinct_frames: indices.size, samples,
+                min_visible_fraction: fractions.length ? +Math.min(...fractions).toFixed(4) : 0,
+                ...(detail ? {detail} : {}), ...(panel ? {panel_handoff:panel} : {}),
+                ...(pairedOutcome ? {paired_outcome:pairedOutcome} : {})};
+    });
+}"""
+
+
 def probe(html: Path, size, gpu: bool = True) -> dict:
     from playwright.sync_api import sync_playwright
     with sync_playwright() as p:
         browser, page = _open(p, html, size, gpu)
         info = page.evaluate("({events: window.__events, duration: window.__duration, messages: window.__messages})")
+        info["product_motion"] = page.evaluate(_PRODUCT_MOTION_PROBE)
         info["gpu"] = page.evaluate("""() => { const c = document.createElement('canvas').getContext('webgl');
             const d = c && c.getExtension('WEBGL_debug_renderer_info'); return d ? c.getParameter(d.UNMASKED_RENDERER_WEBGL) : null; }""")
         browser.close()
@@ -140,6 +329,7 @@ def render(html: Path, size, fps: float, duration: float, out_dir: Path, *, work
                 stats[k] += s[k]
     stats.update(render_s=round(time.time() - t0, 1), workers=len(jobs), gpu_renderer=info.get("gpu"))
     result = {"frames_dir": str(frames_dir), "events": info["events"], "messages": info["messages"],
+              "product_motion": info["product_motion"],
               "duration": duration, "fps": fps, "stats": stats}
     (out_dir / "render.json").write_text(json.dumps(result, indent=1), encoding="utf-8")
     return result

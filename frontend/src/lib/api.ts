@@ -163,10 +163,17 @@ export interface LaunchShot {
   in?: string
   dir?: string
   td?: number
+  sequence?: { group: string; index: number; count: number }
   params: Record<string, any>
+  evidence?: {
+    reference?: { source: string; shot_index: number; interval_s: [number, number] }
+    product?: { source: string; clip_id: string; duration_s: number; frame_count: number }
+  }
 }
 
 export interface LaunchStoryboard {
+  workflow?: { layout: string; alternatives: string[]; requested_duration_s: number; planned_duration_s: number;
+    unused_duration_s: number; omitted_clip_ids: string[] }
   size: number[]
   fps: number
   duration: number
@@ -185,6 +192,7 @@ export interface VerificationReport {
     dead_air_frac?: number
     dead_air_ok?: boolean
     audio?: { has_audio?: boolean; lufs?: number | null }
+    demo_read_failures?: { shot: string; phase: 'action' | 'outcome'; held: number; need: number }[]
   }
   style_fidelity?: {
     checked?: boolean
@@ -194,6 +202,17 @@ export interface VerificationReport {
     camera_share_gap?: number
   }
   originality?: { originality_score?: number; ok?: boolean }
+  native_readability?: {
+    checked: boolean
+    ok: boolean
+    labels: { shot_id: string; phase: 'action' | 'outcome'; text: string; state: string; display_width_px: number }[]
+  }
+  product_motion?: {
+    checked: boolean
+    required: boolean
+    ok: boolean
+    shots: { shot_id: string; visible_samples: number; distinct_frames: number; min_visible_fraction: number }[]
+  }
   brand?: {
     brand_name?: string | null
     brand_name_present?: boolean

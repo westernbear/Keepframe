@@ -1,0 +1,304 @@
+// Play an approved product recording, not a reconstructed interaction from the reference.
+(() => {
+  const {W, H, U, PORTRAIT, SHOTS, el, esc, after, clamp, showAtZero, placeRecordedDetail} = KF;
+  const css = el("style", "", document.head);
+  css.textContent = `
+.kf-demo{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;
+  gap:calc(20px * var(--U));padding:4%;box-sizing:border-box}
+.kf-demo-title{font-family:var(--fh);font-weight:var(--hw);font-size:calc(48px * var(--U));line-height:1.12;text-align:center}
+.kf-demo-media{position:relative;flex:none;overflow:hidden;border-radius:calc(18px * var(--U));background:var(--surface);
+  box-shadow:0 calc(18px * var(--U)) calc(60px * var(--U)) rgba(0,0,0,.21);outline:1px solid var(--line)}
+.kf-demo-camera{position:absolute;inset:0;transform-origin:0 0}
+.kf-demo-focus{position:absolute;pointer-events:none;border-radius:calc(8px * var(--U));
+  outline:var(--cue-stroke,2px) solid transparent;opacity:0}
+.kf-attention-corner{position:absolute;width:min(18%,calc(26px * var(--U)));height:min(28%,calc(21px * var(--U)));
+  color:#f7f9f7;border:0 solid currentColor;filter:drop-shadow(0 0 max(1px,calc(2px * var(--U))) rgba(9,13,18,.9));
+  box-sizing:border-box}
+.kf-attention-corner.tl,.kf-attention-corner.tr{top:calc(-1 * var(--cue-gap,1px));border-top-width:var(--cue-stroke,2px)}
+.kf-attention-corner.bl,.kf-attention-corner.br{bottom:calc(-1 * var(--cue-gap,1px));border-bottom-width:var(--cue-stroke,2px)}
+.kf-attention-corner.tl,.kf-attention-corner.bl{left:calc(-1 * var(--cue-gap,1px));border-left-width:var(--cue-stroke,2px)}
+.kf-attention-corner.tr,.kf-attention-corner.br{right:calc(-1 * var(--cue-gap,1px));border-right-width:var(--cue-stroke,2px)}
+.kf-demo-media img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
+.kf-demo-media img[hidden]{display:none}
+.kf-demo-caption{font-family:var(--fb);color:var(--fg);font-size:max(12px, calc(36px * var(--U)));line-height:1.15;text-align:center;
+  max-width:90%}
+`;
+  const number = (v, fallback) => typeof v === "number" && Number.isFinite(v) ? v : fallback;
+  const ease = t => { const v = clamp(t, 0, 1); return v * v * (3 - 2 * v); };
+
+  function captionNearPanel(caption, panel) {
+    if (!caption) return;
+    const [x, y, width, height] = panel.viewport;
+    const side = panel.layout === "side";
+    Object.assign(caption.style, {position: "absolute",
+      left: side ? "64%" : "8%", right: side ? "6%" : "8%", bottom: "",
+      top: side ? "36%" : `${Math.min(.8, y + height + .055) * 100}%`,
+      textAlign: side ? "left" : "center"});
+  }
+
+  SHOTS.ui_clip = (root, p, c) => {
+    showAtZero(root, c);
+    const sub = gsap.timeline();
+    const cl = p.clip || {};
+    const frames = (Array.isArray(cl.frames) ? cl.frames : []).slice(0, 90);
+    const duration = number(cl.duration, 0);
+    if (frames.length < 2 || duration <= 0 || !(cl.w > 0 && cl.h > 0)) {
+      window.__messages.push({code: "demo_clip_missing", text: "No usable product recording in " + root.id});
+      return sub;
+    }
+
+    const wrap = el("div", "kf-demo", root);
+    const title = p.headline ? el("div", "kf-demo-title", wrap, esc(p.headline)) : null;
+    const media = el("div", "kf-demo-media", wrap);
+    const aspect = cl.w / cl.h;
+    const maxH = H * (p.headline ? 0.70 : 0.79);
+    const w = Math.min(W * (PORTRAIT ? 0.92 : 0.88), maxH * aspect);
+    media.style.width = w + "px";
+    media.style.height = w / aspect + "px";
+
+    const camera = el("div", "kf-demo-camera", media);
+    const images = frames.map((src, i) => {
+      const img = el("img", "", camera);
+      img.alt = "";
+      img.dataset.demoFrame = i;
+      img.hidden = i !== 0;
+      img.src = src;
+      return img;
+    });
+    const demo = p.demo || {};
+    // Only the director's bounded editor annotation can move this camera.
+    // All times remain in source seconds, safe on reverse seek.
+    const direction = p.direction?.source === "editor_annotation" ? p.direction : null;
+    const present = direction?.present_frame?.view_mode === "fixed_control_panel" ? direction.present_frame : null;
+    const paired = direction?.paired_panels?.length === 2 ? direction.paired_panels : null;
+    const handoff = paired ? direction.panel_handoff : null;
+    const begin = clamp(number(direction?.play_in_s, number(demo.in_s, 0)), 0, duration);
+    const finish = clamp(number(direction?.play_out_s, number(demo.out_s, duration)), begin, duration);
+    const declared = number(demo.outcome_at_s, null);
+    const times = Array.isArray(cl.frame_times_s) ? cl.frame_times_s.slice(0, frames.length) : [];
+    const timed = times.length === frames.length
+      && times.every((x, i) => Number.isFinite(x) && (!i || x > times[i - 1]));
+    const sampledOutcome = declared !== null && timed ? times.find(t => t >= declared - 1e-6 && t <= finish) : undefined;
+    const outcomeAt = clamp(number(sampledOutcome, declared ?? finish), begin, finish);
+    const indexAt = sec => {
+      if (!timed) return clamp(Math.floor(sec / duration * frames.length), 0, frames.length - 1);
+      let lo = 0, hi = times.length;
+      while (lo < hi) {
+        const mid = (lo + hi) >>> 1;
+        if (times[mid] <= sec + 1e-6) lo = mid + 1;
+        else hi = mid;
+      }
+      return Math.max(0, lo - 1);
+    };
+    const outro = clamp(number(direction?.end_hold_s, number(demo.end_hold_s, 0.25)), 0,
+                       Math.min(2.5, Math.max(0, c.dur - 0.30)));
+    const play = Math.max(0.03, Math.min(finish - begin, c.dur - outro));
+    const playback = {sec: begin};
+    const box = direction?.focus_rect;
+    const action = number(direction?.action_s, null);
+    const focusValid = action !== null && Array.isArray(box) && box.length === 4 && box.every(Number.isFinite);
+    if (focusValid) {
+      const [x, y, bw, bh] = box;
+      const [kx, ky, kw, kh] = direction.keep_rect || [0, 0, 1, 1];
+      const max = present || paired || direction?.detail?.motion_from_s != null ? 1
+        : clamp(Math.min(1.30, .98 / kw, .98 / kh, .94 / bw, .94 / bh), 1, 1.30);
+      const guide = el("div", "kf-demo-focus", camera);
+      guide.setAttribute("aria-hidden", "true");
+      guide.dataset.cueKind = "editorial";
+      for (const corner of ["tl","tr","bl","br"]) el("i", "kf-attention-corner "+corner, guide);
+      const stroke = clamp(Math.round(W / 160), 2, 9);
+      const room = Math.min(x*w, (1-x-bw)*w, y*w/aspect, (1-y-bh)*w/aspect);
+      guide.style.setProperty("--cue-stroke", `${stroke}px`);
+      guide.style.setProperty("--cue-gap", `${Math.max(0,Math.min(2,room-stroke-1))}px`);
+      Object.assign(guide.style, {left:`${x * 100}%`, top:`${y * 100}%`,
+                                    width:`${bw * 100}%`, height:`${bh * 100}%`});
+      const leadWide = Math.min(.12, (action - begin) * .25);
+      const prepare = Math.max(begin + leadWide, action - .42);
+      const sustain = Math.min(outcomeAt, action + .10);
+      const recover = direction?.detail
+        ? Math.min(finish, outcomeAt + .037)
+        : Math.min(finish, Math.max(sustain + .26, Math.min(outcomeAt + .12, sustain + .44)));
+      after.push(() => {
+        const t = playback.sec;
+        const amount = t <= action
+          ? ease((t - prepare) / Math.max(.05, action - prepare))
+          : 1 - ease((t - sustain) / Math.max(.05, recover - sustain));
+        const zoom = 1 + (max - 1) * amount;
+        // Keep the entire annotated rectangle visible, including near left/right
+        // edges. Transform the recorded pixels only; never draw a cursor or a press.
+        const tx = clamp((.5 - (x + bw / 2) * max) * amount,
+                         Math.max(1 - zoom, -kx * zoom), Math.min(0, 1 - (kx + kw) * zoom));
+        const ty = clamp((.5 - (y + bh / 2) * max) * amount,
+                         Math.max(1 - zoom, -ky * zoom), Math.min(0, 1 - (ky + kh) * zoom));
+        camera.style.transform = `translate3d(${tx * w}px,${ty * w / aspect}px,0) scale(${zoom})`;
+        camera.dataset.focusScale = zoom.toFixed(4);
+        // Prepare the eye before an instant native action. Do not add a cursor
+        // or press feedback, and stop when the real recorded outcome arrives.
+        const attention = direction.attention || {};
+        const entering = number(attention.prepare_s, prepare);
+        const readable = number(attention.readable_s, action);
+        const leave = number(attention.release_s, Math.min(outcomeAt,action+.20));
+        const steady = ease((t-entering)/Math.max(.025,readable-entering));
+        const fadeStart = Math.min(leave, action+.035);
+        const fade = t <= fadeStart ? 1 : 1 - ease((t-fadeStart)/Math.max(.03,leave-fadeStart));
+        const cue = t >= outcomeAt-1e-6 || t >= leave-1e-6 ? 0 : steady*fade;
+        camera.dataset.editorEffect = amount > .023 || cue > .023 ? "1" : "0";
+        guide.style.opacity = (cue * .93).toFixed(3);
+      });
+    } else {
+      camera.dataset.focusScale = "1";
+    }
+    let shown = 0;
+    const caption = (p.label || demo.action || demo.outcome) ? el("div", "kf-demo-caption", wrap) : null;
+    let secondImage = null, secondMedia = null, secondCamera = null;
+    if (paired) {
+      media.dataset.sourcePane = "control";
+      placeRecordedDetail(media,camera,paired[0]);
+      secondMedia = el("div", "kf-demo-media", wrap);
+      secondMedia.dataset.sourcePane = "result";
+      secondCamera = el("div", "kf-demo-camera", secondMedia);
+      secondImage = el("img","",secondCamera);
+      secondImage.alt = "";
+      secondImage.src = frames[0];
+      secondImage.dataset.demoFrame = "0";
+      placeRecordedDetail(secondMedia,secondCamera,paired[1]);
+      if (title) title.hidden = true;
+      if (caption) Object.assign(caption.style,{position:"absolute",left:"8%",right:"8%",bottom:"7%"});
+      if (direction?.paired_close && caption) {
+        const [x,y,width,height] = direction.paired_close.copy_viewport;
+        Object.assign(caption.style,{left:`${x*100}%`,width:`${width*100}%`,right:"",
+          top:`${(y+Math.min(.025,height/3))*100}%`,bottom:""});
+      }
+      if (handoff) {
+        const clock = {sec: 0};
+        sub.fromTo(clock, {sec: 0}, {sec: c.dur, duration: c.dur, ease: "none"}, 0);
+        after.push(() => {
+          const {from_s: start, motion_s: move, until_s: end, target} = handoff;
+          const old = paired[1];
+          const amount = ease((clock.sec - move) / Math.max(.04, end - move));
+          const mix = (a, b) => a.map((v, i) => v + (b[i] - v) * amount);
+          const crop = mix(old.crop, target.crop);
+          const oldScale = old.viewport[2] * W / (old.crop[2] * cl.w);
+          const targetScale = target.viewport[2] * W / (target.crop[2] * cl.w);
+          const scale = oldScale + (targetScale - oldScale) * amount;
+          const viewport = mix(old.viewport, target.viewport);
+          viewport[2] = scale * crop[2] * cl.w / W;
+          viewport[3] = scale * crop[3] * cl.h / H;
+          const fit = {viewport, crop, layout: target.layout};
+          media.style.opacity = String(1 - ease((clock.sec - start) / Math.max(.04, move - start)));
+          secondMedia.dataset.handoffMoving = clock.sec + 1e-6 >= start ? "1" : "0";
+          placeRecordedDetail(secondMedia, secondCamera, fit);
+          captionNearPanel(caption, fit);
+        });
+      }
+    }
+    if (present) {
+      placeRecordedDetail(media,camera,present);
+      if (title) title.hidden = true;
+      if (direction?.panel_handoff_entry || present.compound_native) captionNearPanel(caption, present);
+      else if (caption) {
+        const side = present.layout === "side";
+        Object.assign(caption.style,{position:"absolute",left:side?"64%":"8%",right:side?"6%":"8%",
+          bottom:side?"33%":"6%",textAlign:side?"left":"center"});
+      }
+    }
+    sub.fromTo(playback, {sec: begin}, {sec: finish, duration: play, ease: "none"}, 0);
+    sub.set({}, {}, c.dur);
+    after.push(() => {
+      const index = indexAt(playback.sec);
+      if (index !== shown) {
+        images[shown].hidden = true;
+        images[index].hidden = false;
+        shown = index;
+      }
+      if (secondImage && secondImage.dataset.demoFrame !== String(index)) {
+        secondImage.src = frames[index];
+        secondImage.dataset.demoFrame = String(index);
+      }
+      const ended = declared !== null && timed
+        ? sampledOutcome !== undefined && times[index] + 1e-6 >= outcomeAt
+        : playback.sec >= outcomeAt - 0.001;
+      if (present) media.dataset.resultDetail = ended ? "1" : "0";
+      if (caption) {
+        const opening = direction?.opening;
+        // An editor-approved reason to care can preface the action, but the
+        // acting footage and timed outcome remain the same native pixels.
+        const phase = ended ? "outcome" : opening && playback.sec < opening.end_s
+          ? (playback.sec + 1e-6 >= opening.start_s ? "opening" : "") : "action";
+        const text = phase === "opening" ? opening.text : phase ? (demo[phase] || p.label || "") : "";
+        caption.dataset.demoPhase = text ? phase : "";
+        caption.textContent = String(text).slice(0, 72);
+      }
+    });
+    const detail = direction?.detail;
+    if (detail && !present) {
+      const clock = {sec:0};
+      sub.fromTo(clock, {sec:0}, {sec:c.dur, duration:c.dur,ease:"none"}, 0);
+      const start = detail.motion_from_s ?? detail.start_s;
+      const fadeFrom = detail.context_fade_from_s ?? start;
+      const retire = detail.edge_transition === "retire_context";
+      const context = retire ? el("div","kf-demo-media kf-demo-context", wrap) : null;
+      const contextFrame = context ? el("img","",context) : null;
+      if (context) {
+        context.setAttribute("aria-hidden","true");
+        Object.assign(context.style,{position:"absolute",opacity:"0",pointerEvents:"none",zIndex:"0"});
+        media.style.zIndex = "1";
+      }
+      after.push(() => {
+        const active = clock.sec >= fadeFrom - 1e-6;
+        const settled = clock.sec >= detail.start_s - 1e-6;
+        media.dataset.resultDetail = settled ? "1" : "0";
+        Object.assign(media.style,{position:"relative",left:"",top:"",width:w+"px",height:w/aspect+"px",
+                                   borderRadius:"",boxShadow:"",outline:""});
+        Object.assign(camera.style,{left:"",top:"",width:"",height:""});
+        if (caption) caption.style.visibility = active ? "hidden" : "";
+        if (title) title.style.visibility = active ? "hidden" : "";
+        if (context) {
+          if (contextFrame.getAttribute("src")!==frames[shown]) contextFrame.src = frames[shown];
+          if (!active || settled) context.style.opacity = "0";
+        }
+        if (!active) return;
+
+        camera.style.transform = "none";
+        camera.dataset.editorEffect = "1";
+        camera.dataset.focusScale = "1";
+        if (settled) {
+          placeRecordedDetail(media,camera,detail);
+          return;
+        }
+        // The protected pixels start and end at measured original coordinates.
+        // Never render a newly reconstructed button, label, or pointer.
+        const original = media.getBoundingClientRect(), rootBox = root.getBoundingClientRect();
+        const ox = original.left-rootBox.left, oy = original.top-rootBox.top;
+        const amount = ease((clock.sec-start)/(detail.start_s-start));
+        const lerp = (a,b) => a + amount*(b-a);
+        const [vx,vy,vw,vh] = detail.viewport;
+        const [cx,cy,cw,ch] = detail.crop;
+        const targetW = vw*W/cw, targetH = vh*H/ch;
+        if (context) {
+          const progress = ease((clock.sec-fadeFrom)/Math.max(.01,start-fadeFrom));
+          Object.assign(context.style,{left:`${ox}px`,top:`${oy}px`,width:`${original.width}px`,
+            height:`${original.height}px`,opacity:String(1-progress)});
+          // While the surrounding context fades, the selected original pixels
+          // do not move or gain an artificial border. Then move the whole crop.
+          media.style.outline = "none";
+          media.style.boxShadow = "none";
+          media.style.borderRadius = `${amount*18*U}px`;
+          placeRecordedDetail(media,camera,{crop:detail.crop,viewport:[
+            lerp(ox+cx*original.width,vx*W)/W,lerp(oy+cy*original.height,vy*H)/H,
+            lerp(cw*original.width,vw*W)/W,lerp(ch*original.height,vh*H)/H]});
+          return;
+        }
+        // A quiet periphery can use a continuous aperture without a fade.
+        // Interpolate the physical viewport and original image plane: no distortion.
+        const x = lerp(ox,vx*W), y = lerp(oy,vy*H);
+        const fw = lerp(original.width,vw*W), fh = lerp(original.height,vh*H);
+        const iw = lerp(original.width,targetW), ih = lerp(original.height,targetH);
+        const ix = lerp(ox,vx*W-cx*targetW), iy = lerp(oy,vy*H-cy*targetH);
+        placeRecordedDetail(media,camera,{viewport:[x/W,y/H,fw/W,fh/H],
+          crop:[(x-ix)/iw,(y-iy)/ih,fw/iw,fh/ih]});
+      });
+    }
+    return sub;
+  };
+})();

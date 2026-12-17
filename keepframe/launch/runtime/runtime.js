@@ -6,7 +6,7 @@
   const PORTRAIT = H > W, U = Math.min(W, H) / 1080 * (PORTRAIT ? 1.3 : 1);
   const stage = document.getElementById("stage");
   const tl = gsap.timeline({paused: true});
-  const events = [], after = [];
+  const events = [], after = [], loaded = [];
   gsap.registerPlugin(CustomEase);
   const TM = T.motion || {};
   CustomEase.create("kfOut", TM.ease_out || "M0,0 C0.16,1 0.3,1 1,1");          // expo-like settle used by most entrances
@@ -193,20 +193,22 @@
     if (p.title) { head = words(cam, p.title, "h2 above"); revealWords(sub, head, 0, {dur: 0.6}); }
     const grid = el("div", "grid", cam);
     const items = p.items.slice(0, PORTRAIT ? 3 : 4);
+    const rate = Math.min(1, c.dur / 2.2);
     items.forEach((it, i) => {
       const card = el("div", "card", grid);
       el("div", "icon", card, icon(it.icon));
       el("div", "ctitle", card, esc(it.title));
       if (it.body) el("div", "cbody", card, esc(it.body));
-      const t = 0.3 + i * 0.14;
+      const t = (0.3 + i * 0.14) * rate, enter = 0.8 * rate;
       sub.fromTo(card, {y: 90 * U, opacity: 0, rotationX: -25, scale: 0.92},
-        {y: 0, opacity: 1, rotationX: 0, scale: 1, duration: 0.8, ease: "back.out(1.3)"}, t);
-      sub.to(card, {y: -10 * U * (i % 2 ? 1 : -1), duration: c.dur - t - 0.8, ease: "sine.inOut", immediateRender: false}, t + 0.8);
+        {y: 0, opacity: 1, rotationX: 0, scale: 1, duration: enter, ease: "back.out(1.3)"}, t);
+      sub.to(card, {y: -10 * U * (i % 2 ? 1 : -1), duration: Math.max(0, c.dur - t - enter), ease: "sine.inOut", immediateRender: false}, t + enter);
       c.ev(t + 0.05, "pop", -9, (i / Math.max(1, items.length - 1) - 0.5) * 0.6);
     });
     drift(sub, cam, c.dur, 0.03);
     return sub;
   };
+  SHOTS.grid_reveal = SHOTS.features; // director uses this name for its short-form grid
 
   SHOTS.stat = (root, p, c) => {
     const sub = gsap.timeline();
@@ -336,8 +338,167 @@
     return sub;
   };
 
+  function placeRecordedDetail(view, source, detail) {
+    const [x,y,w,h] = detail.viewport;
+    const [cx,cy,cw,ch] = detail.crop;
+    Object.assign(view.style,{position:"absolute",left:`${x*W}px`,top:`${y*H}px`,
+      width:`${w*W}px`,height:`${h*H}px`});
+    Object.assign(source.style,{position:"absolute",left:`${-cx/cw*w*W}px`,top:`${-cy/ch*h*H}px`,
+      width:`${w/cw*W}px`,height:`${h/ch*H}px`});
+  }
+
+  function recordedOutcomeClose(root, p, c, sub) {
+    const detail = p.handoff.detail;
+    const view = el("div", "kf-witness-carry kf-demo-media", root);
+    const surface = el("div", "kf-demo-camera", view);
+    const image = el("img", "", surface);
+    image.src = p.handoff.frame;
+    image.alt = "";
+    image.dataset.witnessHandoff = "1";
+    placeRecordedDetail(view,surface,detail);
+    const stack = detail.layout === "stack";
+    const words = el("div", "kf-detail-close", root);
+    Object.assign(words.style,{position:"absolute",left:stack?"8%":"64%",right:stack?"8%":"5%",
+      top:stack?`${Math.max(.51,detail.viewport[1]+detail.viewport[3]+.065)*100}%`:"19%",bottom:stack?"9%":"19%",display:"flex",flexDirection:"column",justifyContent:"center",
+      gap:`${Math.max(8, 18*U)}px`,textAlign:stack?"center":"left"});
+    if (detail.copy_viewport) {
+      const [x,y,w,h] = detail.copy_viewport;
+      Object.assign(words.style,{left:`${100*x}%`,top:`${100*y}%`,right:"",bottom:"",
+        width:`${100*w}%`,height:`${100*h}%`});
+    }
+    let brand = null;
+    if (p.name) {
+      brand=el("div","kf-witness-brand",words);
+      brand.textContent=p.name;
+      Object.assign(brand.style,{fontFamily:"var(--fb)",fontWeight:"700",fontSize:`${Math.max(13,42*U)}px`,
+        letterSpacing:".025em",color:"var(--fg)",opacity:".82",overflowWrap:"anywhere",flexShrink:0});
+    }
+    const line=el("div", "kf-witness-takeaway", words);
+    line.textContent=p.payoff.editor_takeaway;
+    line.dataset.witnessTakeaway="1";
+    Object.assign(line.style,{fontFamily:"var(--fh)",fontWeight:"740",
+      fontSize:`${Math.max(20, (stack?77:71)*U)}px`,lineHeight:"1.06",textWrap:"balance",overflowWrap:"anywhere",color:"var(--fg)",flexShrink:0});
+    if (detail.copy_viewport) loaded.push(() => {
+      const originalLine = parseFloat(line.style.fontSize);
+      const originalBrand = brand ? parseFloat(brand.style.fontSize) : 0;
+      for (const f of [1, .96, .92, .88, .84, .80, .76]) {
+        line.style.fontSize = `${Math.max(20,originalLine*f)}px`;
+        if (brand) brand.style.fontSize = `${Math.max(13,originalBrand*f)}px`;
+        const textH = line.getBoundingClientRect().height + (brand ? brand.getBoundingClientRect().height : 0);
+        const gap = brand ? parseFloat(getComputedStyle(words).gap) : 0;
+        if (textH + gap + 8*U <= words.getBoundingClientRect().height) break;
+      }
+    });
+    sub.fromTo(words,{opacity:0,y:7*U},{opacity:1,y:0,duration:.22,ease:"kfOut"},.05);
+    sub.set({}, {}, c.dur);
+    return sub;
+  }
+
+  function recordedPairedClose(root,p,c,sub) {
+    const layout = p.handoff.paired;
+    const typeU = U * (layout.copy_type_scale || 1);
+    for (const pane of layout.panes) {
+      const view = el("div","kf-demo-media",root);
+      view.dataset.sourcePane = pane.role;
+      const surface = el("div","kf-demo-camera",view);
+      const img = el("img","",surface);
+      img.src = p.handoff.frame;
+      img.dataset.witnessHandoff = "1";
+      img.alt = "";
+      placeRecordedDetail(view,surface,pane);
+    }
+    const [x,y,w,h] = layout.copy_viewport;
+    const words = el("div","kf-detail-close",root);
+    Object.assign(words.style,{position:"absolute",left:`${x*100}%`,top:`${y*100}%`,
+       width:`${w*100}%`,height:`${h*100}%`,display:"flex",flexDirection:"column",
+       justifyContent:"center",gap:`${Math.max(8,18*typeU)}px`,textAlign:"center"});
+    if (p.name) {
+      const brand=el("div","kf-witness-brand",words);
+      brand.textContent=p.name;
+      Object.assign(brand.style,{fontFamily:"var(--fb)",fontWeight:"700",fontSize:`${Math.max(13,42*typeU)}px`,
+         letterSpacing:".025em",color:"var(--fg)",opacity:".82",overflowWrap:"anywhere",flexShrink:0});
+    }
+    const line=el("div","kf-witness-takeaway",words);
+    line.textContent=p.payoff.editor_takeaway;
+    line.dataset.witnessTakeaway="1";
+    Object.assign(line.style,{fontFamily:"var(--fh)",fontWeight:"740",fontSize:`${Math.max(20,77*typeU)}px`,
+       lineHeight:"1.06",textWrap:"balance",overflowWrap:"anywhere",color:"var(--fg)",flexShrink:0});
+    sub.fromTo(words,{opacity:0,y:7*U},{opacity:1,y:0,duration:.22,ease:"kfOut"},.05);
+    sub.set({}, {}, c.dur);
+    return sub;
+  }
+
   SHOTS.logo = (root, p, c) => {
     const sub = gsap.timeline();
+    if (p.compact && p.handoff?.source === "recorded_frame" && p.payoff?.text
+        && p.handoff.width > 0 && p.handoff.height > 0) {
+      if (p.handoff.paired && p.payoff.editor_takeaway) {
+        return recordedPairedClose(root,p,c,sub);
+      }
+      if (p.handoff.detail && p.payoff.editor_takeaway) {
+        return recordedOutcomeClose(root,p,c,sub);
+      }
+      // Match the real last held frame, then let it recede before the
+      // editorial takeaway becomes the focal text. No new product UI is drawn.
+      const data = p.handoff;
+      const a = data.width / data.height;
+      const mw = Math.min(W * (PORTRAIT ? .92 : .88), H * .79 * a), mh = mw / a;
+      const carry = el("div", "kf-witness-carry", root);
+      Object.assign(carry.style, {position:"absolute", left:`${(W-mw)/2}px`, top:`${(H-mh)/2-30*U}px`,
+        width:`${mw}px`, height:`${mh}px`, overflow:"hidden", borderRadius:`${18*U}px`,
+        transformOrigin:"50% 50%", background:"var(--surface)"});
+      const image = el("img", "", carry);
+      image.src = data.frame;
+      image.alt = "";
+      image.dataset.witnessHandoff = "1";
+      Object.assign(image.style,{display:"block",width:"100%",height:"100%",objectFit:"contain"});
+      const trace = el("div", "kf-handoff-trace", root);
+      trace.setAttribute("aria-hidden","true");
+      const anchored = Array.isArray(data.result_rect) && data.result_rect.length === 4;
+      const [rx, ry, rw, rh] = anchored ? data.result_rect : [0, 0, 1, 1];
+      Object.assign(trace.style,{position:"absolute",left:`${(W-mw)/2 + rx*mw}px`,
+        top:`${(H-mh)/2-30*U + ry*mh}px`,width:`${rw*mw}px`,height:`${rh*mh}px`,
+        boxSizing:"border-box",border:`solid ${Math.max(1.5,3*U)}px var(--fg)`,
+        borderRadius:`${(anchored ? 9 : 18)*U}px`,pointerEvents:"none",opacity:"0"});
+      const words = el("div", "cam center", root);
+      const brand = el("div", "kf-witness-brand", words);
+      if (p.logo) {
+        const mark = el("img", "", brand);
+        mark.src = p.logo;
+        mark.alt = p.name || "";
+        mark.style.maxWidth = `${W * .24}px`;
+        mark.style.maxHeight = `${58 * U}px`;
+      } else if (p.name) {
+        brand.textContent = p.name;
+      } else {
+        brand.style.display = "none";
+      }
+      Object.assign(brand.style,{fontFamily:"var(--fb)",fontWeight:"700",fontSize:`${Math.max(14, 48*U)}px`,
+        color:"var(--fg)",opacity:".84",textAlign:"center",maxWidth:"82%"});
+      const main = el("div", "kf-witness-takeaway", words);
+      main.textContent = p.payoff.editor_takeaway || p.payoff.text;
+      main.dataset.witnessTakeaway = "1";
+      Object.assign(main.style,{fontFamily:"var(--fh)",fontWeight:"750",lineHeight:"1.03",
+        fontSize:`${(PORTRAIT ? 74 : 82) * U}px`,maxWidth:"84%",textWrap:"balance",textAlign:"center",color:"var(--fg)"});
+      if (p.cta || B.product.url) {
+        const label = p.cta || B.product.url.replace(/^https?:\/\//, "").replace(/\/$/, "");
+        el("div", "cta", words, esc(label));
+      }
+      const handoff = clamp(c.dur * .27, .26, .39);
+      sub.fromTo(carry, {y:0,scale:1}, {y:-H*.055,scale:.95,duration:handoff,ease:"kfInOut"}, 0);
+      sub.fromTo(carry, {opacity:1}, {opacity:0,duration:handoff*.92,ease:"power2.out"}, 0);
+      // The product's frame becomes a brief graphic boundary, filling the
+      // transition without putting two legible messages over each other.
+      sub.to(trace, {opacity:.68,duration:handoff*.12,ease:"power1.out"}, handoff*.12);
+      sub.to(trace, {left:W*.10,top:H*.35,width:W*.80,height:H*.30,rotation:0,
+        duration:handoff*.87,ease:anchored ? "power2.out" : "kfInOut"}, handoff*.13);
+      sub.to(trace, {opacity:0,duration:handoff*.24,ease:"power1.in"}, handoff*1.13);
+      // By the time the takeaway can be read, the old UI text is already gone.
+      sub.fromTo(words, {opacity:0,y:11*U}, {opacity:1,y:0,duration:Math.min(.23,c.dur * .24),ease:"kfOut"}, handoff*.84);
+      c.ev(handoff*.75, "impact", -6);
+      sub.set({}, {}, c.dur);
+      return sub;
+    }
     const cam = el("div", "cam center", root);
     const burst = el("div", "burst", cam);
     const lockup = el("div", "lockup", cam);
@@ -369,6 +530,30 @@
       const k = maxLockW / Math.max(1, lockup.scrollWidth);
       name.style.fontSize = (fitBrandFs * k).toFixed(1) + "px";
       if (mark) mark.style.height = (parseFloat(mark.style.height) * k).toFixed(1) + "px";
+    }
+    if (p.compact) {
+      // Size and readability have priority over the logo animation's default beat
+      // grid. Keep the whole lockup visible and finish the small accent early.
+      const cue = Math.min(.15, c.dur * .12);
+      sub.set(burst, {opacity: 0}, 0);
+      sub.fromTo(lockup, {opacity: .86, scale: .97}, {opacity: 1, scale: 1,
+        duration: Math.min(.28, c.dur * .24), ease: "kfOut"}, 0);
+      if (p.payoff?.source === "editor_annotation" && p.payoff.text) {
+        const takeaway = el("div", "sub", cam, esc(p.payoff.text));
+        takeaway.style.maxWidth = "84%";
+        takeaway.style.fontWeight = "650";
+        takeaway.style.color = "var(--fg)";
+        sub.fromTo(takeaway, {opacity: .75, y: 7 * U}, {opacity: 1, y: 0,
+          duration: Math.min(.24, c.dur * .19), ease: "kfOut"}, cue);
+      }
+      if (p.cta || B.product.url) {
+        const label = p.cta || B.product.url.replace(/^https?:\/\//, "").replace(/\/$/, "");
+        const pill = el("div", "cta", cam, esc(label));
+        sub.fromTo(pill, {opacity: .72, y: 8 * U}, {opacity: 1, y: 0, duration: Math.min(.22, c.dur * .18), ease: "kfOut"}, cue);
+      }
+      c.ev(cue, "impact", -6);
+      sub.set({}, {}, c.dur);
+      return sub;
     }
     const hit = Math.max(0.3, c.beat0 + c.beat);   // one beat after the cut: on the grid, so the music's final hit can land on it
     sub.fromTo(burst, {scale: 0, opacity: 0.9}, {scale: 4, opacity: 0, duration: 1.1, ease: "expo.out"}, hit);
@@ -483,7 +668,7 @@
   const num = (v, d) => (Number.isFinite(+v) ? +v : d);
   // GSAP does not render sets scheduled at exactly t=0 when the playhead starts there.
   const showAtZero = (root, c) => { if (!c.t0) { root.style.opacity = "1"; root.style.visibility = "visible"; } };
-  window.KF = {B, W, H, FPS, U, PORTRAIT, SHOTS, el, esc, px, cased, words, revealWords, hideWords,
+  window.KF = {B, W, H, placeRecordedDetail, FPS, U, PORTRAIT, SHOTS, el, esc, px, cased, words, revealWords, hideWords,
                icon, CURSOR, drift, after, clamp, showAtZero, col, num};
   window.KF.build = function () {
     const sections = B.shots.map((s, i) => {
@@ -556,7 +741,8 @@
         boxes.push({r, shot, txt, n});
         if (!n.dataset.qc) n.dataset.qc = String(++window.__qcN);
         if (shown(n) >= 0.9 && !n.closest(".urlpill,.screen,.plane,.float"))   // callout chips inside a zoomed window are copy too
-          seen.push({id: n.dataset.qc, shot, words: n.textContent.trim().split(/\s+/).length});
+          seen.push({id: n.dataset.qc, shot, phase: n.dataset.demoPhase || null,
+                     words: n.textContent.trim().split(/\s+/).length});
       });
       for (let i = 0; i < boxes.length; i++) for (let j = i + 1; j < boxes.length; j++) {
         const a = boxes[i], b = boxes[j];
@@ -577,7 +763,7 @@
     const clipCache = (window.__clipCache = []);
     B.shots.forEach(s => {
       const cl = s.params && s.params.clip;
-      if (cl && Array.isArray(cl.frames)) {
+      if (s.template !== "ui_clip" && cl && Array.isArray(cl.frames)) {
         cl.frames.forEach(src => {
           const im = new Image();
           im.src = src;
@@ -587,6 +773,10 @@
       }
     });
     const imgs = [...document.images].map(im => im.decode().catch(() => window.__messages.push({code: "image_failed", text: im.src})));
-    Promise.all([document.fonts.ready, ...imgs, ...clipLoads]).then(() => { window.__seek(0); window.__ready = true; });
+    Promise.all([document.fonts.ready, ...imgs, ...clipLoads]).then(() => {
+      loaded.forEach(fn => fn());
+      window.__seek(0);
+      window.__ready = true;
+    });
   };
 })();

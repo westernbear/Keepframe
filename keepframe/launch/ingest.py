@@ -573,6 +573,14 @@ def _from_prompt(prompt: str) -> dict:
     if not lines:
         return {}
     first = lines[0]
+    # A labelled title describes the edit, not the product. Use the same
+    # parser as launch packaging rather than guessing a brand from this line.
+    from .brief import _KV_MAP, parse_brief
+    match = re.match(r"^([A-Za-z가-힣_ ]{1,24})[:：]", first)
+    label = match.group(1).strip().lower().replace(" ", "_") if match else ""
+    if label in _KV_MAP:
+        brief = parse_brief(prompt)
+        return {field: brief.get(field) for field in ("name", "headline", "description")}
     name = first if len(first) <= 60 else " ".join(first.split()[:8])[:60].rstrip(" ,;:-")
     return {"name": name, "headline": lines[1] if len(lines) > 1 else first,
             "description": " ".join(lines[1:]) if len(lines) > 1 else first}

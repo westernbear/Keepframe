@@ -212,6 +212,10 @@ def _build_parser() -> argparse.ArgumentParser:
     la.add_argument("--blueprint-only", action="store_true", help="stop after extracting reference blueprint.json")
     la.add_argument("--no-verify", action="store_true", help="skip post-render verification")
     la.add_argument("--ocr-ref", action="store_true", help="run OCR on reference frames for originality check")
+    la.add_argument("--demo-layout", choices=("auto", "proof", "context", "reference"), default="auto",
+                    help="plan a product recording first, open with brief context, or follow the reference's shot sequence")
+    la.add_argument("--demo-witness", type=Path,
+                    help="JSON edit annotations keyed by uploaded clip id (source seconds and normalized action region)")
     el = sub.add_parser("eval-launch", help="synthetic 2x2 reference-style launch video discrimination gate")
     el.add_argument("--out", required=True)
     el.add_argument("--ref-a", default=None)
@@ -226,13 +230,18 @@ def main(argv: list[str] | None = None) -> int:
     if a.cmd == "launch":
         from .launch.pipeline import run
         w, h = (int(v) for v in a.size.lower().split("x"))
+        witnesses = None
+        if a.demo_witness is not None:
+            if a.demo_witness.stat().st_size > 60_000:
+                raise SystemExit("--demo-witness exceeds 60 KB")
+            witnesses = json.loads(a.demo_witness.read_text(encoding="utf-8"))
         print(json.dumps(run(Path(a.out), ref=Path(a.ref) if a.ref else None, url=a.url, prompt=a.prompt, size=(w, h), fps=a.fps,
                              duration=a.duration, samples=a.samples, sound=not a.no_sound, gpu=not a.cpu,
                              workspace=Path(a.workspace) if a.workspace else None, reuse=a.reuse, render_video=not a.board_only,
                              music=Path(a.music) if a.music else None, logo=Path(a.logo) if a.logo else None,
                              assets=[Path(x) for x in a.asset], brand_color=a.brand_color,
                              blueprint_only=a.blueprint_only, run_verify=not a.no_verify,
-                             ocr_ref=a.ocr_ref), indent=1, ensure_ascii=False))
+                             ocr_ref=a.ocr_ref, demo_layout=a.demo_layout, demo_witnesses=witnesses), indent=1, ensure_ascii=False))
         return 0
     if a.cmd == "eval-launch":
         from .launch.verify import eval_launch

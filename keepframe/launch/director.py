@@ -5,6 +5,7 @@ telling an original SaaS launch story in the user's brand and language.
 from __future__ import annotations
 
 import colorsys
+import math
 import re
 from pathlib import Path
 from typing import Any
@@ -204,6 +205,30 @@ _DANGLING_TAIL = {
 }
 
 
+def _reference_evidence(shot: dict) -> dict | None:
+    """Copy bounded measurements, not source text, assets, or the editor's reinterpreted archetype."""
+    start, end = shot.get("start_s"), shot.get("end_s")
+    if not (isinstance(start, (int, float)) and isinstance(end, (int, float))
+            and math.isfinite(start) and math.isfinite(end) and 0 <= start < end):
+        return None
+    motion, comp = shot.get("motion") or {}, shot.get("composition") or {}
+    measurements = {
+        key: value for key, value in {
+            "camera_share": motion.get("camera_share"),
+            "motion_energy": motion.get("energy_mean"),
+            "text_height_fraction": comp.get("max_text_h_frac"),
+        }.items() if isinstance(value, (int, float)) and math.isfinite(value) and 0 <= value <= 1
+    }
+    return {
+        "source": "measured_blueprint",
+        "shot_index": shot.get("index"),
+        "interval_s": [start, end],
+        "measurements": measurements,
+        "interpretation": {"method": "heuristic", "archetype": shot.get("archetype"),
+                           "polarity": shot.get("polarity"), "transition": (shot.get("transition_in") or {}).get("type")},
+    }
+
+
 def _first_phrase(text: str, max_words: int, max_chars: int) -> str:
     clean = " ".join((text or "").split()).strip()
     if not clean:
@@ -239,6 +264,7 @@ def direct(
     read: dict | None = None,
     brief: dict | None = None,
     bpm: float | None = None,
+    demo_layout: str = "reference",
 ) -> dict[str, Any]:
     """Build a storyboard directly driven by `blueprint` (cadence, transitions, polarity, archetypes)."""
     root = Path(root or ".")
@@ -256,6 +282,7 @@ def direct(
 
     mg = blueprint.get("motion_grammar") or {}
     bp_shots = blueprint.get("shots") or []
+    reference_by_index = {shot.get("index"): shot for shot in bp_shots}
     ref_dur = float(blueprint.get("duration") or 20.0)
     target_dur = float(duration) if duration else max(8.0, min(45.0, ref_dur))
 
@@ -294,12 +321,19 @@ def direct(
         if cl.get("frames") and (root / cl["frames"][0]).exists()
     ]
 
+    def clip_spec(cl: dict) -> dict:
+        return {"poster": cl["poster_uri"], "frames": cl["frame_uris"], "w": cl["w"], "h": cl["h"],
+                "fps": cl["fps"], "duration": cl["duration"],
+                **({"frame_times_s": cl["frame_times_s"]} if cl.get("frame_times_s") else {})}
+
     raw_shots = list(product.get("screenshots") or [])
     non_clip_shots = [
         s for s in raw_shots
         if (s.get("kind") in ("ui", "section") or s.get("user_uploaded")) and not s.get("from_clip")
     ]
-    base_pool = non_clip_shots if non_clip_shots else [
+    # A decoded clip already tells its own before → after story. Its preview
+    # poster is not a second product state; using it later can undo the payoff.
+    base_pool = non_clip_shots if (non_clip_shots or clip_pool) else [
         s for s in raw_shots if s.get("kind") in ("ui", "section") or s.get("user_uploaded")
     ]
     shots_img = sorted(
@@ -310,7 +344,14 @@ def direct(
     has_user_clip = bool(clip_pool)
     has_user_img = any(s.get("user_uploaded") and not s.get("from_clip") for s in shots_img)
     ui_arches = {"ui_showcase", "ui_detail", "split_showcase"}
-    if (has_user_clip or has_user_img) and len(scaled_shots) >= 3:
+    workflow = None
+    if has_user_clip and (demo_layout in {"proof", "context"} or (demo_layout == "auto" and not has_user_img)):
+        from .workflow import plan_workflow
+        if demo_layout == "auto":
+            headline = str(product.get("headline") or "").strip().casefold()
+            demo_layout = "context" if headline and headline != name.casefold() and target_dur >= 9 else "proof"
+        scaled_shots, workflow = plan_workflow(bp_shots, clip_pool, target_dur, fps, demo_layout)
+    elif (has_user_clip or has_user_img) and len(scaled_shots) >= 3:
         mid_indices = [idx for idx in range(1, len(scaled_shots) - 1)]
         if not any(scaled_shots[idx].get("archetype") in ui_arches for idx in mid_indices):
             need = 2 if (has_user_clip and has_user_img and len(mid_indices) >= 2 and len(scaled_shots) >= 4) else 1
@@ -429,7 +470,9 @@ def direct(
         arch = bs.get("archetype") or "hero_title"
         if i == n_shots - 1:
             arch = "logo_lockup"
-        elif arch == "ui_detail" and (closeup_used >= closeup_budget or last_tpl in ("ui_zoom", "spotlight")):
+        elif arch == "ui_detail" and used_clips >= len(clip_pool) and (
+            closeup_used >= closeup_budget or last_tpl in ("ui_zoom", "spotlight")
+        ):
             # Rotate repeated detail shots across rich SaaS motion templates instead of zooming the same static screenshot
             cycle = ["feature_grid", "split_showcase", "macro_control", "stat_callout"]
             arch = cycle[fallback_rot % len(cycle)]
@@ -452,11 +495,12 @@ def direct(
             tpl = "logo"
             cta_val = product.get("cta") or ((product.get("url") or "").replace("https://", "").replace("www.", "").rstrip("/") or None)
             params = {
-                "name": name,
+                "name": (product.get("name") or "") if workflow else name,
                 "logo": logo_uri,
                 "wordmark": wordmark,
-                "tagline": _first_phrase(sub, 7, 46),
+                "tagline": "" if workflow else _first_phrase(sub, 7, 46),
                 "cta": cta_val,
+                **({"compact": True} if workflow else {}),
             }
         elif arch == "kinetic_hook":
             size_k = "huge" if float(comp.get("max_text_h_frac") or 0) >= 0.16 else "big"
@@ -480,10 +524,10 @@ def direct(
                 f = next_feat()
                 lbl = _first_phrase(f["title"], 4, 26)
                 params = {
-                    "headline": _first_phrase(head, 6, 44) if d >= 2.2 else "",
+                    "headline": _first_phrase(head, 6, 44) if d >= 2.2 and not workflow else "",
                     "label": lbl,
                     "highlight": _highlight_word(lbl or head, lang),
-                    "clip": {"poster": cl["poster_uri"], "frames": cl["frame_uris"], "w": cl["w"], "h": cl["h"], "fps": cl["fps"], "duration": cl["duration"]},
+                    "clip": clip_spec(cl),
                 }
             elif used_natives < len(native_pool):
                 _s, u = native_pool[used_natives]
@@ -531,7 +575,7 @@ def direct(
                 tpl = "ui_clip"
                 params = {
                     "label": _first_phrase(f["title"], 4, 24),
-                    "clip": {"poster": cl["poster_uri"], "frames": cl["frame_uris"], "w": cl["w"], "h": cl["h"], "fps": cl["fps"], "duration": cl["duration"]},
+                    "clip": clip_spec(cl),
                 }
             elif used_natives < len(native_pool):
                 _s, u = native_pool[used_natives]
@@ -579,7 +623,7 @@ def direct(
                 cl = clip_pool[0]
                 shot_asset_path = cl.get("poster")
                 tpl = "ui_clip"
-                params = {"headline": _first_phrase(f["title"], 5, 32), "clip": {"poster": cl["poster_uri"], "frames": cl["frame_uris"], "w": cl["w"], "h": cl["h"], "fps": cl["fps"], "duration": cl["duration"]}}
+                params = {"headline": _first_phrase(f["title"], 5, 32), "clip": clip_spec(cl)}
             else:
                 tpl = "features"
                 params = {
@@ -649,8 +693,8 @@ def direct(
                 t_txt = _first_phrase(head if i == 0 else f["title"], 6, 36)
                 tpl = "title"
                 params = {
-                    "kicker": name if i == 0 else "",
-                    "text": t_txt,
+                    "kicker": name if i == 0 and not workflow else "",
+                    "text": _first_phrase(t_txt, 4, 28) if workflow else t_txt,
                     "highlight": _highlight_word(t_txt, lang),
                     "sub": _first_phrase(f.get("body") or sub, 7, 42) if d >= 2.0 and i > 0 else "",
                 }
@@ -664,8 +708,23 @@ def direct(
         tr_dir = trans.get("dir")
         tr_td = 0.0 if tr_type == "cut" else round(float(trans.get("td") or 0.25), 3)
 
+        evidence = {}
+        ref = _reference_evidence(reference_by_index.get(bs.get("index"), {}))
+        if ref:
+            evidence["reference"] = ref
+        if tpl == "ui_clip":
+            evidence["product"] = {"source": "user_asset", "clip_id": cl["id"],
+                                   "duration_s": cl["duration"], "frame_count": len(cl["frame_uris"])}
+            # These are edit choices, not observations of the reference or claims
+            # about which action the recording shows. The web editor can change them.
+            clean_params["demo"] = {"in_s": 0.0, "out_s": cl["duration"], "end_hold_s": 0.25}
+            clean_params["label"] = "제품 사용 화면" if lang == "ko" else "Product walkthrough"
+            clean_params.pop("highlight", None)
+
         out_shots.append({
             "id": f"s{i + 1}",
+            **({"role": bs["role"]} if workflow else {}),
+            **({"evidence": evidence} if evidence else {}),
             "template": tpl,
             "archetype": arch,
             "polarity": pol,
@@ -738,4 +797,5 @@ def direct(
         },
         "shots": out_shots,
         "style_source": blueprint.get("video"),
+        **({"workflow": workflow} if workflow else {}),
     }

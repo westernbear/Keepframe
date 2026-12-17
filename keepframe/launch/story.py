@@ -211,11 +211,14 @@ def prompt_text(product: dict) -> str:
 
 def board(product: dict, style: dict | None = None, *, size=(1920, 1080), fps: int = 30,
           duration: float | None = None, root: Path | None = None, read: dict | None = None,
-          blueprint: dict | None = None, brief: dict | None = None, bpm: float | None = None) -> dict:
-    if blueprint and blueprint.get("shots"):
+          blueprint: dict | None = None, brief: dict | None = None, bpm: float | None = None,
+          demo_layout: str = "reference") -> dict:
+    if (blueprint and blueprint.get("shots")) or product.get("video_clips"):
         from .director import direct
-        return direct(product, blueprint, size=size, fps=fps, duration=duration, root=root,
-                      read=read, brief=brief, bpm=bpm)
+        # A recording is also useful without a style reference. The director's
+        # default hook/demo/close plan keeps it visible without inventing evidence.
+        return direct(product, blueprint or {"duration": duration or 12.0}, size=size, fps=fps, duration=duration, root=root,
+                      read=read, brief=brief, bpm=bpm, demo_layout=demo_layout)
     root = Path(root or ".")
     read = read or {}
     motifs = set(read.get("motifs") or [])
