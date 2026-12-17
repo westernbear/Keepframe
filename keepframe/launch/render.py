@@ -200,7 +200,7 @@ _PRODUCT_MOTION_PROBE = """() => {
             }
             const phase = phaseOf(Number(visibleViews[0]?.index));
             let expected = coherent?.views ?? (phase === "before" ? d.pre_navigation_panels : d?.paired_panels);
-            if (host && Number.isFinite(times[Number(visibleViews[0]?.index)])
+            if (host && !host.result_in_place && Number.isFinite(times[Number(visibleViews[0]?.index)])
                 && times[Number(visibleViews[0].index)] < d.result_sample_s-1e-6) {
                 expected=expected?.filter(p=>p.role!=="result");
             }
@@ -250,14 +250,17 @@ _PRODUCT_MOTION_PROBE = """() => {
         if (host) {
             const root=document.getElementById(s.id);
             const found=[];
+            const proofViews=host.proof_views ?? host.views;
+            const actionLenses=host.action_lenses ?? [];
             for (const [phase,position] of hostObservations) {
                 const frame=Math.round((s.start+s.dur*position)*b.fps);
                 window.__seek(frame);
                 const observed=[];
-                for (const pane of host.views) {
-                    if (phase==="before" && pane.role==="result") continue;
-                    const selector=pane.role.startsWith("host-")
-                        ? `[data-native-host-pane="${pane.role}"] img`
+                for (const pane of phase==="before" ? [...proofViews,...actionLenses] : proofViews) {
+                    if (phase==="before" && pane.role==="result" && !host.result_in_place) continue;
+                    const selector=pane.role.startsWith("host-action-lens-") ? `[data-native-host-pane="${pane.role}"] img`
+                        : host.embedded ? '.kf-demo-media img[data-demo-frame]:not([hidden])'
+                        : pane.role.startsWith("host-") ? `[data-native-host-pane="${pane.role}"] img`
                         : `[data-source-pane="${pane.role}"] img[data-demo-frame]:not([hidden])`;
                     const im=root.querySelector(selector);
                     const layer=im?.closest(".kf-demo-media");
@@ -271,13 +274,16 @@ _PRODUCT_MOTION_PROBE = """() => {
                                Math.floor(a.left+(x+w)*a.width),Math.floor(a.top+(y+h)*a.height)];
                     if (box[0]<Math.floor(v.left) || box[1]<Math.floor(v.top) ||
                         box[2]>Math.ceil(v.right) || box[3]>Math.ceil(v.bottom)) continue;
-                    observed.push({frame,source_index:i,phase,box,role:pane.role,native_rect:[x,y,w,h],
-                        plane:[a.left,a.top,a.right,a.bottom]});
+                    const visible_aperture=[v.left,v.top,v.right,v.bottom];
+                    observed.push({frame,source_index:i,phase,box,visible_aperture,role:pane.role,label_text:pane.label_text,
+                        native_rect:[x,y,w,h],plane:[a.left,a.top,a.right,a.bottom]});
                 }
                 if (new Set(observed.map(p=>p.source_index)).size===1) found.push(...observed);
             }
-            hostProof={samples:found,expected_samples:7,basis:host.basis,
-                       title:host.heading_text};
+            hostProof={samples:found,expected_samples:2*proofViews.length-(host.result_in_place ? 0 : 1)+actionLenses.length,
+                       basis:host.basis,title:host.heading_text,
+                       mode:host.embedded ? "embedded_original_host" :
+                          host.result_in_place ? "same_original_surface" : "separate_original_result"};
         }
         let inspected=null;
         if (d?.native_inspection) {
@@ -302,10 +308,12 @@ _PRODUCT_MOTION_PROBE = """() => {
                         || roi[2]>Math.ceil(v.right) || roi[3]>Math.ceil(v.bottom) ||
                         roi[0]<0 || roi[1]<0 || roi[2]>b.size[0] || roi[3]>b.size[1]) continue;
                     samples.push({frame,source_index,box:roi,plane:[r.left,r.top,r.right,r.bottom],
+                                  visible_aperture:[v.left,v.top,v.right,v.bottom],
                                   label_index:pane.label_index,native_rect:pane.native_rect});
                 }
             }
-            inspected={expected_samples:2*plan.views.length,samples};
+            inspected={expected_samples:2*plan.views.length,samples,
+                       subpixel_original_plane:plan.retain_native_stage===true};
         }
         let detail = null;
         if (d?.detail) {

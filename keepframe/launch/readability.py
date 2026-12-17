@@ -193,11 +193,33 @@ def audit_labels(video: Path, board: dict, playback: list[dict]) -> dict:
                             continue
                         actual=_read_frame(raw_frames[i])
                         focused={**label,"rect":sample["native_rect"]}
-                        result=audit_native_label(actual,out,focused,sample["plane"],sample["box"])
+                        result=audit_native_label(actual,out,focused,sample["plane"],sample.get("visible_aperture",sample["box"]))
                         judged.append({**result,"frame":sample["frame"],"source_s":times[i],
                                        "presentation":"verified_original_native_value_crop"})
                         if result["state"]=="readable":
                             break
+                if not after and not any(x["state"]=="readable" for x in judged) and d.get("host_context"):
+                    from .proof_layout import _contains
+
+                    anchors=d["host_context"].get("anchored_action_labels") or []
+                    anchor=next((k for k in anchors if k["text"]==label["text"]
+                                 and _contains(label["rect"],k["rect"])),None)
+                    proof=(by_shot.get(shot["id"],{}).get("native_host_context") or {}).get("samples",[])
+                    for item in proof if anchor else []:
+                        i=item["source_index"]
+                        role=item.get("role")
+                        proper=role=="control" or (isinstance(role,str) and role.startswith("host-action-lens-")
+                                                   and item.get("label_text")==anchor["text"])
+                        if not proper or item.get("phase")!="before" or not 0<=i<len(raw_frames):
+                            continue
+                        if cap is None:
+                            cap=cv2.VideoCapture(str(video))
+                        cap.set(cv2.CAP_PROP_POS_FRAMES,item["frame"])
+                        ok,output=cap.read()
+                        if ok:
+                            read=audit_native_label(_read_frame(raw_frames[i]),output,anchor,item["plane"],item["box"])
+                            judged.append({**read,"frame":item["frame"],"source_s":times[i],
+                                           "presentation":"verified_original_control_words"})
                 rank = {"readable":0,"unreadable":1,"cropped":2,"source_unverified":3,
                         "ocr_unavailable":4,"ocr_language_unverified":5}
                 best = min(judged,key=lambda x:rank.get(x["state"],9)) if judged else {
@@ -233,7 +255,8 @@ def audit_labels(video: Path, board: dict, playback: list[dict]) -> dict:
                     ok,output=cap.read()
                     if ok:
                         actual=_read_frame(raw_frames[i])
-                        states[sample["phase"]]=audit_native_label(actual,output,heading,sample["plane"],sample["box"])
+                        aperture=sample.get("visible_aperture",sample["box"])
+                        states[sample["phase"]]=audit_native_label(actual,output,heading,sample["plane"],aperture)
                 checks.append({"shot_id":shot["id"],"text":text,"phase":"host_context","display_width_px":320,
                                "state":"readable" if len(states)==2 and all(r["state"]=="readable" for r in states.values())
                                        else "unreadable" if states else "phase_not_sampled",

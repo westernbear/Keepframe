@@ -24,10 +24,6 @@ def _union_rect(a, b) -> list[float]:
     return [x, y, max(a[0]+a[2], b[0]+b[2])-x, max(a[1]+a[3], b[1]+b[3])-y]
 
 
-def _source_rects_overlap(a,b):
-    return all(max(a[i],b[i]) < min(a[i]+a[i+2],b[i]+b[i+2])-1e-6 for i in range(2))
-
-
 def clean_demo_edit(demo: dict, duration: float) -> dict:
     """Allowlist source-time annotations. Neither region nor outcome is machine-certified."""
     if not isinstance(demo, dict):
@@ -76,10 +72,13 @@ def clean_demo_edit(demo: dict, duration: float) -> dict:
                 raise ValueError("The host panel needs complete native controls and a marked original result.")
             title=_source_rect(host.get("heading_rect"),"host heading")
             surface=_source_rect(host.get("surface_rect"),"host surface")
-            if any(_source_rects_overlap(a,b) for a,b in ((title,group),(surface,group),(title,surface))):
-                raise ValueError("The host heading, controls and host surface must occupy distinct source regions.")
-            out["focus"]["host_panel"]={
-                "heading_text":" ".join(heading.split()),"heading_rect":title,"surface_rect":surface}
+            from .host_panel import host_relation
+
+            annotation={"heading_text":" ".join(heading.split()),"heading_rect":title,"surface_rect":surface}
+            relation=host_relation(annotation,group,out["focus"]["result_rect"])
+            if not relation:
+                raise ValueError("The host source must contain complete related areas or remain separate; partial overlap is unproven.")
+            out["focus"]["host_panel"]={**annotation,"relation":relation}
         related_action = focus.get("related_action_rects")
         if related_action is not None:
             if not isinstance(related_action,list) or len(related_action)>2:
@@ -928,16 +927,46 @@ def direct_recorded_edit(board: dict) -> None:
                         inspection={"open_s":round(opens,6),"settle_s":round(settles,6),"views":views,
                                     "basis":"verified_native_value_rasters_after_full_state"}
         host_plan=None
-        if paired_close and frames and not navigated and focus.get("host_panel") and not companions:
+        if (ready_to_close and frames and not navigated and focus.get("host_panel")
+                and all(_contains_rect(result_rect,i) for i in companions)):
             from .host_panel import plan_host_panel
 
             entry_index=min(range(before_index+1), key=lambda i:abs(times[i]-begin))
             host_plan=plan_host_panel(clip,board["size"],focus,_read_frame(clip["frames"][entry_index]),
-                                      frames["action"],frames["outcome"])
-            if host_plan:
+                                      frames["action"],frames["outcome"],source_held=frames.get("outcome_hold"))
+            if host_plan and (paired_close or host_plan.get("result_in_place")):
                 host_plan["visible_result_hold_s"]=.52
-                paired=[pane for pane in host_plan["views"] if pane["role"] in ("control","result")]
-                paired_close={**paired_close,"panes":paired}
+                if host_plan.get("embedded"):
+                    shared=host_plan["views"][0]
+                    visible_at=round(result-begin,6)
+                    present={**shared,"layout":"stack","view_mode":"fixed_control_panel",
+                             "composition":"embedded_original_host","compound_native":True,
+                             "protected_regions":[result_rect]}
+                    detail={**present,"start_s":visible_at,"motion_from_s":visible_at,
+                            "context_fade_from_s":visible_at,"edge_transition":"track"}
+                    paired=None
+                    paired_close=None
+                else:
+                    paired=[pane for pane in host_plan["views"] if pane["role"] in ("control","result")]
+                    paired_close={**(paired_close or {"copy_viewport":[.07,.902,.86,.072],"copy_type_scale":.76}),
+                                  "panes":paired}
+                    detail=present=None
+                lenses=host_plan.get("ready_lenses")
+                opens=result-begin+.51
+                settles=opens+.21
+                if lenses and host_plan.get("embedded"):
+                    from .host_panel import native_ready_timing
+
+                    schedule=native_ready_timing(lenses,labels,result_s=result-begin,tail_s=tail-begin,
+                                                 duration_s=shot["dur"],fps=fps)
+                    if schedule:
+                        shot["dur"]=round(schedule.pop("duration_s"),4)
+                        hold=schedule.pop("end_hold_s")
+                        inspection=schedule
+                elif lenses and shot["dur"]-settles>=.87:
+                    inspection={**lenses,"open_s":round(opens,6),"settle_s":round(settles,6)}
+            else:
+                host_plan=None
         phases=[]
         if demo.get("intermediate_states"):
             from .source_phase import observed_intermediate

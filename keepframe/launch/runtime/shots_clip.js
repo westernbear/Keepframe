@@ -310,12 +310,26 @@
         placeRecordedDetail(layer,img,view);
         return {layer,img};
       });
+      const actionLenses=(nativeHost.action_lenses ?? []).map(view=>{
+        const layer=el("div","kf-demo-media",wrap);
+        layer.dataset.nativeHostPane=view.role;
+        const img=el("img","",layer);
+        img.alt="";
+        placeRecordedDetail(layer,img,view);
+        return {layer,img};
+      });
       after.push(() => {
         const i=indexAt(playback.sec);
         const resultShown=times[i]+1e-6>=direction.result_sample_s;
         type.dataset.demoPhase=resultShown ? "outcome" : "action";
         type.textContent=resultShown ? String(demo.takeaway || demo.outcome || "") : String(demo.action || "");
-        if (secondMedia) secondMedia.style.opacity=resultShown ? "1" : "0";
+        if (secondMedia) secondMedia.style.opacity=resultShown || nativeHost.result_in_place ? "1" : "0";
+        const actionLaneOn=!resultShown && playback.sec<=Math.min(direction.action_s+.14,direction.result_sample_s);
+        for (const {layer,img} of actionLenses) {
+          layer.style.opacity=actionLaneOn ? "1" : "0";
+          img.dataset.hostSource=String(i);
+          if (img.getAttribute("src")!==frames[i]) img.src=frames[i];
+        }
         for (const {img} of regions) {
           img.dataset.hostSource=String(i);
           if (img.getAttribute("src")!==frames[i]) img.src=frames[i];
@@ -373,7 +387,9 @@
       after.push(() => {
         const amount=ease((clock.sec-inspection.open_s)/Math.max(.06,inspection.settle_s-inspection.open_s));
         const i=indexAt(playback.sec);
-        for (const part of original) part.style.opacity=String(1-amount);
+        if (!inspection.retain_native_stage) {
+          for (const part of original) part.style.opacity=String(1-amount);
+        }
         for (const {layer,im} of lenses) {
           layer.style.opacity=String(amount);
           im.dataset.inspectionSource=String(i);

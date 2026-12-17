@@ -248,6 +248,71 @@ def _navigation_source_error(actual, box, plane, source) -> float:
     return float(cv2.absdiff(native,emitted).mean())
 
 
+def _native_projection(actual, box, plane, source):
+    """Map the original plane to the exact output pixel centers."""
+    if source is None or len(plane)!=4 or not all(np.isfinite(v) for v in plane):
+        return None
+    x0,y0,x1,y1=box
+    l,t,r,b=plane
+    ah,aw=actual.shape[:2]
+    sh,sw=source.shape[:2]
+    if not (0<=x0<x1<=aw and 0<=y0<y1<=ah and l<r and t<b):
+        return None
+    if x0<l-1.01 or y0<t-1.01 or x1>r+1.01 or y1>b+1.01:
+        return None
+    ax=(np.arange(x0,x1,dtype=np.float32)+.5-l)*sw/(r-l)-.5
+    ay=(np.arange(y0,y1,dtype=np.float32)+.5-t)*sh/(b-t)-.5
+    mx,my=np.meshgrid(ax,ay)
+    return cv2.remap(source,mx,my,cv2.INTER_LINEAR,borderMode=cv2.BORDER_REPLICATE)
+
+
+def _subpixel_native_error(actual, box, plane, source) -> float:
+    projected=_native_projection(actual,box,plane,source)
+    if projected is None:
+        return 255.
+    x0,y0,x1,y1=box
+    prior=cv2.resize(projected,(96,54),interpolation=cv2.INTER_AREA)
+    encoded=cv2.resize(actual[y0:y1,x0:x1],(96,54),interpolation=cv2.INTER_AREA)
+    return float(cv2.absdiff(prior,encoded).mean())
+
+
+def native_change_agreement(before,ready,actual):
+    """The emitted pixels must match ready specifically where real product state changed."""
+    no={"ok":False,"changed_fraction":0.,"checked_tiles":0,"failed_tiles":0,
+        "error_to_before":None,"error_to_ready":None}
+    if any(i is None for i in (before,ready,actual)) or not before.shape==ready.shape==actual.shape:
+        return no
+    mask=cv2.absdiff(before,ready).max(axis=2)>24
+    n=int(mask.sum())
+    if n<36:
+        return no
+    older=cv2.absdiff(actual,before).mean(axis=2)
+    newer=cv2.absdiff(actual,ready).mean(axis=2)
+    source=cv2.absdiff(before,ready).mean(axis=2)
+
+    def agrees(region):
+        prior=float(older[region].mean())
+        post=float(newer[region].mean())
+        shift=float(source[region].mean())
+        return prior-post>=max(3.,.15*shift) and post<=max(17.,.47*shift)
+
+    h,w=mask.shape
+    tested,failed=0,0
+    limit=max(15,round(n*.064))
+    for j in range(4):
+        for i in range(4):
+            box=np.s_[j*h//4:(j+1)*h//4,i*w//4:(i+1)*w//4]
+            if int(mask[box].sum())<limit:
+                continue
+            area=np.zeros_like(mask)
+            area[box]=mask[box]
+            tested+=1
+            failed+=not agrees(area)
+    return {"ok":bool(tested and not failed and agrees(mask)),"changed_fraction":round(n/mask.size,4),
+            "checked_tiles":tested,"failed_tiles":failed,
+            "error_to_before":round(float(older[mask].mean()),3),
+            "error_to_ready":round(float(newer[mask].mean()),3)}
+
 def _encoded_split_entry(cap, roi, source_frames) -> dict:
     from .witness import _read_frame
     errors = []
@@ -267,6 +332,7 @@ def _encoded_split_entry(cap, roi, source_frames) -> dict:
 def _encoded_native_inspection(cap, evidence, sources) -> dict:
     from .witness import _read_frame
 
+    compare=_subpixel_native_error if evidence.get("subpixel_original_plane") else _navigation_source_error
     errors=[]
     for sample in evidence["samples"]:
         i=sample["source_index"]
@@ -274,7 +340,7 @@ def _encoded_native_inspection(cap, evidence, sources) -> dict:
         cap.set(cv2.CAP_PROP_POS_FRAMES,sample["frame"])
         ok,frame=cap.read()
         if ok:
-            errors.append(_navigation_source_error(frame,sample["box"],sample["plane"],source))
+            errors.append(compare(frame,sample["box"],sample["plane"],source))
     return {"ok": len(errors)==evidence["expected_samples"] and bool(errors) and max(errors)<=12,
             "encoded_samples":len(errors), "source_error_max":round(max(errors),3) if errors else None}
 
@@ -287,26 +353,72 @@ def _encoded_coherent_proof(cap, evidence, sources) -> dict:
     return measured
 
 
+def _encoded_embedded_heading(cap,evidence,source_frames):
+    from .readability import audit_native_label
+    from .witness import _read_frame
+
+    states={}
+    for sample in evidence["samples"]:
+        if sample["role"]!="host-heading" or "visible_aperture" not in sample:
+            continue
+        i=sample["source_index"]
+        if not 0<=i<len(source_frames):
+            continue
+        cap.set(cv2.CAP_PROP_POS_FRAMES,sample["frame"])
+        decoded,frame=cap.read()
+        if decoded:
+            src=_read_frame(source_frames[i])
+            label={"text":evidence["title"],"phase":"host_context","rect":sample["native_rect"]}
+            states[sample["phase"]]=audit_native_label(src,frame,label,sample["plane"],
+                                                      sample["visible_aperture"])["state"]
+    return {"ok": set(states)=={"before","after"} and all(v=="readable" for v in states.values()),
+            "states":states,"display_width_px":320}
+
+
 def _encoded_host_context(cap,evidence,source_frames):
     from .action_entry import _crop
     from .witness import _read_frame
 
-    result=_encoded_native_inspection(cap,evidence,source_frames)
+    # In one embedded host, the exact title pixels are already covered
+    # by the whole original raster. In addition require separate exact
+    # heading text at 320px twice, rather than double-counting the same
+    # tight text-only pixels' rasterization, which overweights antialiasing.
+    raster=evidence
+    identity=None
+    if evidence.get("mode")=="embedded_original_host":
+        identity=_encoded_embedded_heading(cap,evidence,source_frames)
+        raster={**evidence,"expected_samples":evidence["expected_samples"]-2,
+                "samples":[p for p in evidence["samples"] if p["role"]!="host-heading"]}
+    result=_encoded_native_inspection(cap,{**raster,"subpixel_original_plane":True},source_frames)
+    if identity is not None:
+        result["encoded_heading_identity"]=identity
+        result["ok"]=bool(result["ok"] and identity["ok"])
     before={s["source_index"] for s in evidence["samples"] if s["phase"]=="before"}
     after=next((s for s in evidence["samples"] if s["phase"]=="after" and s["role"]=="result"),None)
     changed=0.
+    readiness={"ok":False,"checked_tiles":0}
     if len(before)==1 and after:
         index=next(iter(before))
         if 0<=index<len(source_frames) and 0<=after["source_index"]<len(source_frames):
-            a=_crop(_read_frame(source_frames[index]),after["native_rect"])
-            b=_crop(_read_frame(source_frames[after["source_index"]]),after["native_rect"])
+            old=_read_frame(source_frames[index])
+            new=_read_frame(source_frames[after["source_index"]])
+            a=_crop(old,after["native_rect"])
+            b=_crop(new,after["native_rect"])
             if a is not None and b is not None and a.shape==b.shape:
                 changed=float((cv2.absdiff(a,b).max(axis=2)>22).mean())
-    result.update(ok=bool(result["ok"] and changed>=.019),
-                  original_result_changed_fraction=round(changed,4),
-                  title=evidence["title"],basis=evidence["basis"])
+            cap.set(cv2.CAP_PROP_POS_FRAMES,after["frame"])
+            decoded,f=cap.read()
+            if decoded:
+                box,plane=after["box"],after["plane"]
+                older=_native_projection(f,box,plane,old)
+                newer=_native_projection(f,box,plane,new)
+                x0,y0,x1,y1=box
+                readiness=native_change_agreement(older,newer,f[y0:y1,x0:x1])
+    result.update(ok=bool(result["ok"] and changed>=.019 and readiness["ok"]),
+                  original_result_changed_fraction=round(changed,4),encoded_ready_change=readiness,
+                  title=evidence["title"],basis=evidence["basis"],
+                  mode=evidence.get("mode","separate_original_result"))
     return result
-
 
 def _encoded_product_playback(video: Path, frames_dir: Path, proof: list[dict],
                               source_clips: dict | None = None) -> list[dict]:
