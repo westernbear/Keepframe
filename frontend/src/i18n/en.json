@@ -665,5 +665,13 @@
   "launch.field.label": "Chip Label",
   "launch.field.cta": "CTA",
   "launch.field.lines": "Kinetic Lines (one per line)",
-  "launch.field.dur": "Duration (s)"
+  "launch.field.dur": "Duration (s)",
+  "launch.demo.reference": "Reference observation (style only)",
+  "launch.demo.recording": "Recorded product workflow",
+  "launch.demo.sampled": "sampled frames",
+  "launch.demo.in_s": "Recording in (s)",
+  "launch.demo.out_s": "Recording out (s)",
+  "launch.demo.action": "Action shown (optional)",
+  "launch.demo.outcome": "Outcome shown (optional)",
+  "launch.verify.productMotion": "Recorded workflow visible"
 }

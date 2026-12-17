@@ -114,6 +114,7 @@ export default function Launch() {
       setDetail(data)
       setLiveJob(data.job)
       setDraftBoard(data.storyboard)
+      if (typeof data.project.sound === 'boolean') setSound(data.project.sound)
       setSelectedShotId((prev) => {
         const shots = data.storyboard?.shots || []
         if (prev && shots.some((s) => s.id === prev)) return prev
@@ -739,6 +740,15 @@ export default function Launch() {
                       {`${ver.brand?.user_assets_used ?? 0} / ${ver.brand?.user_assets_total ?? 0}`}
                     </div>
                   </div>
+                  {ver.product_motion?.checked && ver.product_motion.required && (
+                    <div className="rounded-md border border-hairline bg-surface-2/70 p-2.5" data-launch-product-motion>
+                      <div className="text-micro text-ink-muted">{T('launch.verify.productMotion')}</div>
+                      <div className="mt-1 font-mono text-body-sm text-ink tabular-nums">
+                        {ver.product_motion.ok ? T('launch.verify.pass') : T('launch.verify.fail')}
+                        {' · '}{ver.product_motion.shots.filter((shot) => shot.visible_samples >= 2 && shot.distinct_frames >= 2).length} / {ver.product_motion.shots.length}
+                      </div>
+                    </div>
+                  )}
                   <div className="rounded-md border border-hairline bg-surface-2/70 p-2.5">
                     <div className="text-micro text-ink-muted">{T('launch.verify.cadence')}</div>
                     <div className="mt-1 font-mono text-body-sm text-ink tabular-nums">
@@ -888,6 +898,43 @@ export default function Launch() {
                         className="border-hairline bg-surface-1 font-mono text-micro text-ink"
                       />
                     </div>
+
+                    {selectedShot.evidence?.reference && (
+                      <p className="m-0 rounded-md bg-surface-1 px-2.5 py-2 text-micro text-ink-muted sm:col-span-2"
+                         data-launch-reference-evidence>
+                        {T('launch.demo.reference')} · {selectedShot.evidence.reference.interval_s.map((x) => x.toFixed(2)).join(' → ')}s
+                      </p>
+                    )}
+
+                    {selectedShot.template === 'ui_clip' && selectedShot.evidence?.product && (
+                      <fieldset className="grid gap-2 rounded-md border border-hairline bg-surface-1 p-2.5 sm:col-span-2 sm:grid-cols-2">
+                        <legend className="px-1 text-micro font-medium text-ink">{T('launch.demo.recording')}</legend>
+                        <p className="m-0 text-micro text-ink-muted sm:col-span-2">
+                          {selectedShot.evidence.product.duration_s.toFixed(2)}s · {selectedShot.evidence.product.frame_count} {T('launch.demo.sampled')}
+                        </p>
+                        {(['in_s', 'out_s', 'action', 'outcome'] as const).map((key) => (
+                          <label key={key} className="grid gap-1 text-micro text-ink-muted">
+                            {T(`launch.demo.${key}`)}
+                            <Input
+                              data-launch-demo={key}
+                              type={key.endsWith('_s') ? 'number' : 'text'}
+                              min={key.endsWith('_s') ? 0 : undefined}
+                              max={key.endsWith('_s') ? selectedShot.evidence?.product?.duration_s : undefined}
+                              step={key.endsWith('_s') ? '0.01' : undefined}
+                              maxLength={key.endsWith('_s') ? undefined : 72}
+                              value={selectedShot.params.demo?.[key] ?? ''}
+                              onChange={(e) => {
+                                if (key.endsWith('_s') && !e.target.value) return
+                                const val = key.endsWith('_s') ? Number(e.target.value) : e.target.value
+                                const demo = { ...selectedShot.params.demo, [key]: val }
+                                setDraftBoard((prev) => (prev ? patchShotCopy(prev, selectedShot.id, { demo }) : prev))
+                                setDirtyBoard(true)
+                              }}
+                            />
+                          </label>
+                        ))}
+                      </fieldset>
+                    )}
 
                     {EDITABLE_TEXT_FIELDS.filter((k) => typeof selectedShot.params?.[k] === 'string').map((fieldKey) => (
                       <div key={fieldKey} className="space-y-1">

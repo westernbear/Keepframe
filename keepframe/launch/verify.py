@@ -120,6 +120,62 @@ def _cadence_gap(ref_bp: dict, out_bp: dict) -> float:
     return round(float(np.abs(rc - oc).mean()), 4)
 
 
+def _encoded_product_playback(video: Path, frames_dir: Path, proof: list[dict]) -> list[dict]:
+    """Verify viewport witnesses against the final file after encode/mux.
+
+    Compare decoded pixels to the corresponding media crop in the actual
+    renderer's frame, not to board fields or reference pixels. The stronger
+    witness is the changing region, so a small changed badge isn't averaged
+    away by a mostly static app. This checks visible change, not UI semantics.
+    """
+    if not proof:
+        return []
+    results = []
+    cap = cv2.VideoCapture(str(video))
+    try:
+        for shot in proof:
+            pairs = []
+            for sample in shot.get("samples", []):
+                index = int(sample["frame"])
+                x0, y0, x1, y1 = sample["box"]
+                expected = cv2.imread(str(frames_dir / f"f_{index:05d}.png"))
+                cap.set(cv2.CAP_PROP_POS_FRAMES, index)
+                got, actual = cap.read()
+                if expected is None or not got or expected.shape != actual.shape:
+                    continue
+                if not (0 <= x0 < x1 <= actual.shape[1] and 0 <= y0 < y1 <= actual.shape[0]):
+                    continue
+
+                def crop(frame):
+                    return cv2.resize(frame[y0:y1, x0:x1], (96, 54), interpolation=cv2.INTER_AREA).astype(np.float32)
+
+                pairs.append((crop(expected), crop(actual)))
+            errors = [float(np.abs(want - got).mean()) for want, got in pairs]
+            strongest_mask = strongest_pair = None
+            changed_pixels = 0
+            for i, (a, _) in enumerate(pairs):
+                for j in range(i + 1, len(pairs)):
+                    mask = np.abs(a - pairs[j][0]).max(axis=2) > 18
+                    count = int(mask.sum())
+                    if count > changed_pixels:
+                        changed_pixels, strongest_mask, strongest_pair = count, mask, (i, j)
+            moving_error = None if strongest_pair is None else max(
+                float(np.abs(pairs[i][0][strongest_mask] - pairs[i][1][strongest_mask]).mean())
+                for i in strongest_pair
+            )
+            # Mean errors are in 8-bit channel levels. Allow ordinary encoder
+            # loss; require a real, locally visible state change, not an index change.
+            ok = (len(errors) >= 2 and max(errors) <= 8 and changed_pixels >= 26
+                  and moving_error is not None and moving_error <= 16)
+            results.append({"shot_id": shot["shot_id"], "ok": bool(ok), "encoded_samples": len(errors),
+                            "mean_error_max": round(max(errors), 3) if errors else None,
+                            "changed_fraction": round(changed_pixels / (96 * 54), 4),
+                            "changing_region_error": round(moving_error, 3) if moving_error is not None else None})
+    finally:
+        cap.release()
+    return results
+
+
 def verify_launch(
     out_video: Path,
     *,
@@ -129,6 +185,9 @@ def verify_launch(
     product: dict | None = None,
     qc_issues: list | None = None,
     require_audio: bool = False,
+    product_motion: list[dict] | None = None,
+    render_messages: list[dict] | None = None,
+    rendered_frames_dir: Path | None = None,
 ) -> dict[str, Any]:
     """Verify craft health, reference style fidelity, originality, and user brand grounding."""
     out_video = Path(out_video)
@@ -184,8 +243,27 @@ def verify_launch(
         tp = audio_info.get("true_peak_dbtp")
         audio_ok = bool(audio_info.get("has_audio")) and (lufs is None or -22.0 <= lufs <= -8.0) and (tp is None or tp <= 0.2)
 
+    runtime_failures = [m for m in (render_messages or []) if m.get("code") in {
+        "unknown_template", "shot_failed", "demo_clip_missing",
+    }]
+    runtime_ok = not runtime_failures
+    clip_ids = {s["id"] for s in (board or {}).get("shots", []) if s.get("template") == "ui_clip"}
+    seen = {m["shot_id"] for m in (product_motion or [])
+            if m.get("visible_samples", 0) >= 2 and m.get("distinct_frames", 0) >= 2
+            and m.get("min_visible_fraction", 0) >= 0.10}
+    requires_demo = bool(clip_ids or (product or {}).get("video_clips"))
+    media_ok = product_motion is None or not requires_demo or bool(clip_ids and clip_ids <= seen)
+    encoded = (_encoded_product_playback(out_video, rendered_frames_dir, product_motion or [])
+               if rendered_frames_dir is not None else [])
+    if rendered_frames_dir is not None and requires_demo:
+        media_ok = media_ok and bool(clip_ids and clip_ids <= {m["shot_id"] for m in encoded if m["ok"]})
+    if product_motion is not None and not media_ok:
+        msgs.append({"code": "product_motion_missing", "text": "The storyboard did not show the required recorded product frames."})
     craft = {
         "decodable": decodable,
+        "runtime_checked": render_messages is not None,
+        "runtime_ok": runtime_ok,
+        "runtime_failures": runtime_failures,
         "width": width,
         "height": height,
         "fps": round(fps, 3),
@@ -300,12 +378,17 @@ def verify_launch(
 
     brand_ok = bool(brand_name_present and logo_used and language_match)
 
-    passed = bool(decodable and dead_air_ok and layout_ok and audio_ok and originality_ok and brand_ok)
+    passed = bool(decodable and dead_air_ok and layout_ok and runtime_ok and media_ok and audio_ok and originality_ok and brand_ok)
 
     return {
         "schema": SCHEMA,
         "passed": passed,
         "craft": craft,
+        "product_motion": {"checked": product_motion is not None, "required": requires_demo, "ok": media_ok,
+                           "shots": [{key: value for key, value in shot.items() if key != "samples"}
+                                     for shot in (product_motion or [])],
+                           "encoded_checked": rendered_frames_dir is not None and requires_demo,
+                           "encoded_shots": encoded},
         "style_fidelity": style_fidelity,
         "originality": {
             "ref_text_overlap": round(overlap, 4),

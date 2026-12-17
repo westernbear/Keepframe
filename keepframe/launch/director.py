@@ -5,6 +5,7 @@ telling an original SaaS launch story in the user's brand and language.
 from __future__ import annotations
 
 import colorsys
+import math
 import re
 from pathlib import Path
 from typing import Any
@@ -204,6 +205,30 @@ _DANGLING_TAIL = {
 }
 
 
+def _reference_evidence(shot: dict) -> dict | None:
+    """Copy bounded measurements, not source text, assets, or the editor's reinterpreted archetype."""
+    start, end = shot.get("start_s"), shot.get("end_s")
+    if not (isinstance(start, (int, float)) and isinstance(end, (int, float))
+            and math.isfinite(start) and math.isfinite(end) and 0 <= start < end):
+        return None
+    motion, comp = shot.get("motion") or {}, shot.get("composition") or {}
+    measurements = {
+        key: value for key, value in {
+            "camera_share": motion.get("camera_share"),
+            "motion_energy": motion.get("energy_mean"),
+            "text_height_fraction": comp.get("max_text_h_frac"),
+        }.items() if isinstance(value, (int, float)) and math.isfinite(value) and 0 <= value <= 1
+    }
+    return {
+        "source": "measured_blueprint",
+        "shot_index": shot.get("index"),
+        "interval_s": [start, end],
+        "measurements": measurements,
+        "interpretation": {"method": "heuristic", "archetype": shot.get("archetype"),
+                           "polarity": shot.get("polarity"), "transition": (shot.get("transition_in") or {}).get("type")},
+    }
+
+
 def _first_phrase(text: str, max_words: int, max_chars: int) -> str:
     clean = " ".join((text or "").split()).strip()
     if not clean:
@@ -256,6 +281,7 @@ def direct(
 
     mg = blueprint.get("motion_grammar") or {}
     bp_shots = blueprint.get("shots") or []
+    reference_by_index = {shot.get("index"): shot for shot in bp_shots}
     ref_dur = float(blueprint.get("duration") or 20.0)
     target_dur = float(duration) if duration else max(8.0, min(45.0, ref_dur))
 
@@ -299,7 +325,9 @@ def direct(
         s for s in raw_shots
         if (s.get("kind") in ("ui", "section") or s.get("user_uploaded")) and not s.get("from_clip")
     ]
-    base_pool = non_clip_shots if non_clip_shots else [
+    # A decoded clip already tells its own before → after story. Its preview
+    # poster is not a second product state; using it later can undo the payoff.
+    base_pool = non_clip_shots if (non_clip_shots or clip_pool) else [
         s for s in raw_shots if s.get("kind") in ("ui", "section") or s.get("user_uploaded")
     ]
     shots_img = sorted(
@@ -429,7 +457,9 @@ def direct(
         arch = bs.get("archetype") or "hero_title"
         if i == n_shots - 1:
             arch = "logo_lockup"
-        elif arch == "ui_detail" and (closeup_used >= closeup_budget or last_tpl in ("ui_zoom", "spotlight")):
+        elif arch == "ui_detail" and used_clips >= len(clip_pool) and (
+            closeup_used >= closeup_budget or last_tpl in ("ui_zoom", "spotlight")
+        ):
             # Rotate repeated detail shots across rich SaaS motion templates instead of zooming the same static screenshot
             cycle = ["feature_grid", "split_showcase", "macro_control", "stat_callout"]
             arch = cycle[fallback_rot % len(cycle)]
@@ -664,8 +694,22 @@ def direct(
         tr_dir = trans.get("dir")
         tr_td = 0.0 if tr_type == "cut" else round(float(trans.get("td") or 0.25), 3)
 
+        evidence = {}
+        ref = _reference_evidence(reference_by_index.get(bs.get("index"), {}))
+        if ref:
+            evidence["reference"] = ref
+        if tpl == "ui_clip":
+            evidence["product"] = {"source": "user_asset", "clip_id": cl["id"],
+                                   "duration_s": cl["duration"], "frame_count": len(cl["frame_uris"])}
+            # These are edit choices, not observations of the reference or claims
+            # about which action the recording shows. The web editor can change them.
+            clean_params["demo"] = {"in_s": 0.0, "out_s": cl["duration"], "end_hold_s": 0.25}
+            clean_params["label"] = "제품 사용 화면" if lang == "ko" else "Product walkthrough"
+            clean_params.pop("highlight", None)
+
         out_shots.append({
             "id": f"s{i + 1}",
+            **({"evidence": evidence} if evidence else {}),
             "template": tpl,
             "archetype": arch,
             "polarity": pol,

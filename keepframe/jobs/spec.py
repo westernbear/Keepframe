@@ -6,6 +6,9 @@ from typing import Any
 RETRY_CAP = 4  # render/edit retry allowance (stated to the agent, displayed by admin policy)
 
 JOB_ARG_KEYS: dict[str, frozenset[str]] = {
+    "launch": frozenset({"project_id", "workspace", "out_dir", "ref", "url", "prompt", "brand_color",
+                         "size", "fps", "duration", "samples", "sound", "ocr_ref", "gpu", "logo",
+                         "assets", "music", "board_path", "reuse"}),
     "analyze": frozenset({"video", "out_root", "start", "end", "workspace", "project_id", "options",
                           "scenes", "transitions", "mode"}),
     "render": frozenset({"project_root", "plan_id", "plan_digest", "scene_relative", "snapshot", "stage_manifest",
@@ -28,6 +31,8 @@ def validate_job_args(kind: str, args: dict[str, Any]) -> None:
         required = {"video", "out_root", "start", "end"}
     elif kind == "render":
         required = {"scene", "html", "out"}
+    elif kind == "launch":
+        required = {"out_dir"}
     elif args.get("lottie_plan_id"):
         required = {"project_root", "execution_id"}
     else:

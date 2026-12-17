@@ -102,12 +102,17 @@ def request(board: dict, product: dict, prompt: str = "") -> list[dict]:
         # reading time 0.35 s/word (docs/research/.../pro-craft.md rule 1): short shots get fewer words
         want[s["id"]] = {"template": s["template"], "purpose": PURPOSE.get(s["template"], ""), "limits_chars": slots,
                          "max_words_on_screen": max(2, int(s["dur"] / 0.35)), "slots": sorted(cur)}
+        if s.get("evidence"):
+            want[s["id"]]["evidence"] = s["evidence"]
         if s["template"] == "kinetic_sentence":   # huge type is read 1-3 words at a time (Codex: "just" / "Your idea")
             want[s["id"]]["max_words_per_line"] = 2 if s["params"].get("size") == "huge" else 6
     sys = ("You are the copywriter of a motion-design studio making a SaaS product launch video. Rewrite each shot's "
            "text slots so they read as punchy launch-video copy: short, concrete, parallel phrasing, no clichés, no "
            "emojis. Use ONLY facts in <product>; never invent numbers, customers, prices or features. Keep every "
            "string within its character limit. 'highlight' must be one word that appears in that shot's text. "
+           "Reference evidence describes framing, rhythm and staging: style only, never a source of product facts. "
+           "A user_asset clip proves recorded pixels, not the identity of an action, feature, or result. "
+           "Keep a product walkthrough label neutral unless the product brief explicitly names that workflow. "
            f"{lang_rule} "
            "For 'prompt' shots, 'text' is a realistic request a user would type into the product, and 'results' are "
            "items the product returns, taken from the product's features (no invented records, names or numbers). "
@@ -142,13 +147,13 @@ def apply(board: dict, answer: dict, product: dict | None = None) -> list[dict]:
         if not isinstance(a, dict) or not slots:
             continue
         for k, n in slots.items():
-            if k not in a or k == "highlight":
+            if k not in a or k == "highlight" or (s["template"] == "ui_clip" and k == "label"):
                 continue
             v = _clip(a[k], n)
             if isinstance(s["params"].get(k), list) and not isinstance(v, list):
                 # a list slot never becomes a string (the runtime iterates it); "a ? b ? c" is a list in disguise
                 v = [x.strip() for x in re.split(r"\s[??|;]\s|\s?[??]\s?|;\s", v) if x.strip()] if isinstance(v, str) else None
-            if v and source and k in ("answer", "results", "label", "body") and s["template"] in ("prompt", "stat", "ui_native"):
+            if v and source and k in ("answer", "results", "label", "body", "headline") and s["template"] in ("prompt", "stat", "ui_native", "ui_clip"):
                 vs = v if isinstance(v, list) else [v]
                 ok = [x for x in vs if _grounded(x, source)]
                 if len(ok) < len(vs):

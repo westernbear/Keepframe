@@ -250,6 +250,9 @@ def run(out_dir: Path, *, ref: Path | None = None, url: str | None = None, promp
                 blueprint=bp,
                 product=product,
                 qc_issues=final_issues,
+                product_motion=r["product_motion"],
+                render_messages=r["messages"],
+                rendered_frames_dir=Path(r["frames_dir"]),
                 require_audio=False,
             )
             (out_dir / "verification.json").write_text(json.dumps(verification, indent=1, ensure_ascii=False), encoding="utf-8")
