@@ -13,6 +13,44 @@ from keepframe.gates import m1_gate
 def run(*args):
     return subprocess.run([sys.executable, "-m", "keepframe.cli", *args], capture_output=True, text=True)
 
+@pytest.fixture
+def launch_sizes(monkeypatch):
+    from keepframe.launch import pipeline
+
+    sizes = []
+
+    def capture_size(_out, *, size, **_kwargs):
+        sizes.append(size)
+        return {}
+
+    monkeypatch.setattr(pipeline, "run", capture_size)
+    return sizes
+
+
+@pytest.mark.parametrize(("preset", "width", "height"), [
+    ("youtube", 1920, 1080),
+    ("reels", 1080, 1920),
+    ("square", 1080, 1080),
+])
+def test_launch_preset_matches_explicit_size(tmp_path, launch_sizes, preset, width, height):
+    args = ["launch", "--out", str(tmp_path)]
+    assert main(args + ["--preset", preset]) == 0
+    assert main(args + ["--size", f"{width}x{height}"]) == 0
+    assert launch_sizes == [(width, height), (width, height)]
+
+
+def test_launch_default_size_is_unchanged(tmp_path, launch_sizes):
+    assert main(["launch", "--out", str(tmp_path)]) == 0
+    assert launch_sizes == [(1920, 1080)]
+
+
+def test_launch_rejects_conflicting_size_flags(tmp_path, capsys):
+    with pytest.raises(SystemExit) as exc:
+        main(["launch", "--out", str(tmp_path), "--size", "1280x720", "--preset", "reels"])
+    assert exc.value.code == 2
+    assert "argument --preset: not allowed with argument --size" in capsys.readouterr().err
+
+
 def test_serve_help_exposes_host():
     r = run("serve", "--help")
     assert r.returncode == 0 and "--host" in r.stdout
