@@ -129,6 +129,8 @@ def verify_launch(
     product: dict | None = None,
     qc_issues: list | None = None,
     require_audio: bool = False,
+    product_motion: list[dict] | None = None,
+    render_messages: list[dict] | None = None,
 ) -> dict[str, Any]:
     """Verify craft health, reference style fidelity, originality, and user brand grounding."""
     out_video = Path(out_video)
@@ -184,8 +186,23 @@ def verify_launch(
         tp = audio_info.get("true_peak_dbtp")
         audio_ok = bool(audio_info.get("has_audio")) and (lufs is None or -22.0 <= lufs <= -8.0) and (tp is None or tp <= 0.2)
 
+    runtime_failures = [m for m in (render_messages or []) if m.get("code") in {
+        "unknown_template", "shot_failed", "demo_clip_missing",
+    }]
+    runtime_ok = not runtime_failures
+    clip_ids = {s["id"] for s in (board or {}).get("shots", []) if s.get("template") == "ui_clip"}
+    seen = {m["shot_id"] for m in (product_motion or [])
+            if m.get("visible_samples", 0) >= 2 and m.get("distinct_frames", 0) >= 2
+            and m.get("min_visible_fraction", 0) >= 0.10}
+    requires_demo = bool(clip_ids or (product or {}).get("video_clips"))
+    media_ok = product_motion is None or not requires_demo or bool(clip_ids and clip_ids <= seen)
+    if product_motion is not None and not media_ok:
+        msgs.append({"code": "product_motion_missing", "text": "The storyboard did not show the required recorded product frames."})
     craft = {
         "decodable": decodable,
+        "runtime_checked": render_messages is not None,
+        "runtime_ok": runtime_ok,
+        "runtime_failures": runtime_failures,
         "width": width,
         "height": height,
         "fps": round(fps, 3),
@@ -300,12 +317,14 @@ def verify_launch(
 
     brand_ok = bool(brand_name_present and logo_used and language_match)
 
-    passed = bool(decodable and dead_air_ok and layout_ok and audio_ok and originality_ok and brand_ok)
+    passed = bool(decodable and dead_air_ok and layout_ok and runtime_ok and media_ok and audio_ok and originality_ok and brand_ok)
 
     return {
         "schema": SCHEMA,
         "passed": passed,
         "craft": craft,
+        "product_motion": {"checked": product_motion is not None, "required": requires_demo, "ok": media_ok,
+                           "shots": product_motion or []},
         "style_fidelity": style_fidelity,
         "originality": {
             "ref_text_overlap": round(overlap, 4),

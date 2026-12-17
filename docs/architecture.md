@@ -7,6 +7,25 @@
 - The five admin pages share the English/Korean toggle (`Accept-Language` auto-detected on initial load). Entity values and timestamps stay verbatim. The admin queue combines seeded examples with live jobs from the running server; its status and GPU counts reflect those rows.
 - CLI-generated project directories placed under the workspace appear in the library even without `meta.json`; the first metadata change creates that file. Analysis creates `overrides.json` without overwriting existing overrides, and frame-stage reruns reuse the recorded source range.
 
+## SaaS launch: reference versus product evidence
+
+Use `/launch` or `keepframe launch` to make a new product demo. Supply a reference for staging, and upload a short
+recording of your own product as a demo asset. The reference's shot index, measured time range and motion/framing
+measurements are separate from heuristic shot labels. They are style evidence, not evidence that your product behaves
+the same way. The launch copy agent receives the bounded shot evidence without reference pixels, speech, text, or
+local asset paths. It can only rewrite its allowlisted copy; when no model is available, the local board and copy still render.
+
+The recording supplies the actual interaction. In the storyboard editor, select the recorded shot, trim it in **source
+seconds**, and optionally describe the action and the resulting state as they appear in the recording. The script does
+not invent a pointer action or a successful outcome. Click rerender to apply the draft; the backend keeps the original
+asset and evidence bound to that shot. The recording also works without a reference, using a local hook/demo/close
+storyboard. Source audio is not reused by this shot.
+
+Verification distinguishes a referenced asset from a rendered recording. Chromium samples three points in each demo
+shot and checks that at least two distinct decoded source frames are visible, each covering at least 10% of the viewport.
+Missing product footage and runtime template failures fail verification. This checks presence and playback, not
+whether the claimed action is correct or whether the edit meets a professional creative brief. Review the actual MP4 too.
+
 ## Keep Presets & Agent Edits
 
 In review, choose a keep preset before approving the analysis:

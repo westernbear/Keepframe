@@ -14,7 +14,7 @@ import pytest
 
 from keepframe.jobs import JobSpec
 from keepframe.launch.verify import make_synthetic_references
-from keepframe.web.server import JOBS, make_server
+from keepframe.web.server import make_server
 
 
 def _multipart_body(fields: dict[str, str], files: list[tuple[str, str, bytes, str]]) -> tuple[bytes, str]:
@@ -138,7 +138,7 @@ def test_delete_launch_project_blocked_while_job_running(tmp_path: Path) -> None
             gate.wait(timeout=5.0)
             return {"ok": True}
 
-        JOBS.submit("launch", fn=hold, project_id=pid, stage="render")
+        srv.jobs.submit("launch", fn=hold, project_id=pid, stage="render")
         time.sleep(0.05)
 
         st, _, data = _req(f"{base}/api/projects/{pid}", method="DELETE", headers={"Origin": base})

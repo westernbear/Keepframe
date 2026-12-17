@@ -855,17 +855,21 @@ def make_server(
                 meta = load_meta(workspace, m.group(1))
                 if meta is None:
                     return self.json(404, {"error": "not found"})
-                source = project_dir(workspace, m.group(1)) / "source.mp4"
-                project = {**meta, "video": probe_video(source) if source.is_file() else None}
+                root = project_dir(workspace, m.group(1))
+                source = launch_api.preview_reference(root, meta) if meta.get("kind") == "launch" else root / "source.mp4"
+                project = {**meta, "video": probe_video(source) if source is not None and source.is_file() else None}
                 return self.json(200, {"project": project})
             m = re.fullmatch(r"/api/projects/([^/]+)/filmstrip", u.path)
             if m:
                 pid = m.group(1)
                 meta = load_meta(workspace, pid)
-                if meta is None or meta.get("status") == "rejected" or not (project_dir(workspace, pid) / "source.mp4").is_file():
+                if meta is None or meta.get("status") == "rejected":
+                    return self.json(404, {"error": "not found"})
+                root = project_dir(workspace, pid)
+                video = launch_api.preview_reference(root, meta) if meta.get("kind") == "launch" else root / "source.mp4"
+                if video is None or not video.is_file():
                     return self.json(404, {"error": "not found"})
                 n = int(parse_qs(u.query).get("n", ["8"])[0])
-                video = project_dir(workspace, pid) / "source.mp4"
                 info = probe_video(video)
                 total = max(1, info["frames"])
                 n = max(1, min(n, total))
@@ -882,8 +886,9 @@ def make_server(
                 meta = load_meta(workspace, pid)
                 if meta is None or meta.get("status") == "rejected":
                     return self.json(404, {"error": "not found"})
-                video = project_dir(workspace, pid) / "source.mp4"
-                jpeg = _read_frame_jpeg(video, int(frame_s)) if video.is_file() else None
+                root = project_dir(workspace, pid)
+                video = launch_api.preview_reference(root, meta) if meta.get("kind") == "launch" else root / "source.mp4"
+                jpeg = _read_frame_jpeg(video, int(frame_s)) if video is not None and video.is_file() else None
                 if jpeg:
                     return self.send(200, jpeg, "image/jpeg")
                 state = review_state(pid, meta.get("scene") or "s1")
