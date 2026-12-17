@@ -421,25 +421,43 @@ def _wrapped_copy_height(name: str, takeaway: str, width: float, u: float) -> fl
 
 
 def _paired_close_composition(source: dict, size, primary, companion, name: str,
-                              takeaway: str, fixed: dict | None) -> dict | None:
-    # Two synchronized panes are justified only if they preserve every
-    # required region and noticeably improve the primary evidence scale.
-    panes = _paired_composition(source, size, primary, companion)
-    if not panes:
-        return None
-    scale = panes[0]["viewport"][2] / panes[0]["crop"][2]
-    if fixed and scale < 1.14 * fixed["viewport"][2] / fixed["crop"][2]:
-        return None
-    w, h = size
+                              takeaway: str, fixed: dict | None, *, labels=(), frames=None) -> dict | None:
+    """Hold two source panes only if their complete evidence and approved copy fit."""
+    w,h = size
     u = min(w,h)/1080*(1.3 if h>w else 1.)
-    end = max(p["viewport"][1]+p["viewport"][3] for p in panes)
-    top = end+.040
-    remaining = .92-top
-    type_scale = next((scale for scale in (1.,.89,.78,.71)
-                       if remaining*h >= _wrapped_copy_height(name,takeaway,.84*w,u*scale)), None)
-    if type_scale is None:
-        return None
-    return {"panes":panes, "copy_viewport":[.08,top,.84,remaining], "copy_type_scale":type_scale}
+    def make_layout(panes):
+        if not panes:
+            return None
+        scale=panes[0]["viewport"][2]/panes[0]["crop"][2]
+        if fixed and scale < 1.14 * fixed["viewport"][2]/fixed["crop"][2]:
+            return None
+        end=max(p["viewport"][1]+p["viewport"][3] for p in panes)
+        top=end+.040
+        remaining=.92-top
+        type_scale=next((factor for factor in (1.,.89,.78,.71)
+                         if remaining*h>=_wrapped_copy_height(name,takeaway,.84*w,u*factor)),None)
+        if type_scale is None:
+            return None
+        return {"panes":panes,"copy_viewport":[.08,top,.84,remaining],"copy_type_scale":type_scale}
+
+    usual=make_layout(_paired_composition(source,size,primary,companion))
+    if not labels or not frames:
+        return usual
+    from .proof_layout import balanced_pairs, choose_native_layout
+
+    # Reserve real closing type first. A wider evidence crop must not steal
+    # reading room or downgrade a complete partner to decorative thumbnail.
+    bottom=.92-.044-_wrapped_copy_height(name,takeaway,.84*w,u*.71)/h
+    packs=balanced_pairs(source,size,primary,companion,bottom,legacy=(usual or {}).get("panes"))
+    options=[p for option in packs if (p:=make_layout(option))]
+    wide_scale=min(w*(.92 if h>w else .88)/source["w"],.79*h/source["h"])
+    current=usual["panes"] if usual else [fixed or {"crop":[0.,0.,1.,1.],
+                                                    "viewport":[0.,0.,wide_scale*source["w"]/w,1.]}]
+    best=choose_native_layout(current,[x["panes"] for x in options],labels,frames,size)
+    if not best:
+        return usual
+    planned=next(x for x in options if x["panes"] == best["panes"])
+    return {**planned,"native_fit":{key:value for key,value in best.items() if key!="panes"}}
 
 
 def _whole_result_composition(source: dict, size, protected: list[float],
@@ -706,9 +724,19 @@ def direct_recorded_edit(board: dict) -> None:
             related = companions[0]
             for region in companions[1:]:
                 related = _union_rect(related, region)
+            labels=focus.get("critical_text") or []
+            # Prefer a frame just before the press, where a real pointer has
+            # not yet covered the affordance. The final render still tests it.
+            read_index=min(range(before_index+1),key=lambda i:abs(times[i]-max(begin,focus["at_s"]-.28)))
+            hold_index=max((i for i,t in enumerate(times) if result<=t<=tail+1e-6),default=result_index)
+            frames=({"action":_read_frame(clip["frames"][read_index]),
+                     "outcome":_read_frame(clip["frames"][result_index]),
+                     **({"outcome_hold":_read_frame(clip["frames"][hold_index])} if hold_index!=result_index else {})}
+                    if labels else None)
             paired_close = _paired_close_composition(
                 clip, board["size"], _union_rect(control,result_rect), related,
-                board["shots"][-1]["params"].get("name") or "",demo["takeaway"],present)
+                board["shots"][-1]["params"].get("name") or "",demo["takeaway"],present,
+                labels=labels,frames=frames)
             if paired_close:
                 present = None
                 paired = paired_close["panes"]
@@ -732,9 +760,16 @@ def direct_recorded_edit(board: dict) -> None:
         if paired_close:
             from .readability import _words
 
-            duplicate_verified_copy = any(item["phase"] == "outcome"
-                                           and _words(item["text"]) == _words(demo.get("outcome") or "")
-                                           for item in focus.get("critical_text",[]))
+            from .proof_layout import native_copy_forecast
+
+            matching=next(((i,item) for i,item in enumerate(labels) if item["phase"]=="outcome"
+                           and _words(item["text"])==_words(demo.get("outcome") or "")),None)
+            if matching:
+                i,item=matching
+                prediction=(paired_close.get("native_fit") or {}).get("predicted_after")
+                duplicate_verified_copy=(bool(prediction[i]) if prediction is not None else all(
+                    native_copy_forecast(item,frames[moment],paired_close["panes"],board["size"])
+                    for moment in ("outcome","outcome_hold") if moment in frames))
         read_before_close = _result_read_budget(read, words, shared=duplicate_verified_copy or bool(detail and present))
         if detail and present:
             onset = result - begin

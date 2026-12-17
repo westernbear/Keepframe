@@ -24,7 +24,7 @@ def _words(value: str) -> str:
     return " ".join("".join(spaced).split())
 
 
-def _read_words(image):
+def _read_words(image, *, timeout: float = 6.0):
     """Use installed English OCR only. No web service or automatic installation."""
     executable = shutil.which("tesseract")
     if executable is None:
@@ -34,7 +34,7 @@ def _read_words(image):
         return None
     try:
         completed = subprocess.run([executable, "stdin", "stdout", "-l", "eng", "--psm", "6", "tsv"],
-                                   input=png.tobytes(),capture_output=True,timeout=6,check=False)
+                                   input=png.tobytes(),capture_output=True,timeout=timeout,check=False)
     except (OSError, subprocess.TimeoutExpired):
         return None
     if completed.returncode:

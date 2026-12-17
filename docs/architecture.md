@@ -88,7 +88,13 @@ not a professional-quality or human readability verdict. A small but complete co
 a marked outcome label can compete with larger arrangements. If additional approved proof is far away in the
 same original frame, the director can hold a primary controls/status pane beside or above a second proof pane.
 It only selects this layout when both grow and there is safe room for the closing copy. Both complete source
-regions must stay aligned through the close, including in the exported MP4. In a structured brief, `Title:` describes the video;
+regions must stay aligned through the close, including in the exported MP4. For marked English native text,
+the director can test a bounded set of balanced apertures with the original UI resampled to the review width
+before rendering. Only an option that recovers a missed label, keeps all already legible labels, and does not
+shrink the companion result can win. It checks the real state at onset and during the hold. Unknown OCR or
+ties keep the existing layout; a matching annotation alone does not shorten the result reading budget.
+A `native_fit` forecast in the storyboard is only a candidate reason. The final source-aligned H.264 review is
+still mandatory and can veto the edit. In a structured brief, `Title:` describes the video;
 use `Product:` for a verified name. If no product name is available, the close can present the outcome without one.
 `tighten_setup: true` is an editor-selected candidate for a shorter start: the director removes only a visually stable
 recorded prefix, reserves time to read the action, and keeps the original approved in/out range in the board.
