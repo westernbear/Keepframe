@@ -315,7 +315,7 @@
         const resultShown=times[i]+1e-6>=direction.result_sample_s;
         type.dataset.demoPhase=resultShown ? "outcome" : "action";
         type.textContent=resultShown ? String(demo.takeaway || demo.outcome || "") : String(demo.action || "");
-        if (secondMedia) secondMedia.style.opacity=resultShown ? "1" : "0";
+        if (secondMedia) secondMedia.style.opacity=resultShown || nativeHost.result_in_place ? "1" : "0";
         for (const {img} of regions) {
           img.dataset.hostSource=String(i);
           if (img.getAttribute("src")!==frames[i]) img.src=frames[i];
@@ -373,7 +373,9 @@
       after.push(() => {
         const amount=ease((clock.sec-inspection.open_s)/Math.max(.06,inspection.settle_s-inspection.open_s));
         const i=indexAt(playback.sec);
-        for (const part of original) part.style.opacity=String(1-amount);
+        if (!inspection.retain_native_stage) {
+          for (const part of original) part.style.opacity=String(1-amount);
+        }
         for (const {layer,im} of lenses) {
           layer.style.opacity=String(amount);
           im.dataset.inspectionSource=String(i);

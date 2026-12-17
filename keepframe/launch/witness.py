@@ -928,16 +928,26 @@ def direct_recorded_edit(board: dict) -> None:
                         inspection={"open_s":round(opens,6),"settle_s":round(settles,6),"views":views,
                                     "basis":"verified_native_value_rasters_after_full_state"}
         host_plan=None
-        if paired_close and frames and not navigated and focus.get("host_panel") and not companions:
+        if (ready_to_close and frames and not navigated and focus.get("host_panel")
+                and all(_contains_rect(result_rect,i) for i in companions)):
             from .host_panel import plan_host_panel
 
             entry_index=min(range(before_index+1), key=lambda i:abs(times[i]-begin))
             host_plan=plan_host_panel(clip,board["size"],focus,_read_frame(clip["frames"][entry_index]),
-                                      frames["action"],frames["outcome"])
-            if host_plan:
+                                      frames["action"],frames["outcome"],source_held=frames.get("outcome_hold"))
+            if host_plan and (paired_close or host_plan.get("result_in_place")):
                 host_plan["visible_result_hold_s"]=.52
                 paired=[pane for pane in host_plan["views"] if pane["role"] in ("control","result")]
-                paired_close={**paired_close,"panes":paired}
+                paired_close={**(paired_close or {"copy_viewport":[.07,.902,.86,.072],"copy_type_scale":.76}),
+                              "panes":paired}
+                detail=present=None
+                lenses=host_plan.get("ready_lenses")
+                opens=result-begin+.51
+                settles=opens+.21
+                if lenses and shot["dur"]-settles>=.87:
+                    inspection={**lenses,"open_s":round(opens,6),"settle_s":round(settles,6)}
+            else:
+                host_plan=None
         phases=[]
         if demo.get("intermediate_states"):
             from .source_phase import observed_intermediate

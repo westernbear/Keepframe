@@ -135,3 +135,85 @@ def test_host_candidate_requires_the_action_label_to_stay_in_the_actual_same_loc
         return ([.37,.091,.152,.032],19)
     assert plan_host_panel({"w":1280,"h":800},(960,540),focus,first,first,first,locate=get)
     assert plan_host_panel({"w":1280,"h":800},(960,540),focus,first,first,ready,locate=get) is None
+
+
+@pytest.mark.parametrize("size",[(960,540),(640,640),(540,960)])
+def test_a_native_surface_updated_in_place_uses_one_registered_image_plane(size):
+    from keepframe.launch.host_panel import layout_host_panel
+
+    f=witness()["focus"]
+    owner={**f["host_panel"],"surface_rect":f["result_rect"]}
+    p=layout_host_panel(size,(1280,800),owner,f["control_group_rect"],f["result_rect"],title_glyph_px=20)
+    assert p and p["result_in_place"] is True
+    display=[v for v in p["views"] if v["role"] in {"result","host-surface"}]
+    assert len(display)==1
+    assert display[0]["role"]=="result"
+    assert display[0]["protected_rect"]==f["result_rect"]
+    assert display[0]["visible_before_ready"] is True
+
+
+def test_partially_overlapping_approved_regions_do_not_fake_an_in_place_update():
+    from keepframe.launch.host_panel import layout_host_panel
+
+    f=witness()["focus"]
+    overlap={**f["host_panel"],"surface_rect":[.30,.43,.55,.40]}
+    assert layout_host_panel((960,540),(1280,800),overlap,f["control_group_rect"],f["result_rect"],
+                             title_glyph_px=20) is None
+
+
+def test_native_ready_value_can_get_its_own_read_area_without_covering_the_product():
+    import numpy as np
+
+    from keepframe.launch.host_panel import plan_inplace_footer
+    focus=witness()["focus"]
+    focus["host_panel"]["surface_rect"]=focus["result_rect"]
+    label={"phase":"outcome","text":"Result ready","rect":[.55,.55,.18,.052]}
+    focus["critical_text"]=[label]
+    image=np.full((800,1280,3),190,np.uint8)
+    def locate(frame,rect,text,limit):
+        return ([.575,.565,.12,.027],17)
+    def accepts(label,source,panes,size):
+        return bool(panes and panes[0]["role"]=="in-place-native-ready-0")
+    plan=plan_inplace_footer({"w":1280,"h":800},(960,540),focus,image,image,
+                             accepts_layout=lambda p:True,locate=locate,readable=accepts,title_glyph=20)
+    assert plan and plan["result_in_place"]
+    native=plan["ready_lenses"]["views"]
+    assert len(native)==1 and native[0]["native_rect"][0]>.55
+    body=next(i for i in plan["views"] if i["role"]=="result")
+    assert body["viewport"][1]+body["viewport"][3]<native[0]["viewport"][1]
+    assert native[0]["label_index"]==0
+
+
+def test_footer_refuses_a_native_phrase_that_does_not_persist_in_the_ready_state():
+    from keepframe.launch.host_panel import plan_inplace_footer
+
+    focus=witness()["focus"]
+    focus["host_panel"]["surface_rect"]=focus["result_rect"]
+    focus["critical_text"]=[{"phase":"outcome","text":"Temporary loading","rect":[.55,.55,.18,.052]}]
+    before,after=object(),object()
+    def locate(frame,rect,text,limit):
+        return ([.56,.56,.10,.025],17) if frame is before else None
+    assert plan_inplace_footer({"w":1280,"h":800},(960,540),focus,before,after,
+        accepts_layout=lambda p:True,locate=locate,readable=lambda *args:True,title_glyph=20) is None
+
+
+def test_native_panel_pixel_proof_registers_fractional_image_plane_without_accepting_old_pixels():
+    import cv2
+    import numpy as np
+
+    from keepframe.launch.verify import _subpixel_native_error
+
+    native=np.full((68,120,3),35,np.uint8)
+    cv2.rectangle(native,(12,8),(109,60),(230,230,235),-1)
+    cv2.putText(native,"213 ready",(16,42),cv2.FONT_HERSHEY_SIMPLEX,.65,(17,66,130),2)
+    plane=[3.33,6.37,153.33,91.37]
+    box=[20,20,141,77]
+    true=np.zeros((100,160,3),np.uint8)
+    # warpAffine expresses source -> exact measured DOM plane, independently
+    # from proof's inverse raster mapping implementation.
+    scale=1.25
+    matrix=np.float32([[scale,0.,plane[0]+scale/2-.5],[0.,scale,plane[1]+scale/2-.5]])
+    true[:]=cv2.warpAffine(native,matrix,(160,100),flags=cv2.INTER_LINEAR)
+    substitute=np.full_like(true,40)
+    assert _subpixel_native_error(true,box,plane,native)<2.
+    assert _subpixel_native_error(substitute,box,plane,native)>15.

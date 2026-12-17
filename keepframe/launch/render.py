@@ -200,7 +200,7 @@ _PRODUCT_MOTION_PROBE = """() => {
             }
             const phase = phaseOf(Number(visibleViews[0]?.index));
             let expected = coherent?.views ?? (phase === "before" ? d.pre_navigation_panels : d?.paired_panels);
-            if (host && Number.isFinite(times[Number(visibleViews[0]?.index)])
+            if (host && !host.result_in_place && Number.isFinite(times[Number(visibleViews[0]?.index)])
                 && times[Number(visibleViews[0].index)] < d.result_sample_s-1e-6) {
                 expected=expected?.filter(p=>p.role!=="result");
             }
@@ -255,7 +255,7 @@ _PRODUCT_MOTION_PROBE = """() => {
                 window.__seek(frame);
                 const observed=[];
                 for (const pane of host.views) {
-                    if (phase==="before" && pane.role==="result") continue;
+                    if (phase==="before" && pane.role==="result" && !host.result_in_place) continue;
                     const selector=pane.role.startsWith("host-")
                         ? `[data-native-host-pane="${pane.role}"] img`
                         : `[data-source-pane="${pane.role}"] img[data-demo-frame]:not([hidden])`;
@@ -276,8 +276,9 @@ _PRODUCT_MOTION_PROBE = """() => {
                 }
                 if (new Set(observed.map(p=>p.source_index)).size===1) found.push(...observed);
             }
-            hostProof={samples:found,expected_samples:7,basis:host.basis,
-                       title:host.heading_text};
+            hostProof={samples:found,expected_samples:2*host.views.length-(host.result_in_place ? 0 : 1),
+                       basis:host.basis,title:host.heading_text,
+                       mode:host.result_in_place ? "same_original_surface" : "separate_original_result"};
         }
         let inspected=null;
         if (d?.native_inspection) {
@@ -305,7 +306,8 @@ _PRODUCT_MOTION_PROBE = """() => {
                                   label_index:pane.label_index,native_rect:pane.native_rect});
                 }
             }
-            inspected={expected_samples:2*plan.views.length,samples};
+            inspected={expected_samples:2*plan.views.length,samples,
+                       subpixel_original_plane:plan.retain_native_stage===true};
         }
         let detail = null;
         if (d?.detail) {

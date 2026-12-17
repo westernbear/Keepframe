@@ -248,6 +248,29 @@ def _navigation_source_error(actual, box, plane, source) -> float:
     return float(cv2.absdiff(native,emitted).mean())
 
 
+def _subpixel_native_error(actual, box, plane, source) -> float:
+    """Compare a fixed original image plane at real encoded pixel centers."""
+    if source is None or len(plane)!=4 or not all(np.isfinite(v) for v in plane):
+        return 255.
+    x0,y0,x1,y1=box
+    l,t,r,b=plane
+    ah,aw=actual.shape[:2]
+    sh,sw=source.shape[:2]
+    if not (0<=x0<x1<=aw and 0<=y0<y1<=ah and l<r and t<b):
+        return 255.
+    if x0<l-1.01 or y0<t-1.01 or x1>r+1.01 or y1>b+1.01:
+        return 255.
+    # Keep the native geometry exactly as observed; never round the source
+    # support before resizing, which can shift thin real lettering by a pixel.
+    ax=(np.arange(x0,x1,dtype=np.float32)+.5-l)*sw/(r-l)-.5
+    ay=(np.arange(y0,y1,dtype=np.float32)+.5-t)*sh/(b-t)-.5
+    mx,my=np.meshgrid(ax,ay)
+    exact=cv2.remap(source,mx,my,cv2.INTER_LINEAR,borderMode=cv2.BORDER_REPLICATE)
+    prior=cv2.resize(exact,(96,54),interpolation=cv2.INTER_AREA)
+    encoded=cv2.resize(actual[y0:y1,x0:x1],(96,54),interpolation=cv2.INTER_AREA)
+    return float(cv2.absdiff(prior,encoded).mean())
+
+
 def _encoded_split_entry(cap, roi, source_frames) -> dict:
     from .witness import _read_frame
     errors = []
@@ -267,6 +290,7 @@ def _encoded_split_entry(cap, roi, source_frames) -> dict:
 def _encoded_native_inspection(cap, evidence, sources) -> dict:
     from .witness import _read_frame
 
+    compare=_subpixel_native_error if evidence.get("subpixel_original_plane") else _navigation_source_error
     errors=[]
     for sample in evidence["samples"]:
         i=sample["source_index"]
@@ -274,7 +298,7 @@ def _encoded_native_inspection(cap, evidence, sources) -> dict:
         cap.set(cv2.CAP_PROP_POS_FRAMES,sample["frame"])
         ok,frame=cap.read()
         if ok:
-            errors.append(_navigation_source_error(frame,sample["box"],sample["plane"],source))
+            errors.append(compare(frame,sample["box"],sample["plane"],source))
     return {"ok": len(errors)==evidence["expected_samples"] and bool(errors) and max(errors)<=12,
             "encoded_samples":len(errors), "source_error_max":round(max(errors),3) if errors else None}
 
@@ -291,7 +315,7 @@ def _encoded_host_context(cap,evidence,source_frames):
     from .action_entry import _crop
     from .witness import _read_frame
 
-    result=_encoded_native_inspection(cap,evidence,source_frames)
+    result=_encoded_native_inspection(cap,{**evidence,"subpixel_original_plane":True},source_frames)
     before={s["source_index"] for s in evidence["samples"] if s["phase"]=="before"}
     after=next((s for s in evidence["samples"] if s["phase"]=="after" and s["role"]=="result"),None)
     changed=0.
@@ -304,7 +328,8 @@ def _encoded_host_context(cap,evidence,source_frames):
                 changed=float((cv2.absdiff(a,b).max(axis=2)>22).mean())
     result.update(ok=bool(result["ok"] and changed>=.019),
                   original_result_changed_fraction=round(changed,4),
-                  title=evidence["title"],basis=evidence["basis"])
+                  title=evidence["title"],basis=evidence["basis"],
+                  mode=evidence.get("mode","separate_original_result"))
     return result
 
 
