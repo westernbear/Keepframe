@@ -25,7 +25,7 @@ def layout(html: Path, size, fps: float, duration: float, step_s: float = 0.25) 
             got = page.evaluate("() => window.__qc()")
             for v in got["seen"]:
                 phase = v.get("phase")
-                if phase in {"opening", "action", "outcome"}:
+                if phase in {"opening", "action", "outcome", "takeaway"}:
                     key = (v["shot"], phase)
                     last, run, longest = demo_dwell.get(key, (-2, 0, 0))
                     if last != i:
@@ -83,11 +83,24 @@ def words_needed(html: Path) -> tuple[dict[str, int], set[str], dict[tuple[str, 
         out[s["id"]] = len(txt.split())
         if s.get("ref_paced"):
             ref_paced.add(s["id"])
+        detail = (p.get("handoff") or {}).get("detail") or {}
+        if detail.get("composition") == "embedded_original_host":
+            statement = (p.get("payoff") or {}).get("editor_takeaway")
+            if statement:
+                demo_words[s["id"], "takeaway"] = len(statement.split())
         if s.get("template") == "ui_clip":
             # Approved outcome detail is verified on the encoded product
             # pixels, not via a duplicate explanatory subtitle.
             direction = p.get("direction") or {}
             opening = direction.get("opening") or {}
+            if direction.get("copy_plan"):
+                if opening.get("text"):
+                    demo_words[s["id"], "opening"] = len(opening["text"].split())
+                for phase in ("action", "outcome"):
+                    text = (p.get("demo") or {}).get(phase)
+                    if text and direction["copy_plan"].get(phase) != "native":
+                        demo_words[s["id"], phase] = len(text.split())
+                continue
             if direction.get("host_context"):
                 demo=p.get("demo") or {}
                 for phase,text in (("action",demo.get("action")),

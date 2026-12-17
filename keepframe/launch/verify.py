@@ -224,11 +224,15 @@ def _encoded_panel_handoff(cap, render_frames: Path, transition: dict) -> dict:
     gap = None
     if len(seam) == 2:
         gap = float(cv2.absdiff(seam[transition["boundary"]-1], seam[transition["boundary"]]).mean())
+    unsafe=transition.get("unsafe_motion_frames",[])
     return {"ok": bool(transition.get("same_view") and len(errors) == 4 and max(errors) <= 8
-                       and gap is not None and gap <= 4.5),
-            "encoded_samples": len(errors), "same_view": bool(transition.get("same_view")),
-            "pixel_error_max": round(max(errors), 3) if errors else None,
-            "boundary_average_difference": round(gap, 3) if gap is not None else None}
+                       and gap is not None and gap <= 4.5 and not unsafe
+                       and transition.get("path_checked_frames",1)>0),
+            "encoded_samples":len(errors),"same_view":bool(transition.get("same_view")),
+            "pixel_error_max":round(max(errors),3) if errors else None,
+            "boundary_average_difference":round(gap,3) if gap is not None else None,
+            "path_checked_frames":transition.get("path_checked_frames",0),
+            "unsafe_motion_frames":unsafe}
 
 
 def _navigation_source_error(actual, box, plane, source) -> float:
@@ -601,7 +605,7 @@ def verify_launch(
     qc_critical = sum(1 for item in (qc_issues or []) if isinstance(item, dict) and item.get("code") in crit_codes)
     qc_layout_critical = sum(1 for item in (qc_issues or []) if isinstance(item, dict) and item.get("code") in layout_crit_codes)
     demo_read_failures = [item for item in (qc_issues or []) if isinstance(item, dict)
-                          and item.get("code") == "short_read" and item.get("phase") in {"opening", "action", "outcome"}]
+                          and item.get("code") == "short_read" and item.get("phase") in {"opening", "action", "outcome", "takeaway"}]
     layout_ok = qc_layout_critical == 0 and not demo_read_failures
 
     audio_info = _probe_audio(out_video) if decodable else {"has_audio": False, "lufs": None, "true_peak_dbtp": None}

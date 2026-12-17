@@ -100,8 +100,9 @@ _PRODUCT_MOTION_PROBE = """() => {
         if (d?.source === 'editor_annotation' && Number.isFinite(d.action_s)) {
             const begin = d.play_in_s ?? demo.in_s ?? 0;
             const src = Math.max(.03, d.play_out_s - begin);
-            const play = Math.min(src, s.dur - d.end_hold_s);
-            const at = sourceTime => (sourceTime - begin) / src * play / s.dur;
+            const entry = d.entry_hold_s || 0;
+            const play = Math.min(src, s.dur - d.end_hold_s - entry);
+            const at = sourceTime => (entry + (sourceTime - begin) / src * play) / s.dur;
             const focus = at(d.action_s), result = at(d.result_sample_s);
             // Sample the wide result before the *next* shot's leading
             // dissolve/slide can obscure the recording.
@@ -135,8 +136,13 @@ _PRODUCT_MOTION_PROBE = """() => {
                 positions.push(before,after);
             }
             if (host) {
+                const attached = host.action_lenses?.find(v => v.rest_viewport);
+                const reading = at(Math.max(begin+.08,d.action_s-.53));
+                const unmasked = attached ? at(attached.rest_s + 1/b.fps) : reading;
+                if (attached) positions.push(unmasked);
                 hostObservations=[
-                    ["before", at(Math.max(begin+.08,d.action_s-.47))],
+                    ...(attached ? [["reading",reading]] : []),
+                    ["before",unmasked],
                     ["after", at(Math.min(d.play_out_s,d.result_sample_s+.18))],
                 ];
             }
@@ -256,7 +262,10 @@ _PRODUCT_MOTION_PROBE = """() => {
                 const frame=Math.round((s.start+s.dur*position)*b.fps);
                 window.__seek(frame);
                 const observed=[];
-                for (const pane of phase==="before" ? [...proofViews,...actionLenses] : proofViews) {
+                const pending = actionLenses.filter(p => !p.rest_viewport);
+                const panes = phase==="reading" ? actionLenses.filter(p => p.rest_viewport)
+                    : phase==="before" ? [...proofViews,...pending] : proofViews;
+                for (const pane of panes) {
                     if (phase==="before" && pane.role==="result" && !host.result_in_place) continue;
                     const selector=pane.role.startsWith("host-action-lens-") ? `[data-native-host-pane="${pane.role}"] img`
                         : host.embedded ? '.kf-demo-media img[data-demo-frame]:not([hidden])'
@@ -267,7 +276,7 @@ _PRODUCT_MOTION_PROBE = """() => {
                     if (!im?.complete || !im.naturalWidth || !layer || +getComputedStyle(layer).opacity<.96) continue;
                     const i=Number(im.dataset.hostSource ?? im.dataset.demoFrame);
                     if (!Number.isInteger(i) || !Number.isFinite(times[i]) ||
-                        (phase==="before" ? times[i]>=d.action_s-1e-6 : times[i]<d.result_sample_s-1e-6)) continue;
+                        (phase!=="after" ? times[i]>=d.action_s-1e-6 : times[i]<d.result_sample_s-1e-6)) continue;
                     const [x,y,w,h]=pane.role==="host-heading" ? host.heading_native_rect : pane.protected_rect;
                     const a=im.getBoundingClientRect(), v=layer.getBoundingClientRect();
                     const box=[Math.ceil(a.left+x*a.width),Math.ceil(a.top+y*a.height),
@@ -353,7 +362,7 @@ _PRODUCT_MOTION_PROBE = """() => {
         if (d?.paired_close) {
             const following = b.shots[b.shots.indexOf(s)+1];
             const boundary = Math.ceil(following.start*b.fps-1e-7);
-            const start = Math.ceil((s.start+d.result_sample_s-d.play_in_s)*b.fps-1e-7);
+            const start = Math.ceil((s.start+(d.entry_hold_s || 0)+d.result_sample_s-d.play_in_s)*b.fps-1e-7);
             const final = Math.round(b.duration*b.fps)-1;
             const focus=following.params?.closing_art?.focus;
             const settled=focus ? Math.ceil((following.start+focus.settle_s)*b.fps+1e-7) : final;
@@ -442,7 +451,28 @@ _PRODUCT_MOTION_PROBE = """() => {
             }
             const previous = proof.find(p => p.frame === boundary-1);
             const following = proof.find(p => p.frame === boundary);
-            panel = {boundary, samples: proof,
+            const unsafe_motion_frames=[];
+            const first_motion=Math.max(0,Math.ceil((s.start+h.from_s)*b.fps-1e-7));
+            const root=document.getElementById(s.id);
+            for (let n=first_motion;n<boundary;n++) {
+                window.__seek(n);
+                const im=root.querySelector('[data-source-pane="result"] img');
+                const view=im?.closest(".kf-demo-media");
+                if (!view || !im.complete || !im.naturalWidth || +getComputedStyle(view).opacity<.97) {
+                    unsafe_motion_frames.push(n);
+                    continue;
+                }
+                const v=view.getBoundingClientRect(),p=im.getBoundingClientRect();
+                const [x,y,w,h]=d.paired_panels[1].protected_rect;
+                const edges=[p.left+x*p.width,p.top+y*p.height,
+                    p.left+(x+w)*p.width,p.top+(y+h)*p.height];
+                const epsilon=.55; // DOM projection and antialiasing, not content crop allowance
+                if (v.left < -epsilon || v.top < -epsilon || v.right > b.size[0]+epsilon
+                    || v.bottom > b.size[1]+epsilon || edges[0]<v.left-epsilon
+                    || edges[1]<v.top-epsilon || edges[2]>v.right+epsilon || edges[3]>v.bottom+epsilon)
+                    unsafe_motion_frames.push(n);
+            }
+            panel = {boundary, samples: proof,path_checked_frames:Math.max(0,boundary-first_motion),unsafe_motion_frames,
                      same_view: proof.length === 4 && previous && following &&
                      following.box.every((v,i) => Math.abs(v - previous.box[i]) <= 1)};
         }

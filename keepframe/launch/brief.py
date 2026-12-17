@@ -25,6 +25,20 @@ _EN_STAT_RE = re.compile(r"(\d+(?:\.\d+)?)\s*(x|%|×|k\+|m\+|ms|s|min|\+)?[ \t]+
 _EN_DANGLING = {"with", "and", "or", "for", "the", "a", "an", "of", "in", "on", "to", "by", "at", "from", "as", "into"}
 
 
+_PERIOD_BRAND_RE = re.compile(r"([A-Z][A-Za-z0-9-]{2,27}(?:\.[a-z]{2,8})?|[가-힣]{2,28})[.。]\s+(\S.*)")
+_PERIOD_ABBREVIATIONS = {
+    "mr", "mrs", "ms", "dr", "prof", "rev", "hon", "st", "sr", "jr", "vs", "etc", "inc", "ltd",
+    "co", "no", "approx", "dept", "est", "e.g", "i.e", "a.m", "p.m",
+}
+_STANDALONE_PROSE = {
+    "yes", "no", "ok", "okay", "hello", "welcome", "note", "thanks", "first", "next", "finally",
+    "www", "안녕", "안녕하세요", "아니요", "먼저", "다음", "참고",
+}
+_HEADLINE_BOUNDARY_RE = re.compile(
+    r"[.。;；!?]\s+|[,，]\s+(?=(?:then|and\s+then|그\s*다음(?:에)?|그리고|이어서)\b)", re.I,
+)
+
+
 def _trim_stat_label(label: str, max_chars: int = 34) -> str:
     s = re.sub(r"[ \t]+", " ", label.splitlines()[0]).strip(" .,:;·-")
     if len(s) > max_chars:
@@ -101,6 +115,41 @@ def _split_feature_line(line: str) -> dict[str, str]:
     return {"title": line.strip()[:60], "body": ""}
 
 
+def _single_line_brand(line: str, existing_name: str) -> tuple[str, str] | None:
+    # ponytail: infer only a short name-like token followed by copy; use Product: for ambiguous names.
+    match = _PERIOD_BRAND_RE.fullmatch(line)
+    if not match:
+        return None
+    name, body = match.groups()
+    if len(name) > 28 or len(body.split()) < 2:
+        return None
+    folded = name.casefold()
+    if existing_name:
+        if folded != existing_name.casefold():
+            return None
+    elif folded in _PERIOD_ABBREVIATIONS or folded in _STANDALONE_PROSE:
+        return None
+    return name, body
+
+
+def _single_line_headline(body: str) -> str:
+    # Keep lists and subordinate phrases intact; only split at a clear sentence or next step.
+    for match in _HEADLINE_BOUNDARY_RE.finditer(body):
+        lead = body[:match.start()].rstrip()
+        words = lead.split()
+        if not words:
+            continue
+        last = words[-1].casefold()
+        if match.group().startswith(".") and (
+            last in _PERIOD_ABBREVIATIONS or re.fullmatch(r"(?:[a-z]\.)*[a-z]", last)
+        ):
+            continue
+        if len(words) >= 2 and len(lead) <= 120 and last not in _EN_DANGLING:
+            return lead + (match.group()[0] if match.group()[0] in "?!" else "")
+        break
+    return body.removesuffix(".").removesuffix("。")[:120]
+
+
 def parse_brief(prompt: str, product: dict | None = None) -> dict[str, Any]:
     """Parse free-form Korean/English prompt text into structured launch-video brief fields."""
     raw = (prompt or "").strip()
@@ -171,7 +220,15 @@ def parse_brief(prompt: str, product: dict | None = None) -> dict[str, Any]:
             free_lines.append(ln)
 
     fields["raw_lines"] = free_lines
-    if not fields["name"] and free_lines:
+    existing_name = str((product or {}).get("name") or "").strip()
+    single_line = _single_line_brand(free_lines[0], existing_name) if len(lines) == len(free_lines) == 1 else None
+    if single_line:
+        candidate, body = single_line
+        if not existing_name:
+            fields["name"] = candidate
+        fields["headline"] = _single_line_headline(body)
+        fields["description"] = body[:400]
+    elif not fields["name"] and free_lines:
         first = free_lines[0]
         # Pattern: "BrandName — Headline text" or "BrandName - Headline text"
         split_m = re.match(r"^([^\s,—–-]{2,28}(?:\s+[^\s,—–-]{1,20})?)\s*[—–-]\s+(.+)$", first)

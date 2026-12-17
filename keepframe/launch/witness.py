@@ -595,6 +595,39 @@ def _contains_rect(outer: list[float], inner: list[float]) -> bool:
     return x <= left + 1e-6 and y <= top + 1e-6 and x + w + 1e-6 >= left + width and y + h + 1e-6 >= top + height
 
 
+def _viewport_safe_plane(view, protected):
+    """Return an endpoint's normalized original image plane only if fully supported."""
+    viewport,crop=view.get("viewport"),view.get("crop")
+    if not all(isinstance(r,(list,tuple)) and len(r)==4 and
+               all(_number(x) for x in r) and min(r[2:])>0 for r in (viewport,crop)):
+        return None
+    unit=[0.,0.,1.,1.]
+    if not (_contains_rect(unit,viewport) and _contains_rect(unit,crop)
+            and _contains_rect(crop,protected)):
+        return None
+    sx,sy=viewport[2]/crop[2],viewport[3]/crop[3]
+    return [viewport[0]-crop[0]*sx,viewport[1]-crop[1]*sy,sx,sy]
+
+
+def _continuable_native_plane(old, target, protected, seconds):
+    """Check aperture, subject placement, and time before taking the moving cut.
+
+    Planes and visible viewport edges are both linear in the same ease
+    parameter. Every intermediate protected edge remains between the moving
+    viewport edges whenever both endpoints agree. Scaling a changing crop
+    instead is nonlinear and can leave the canvas even with safe endpoints.
+    """
+    a,b=(_viewport_safe_plane(v,protected) for v in (old,target))
+    if a is None or b is None:
+        return None,"protected_native_view_unsafe"
+    size_step=max(abs(math.log(x/y)) for x,y in zip(a[2:],b[2:]))
+    # An evidence shot needs enough time to retain the viewer's fixation.
+    # This is a conservative default cost, not a quality score.
+    if seconds<=0 or size_step>math.log(2.)*seconds/.38:
+        return None,"native_reframe_too_fast"
+    return [a,b],None
+
+
 def link_stable_panel_handoffs(shots: list[dict], fps: float) -> None:
     """Connect consecutive cuts only when the same native result remains proven onscreen."""
     for current, following in zip(shots, shots[1:]):
@@ -618,10 +651,16 @@ def link_stable_panel_handoffs(shots: list[dict], fps: float) -> None:
         if (end - lead < max(.32, 7. / fps)
                 or not _matches_native_panel(pa["clip"], protected, da["play_out_s"], db["play_in_s"])):
             continue
+        motion=lead+min(.15,.36*(end-lead))
+        planes,reason=_continuable_native_plane(original,target,protected,end-motion)
+        if planes is None:
+            db["native_entry_cut"]={"reason":reason,"from_shot":current["id"],
+                                    "retained_source_in_s":db["play_in_s"]}
+            continue
         da["panel_handoff"] = {
             "target": {key: target[key] for key in ("crop", "viewport", "layout") if key in target},
-            "from_s": round(lead, 6), "motion_s": round(lead + min(.15, .36*(end-lead)), 6),
-            "until_s": round(end, 6), "next_shot": following["id"],
+            "source_planes":planes,"from_s":round(lead,6),"motion_s":round(motion,6),
+            "until_s":round(end,6),"next_shot":following["id"],
         }
         db["panel_handoff_entry"] = current["id"]
 
@@ -712,6 +751,9 @@ def _result_read_budget(read_s: float, words: int, *, shared: bool) -> float:
 
 def direct_recorded_edit(board: dict) -> None:
     """Propose a bounded action/result cut and reuse only that annotated payoff."""
+    from .focus_ownership import integrate_orientation, restore_orientation
+
+    restore_orientation(board)
     close = None
     payoff = None
     bridge = None
@@ -967,6 +1009,36 @@ def direct_recorded_edit(board: dict) -> None:
                     inspection={**lenses,"open_s":round(opens,6),"settle_s":round(settles,6)}
             else:
                 host_plan=None
+        copy_plan = None
+        entry_hold = 0.
+        if (frames and not coherent and not navigated and
+                (host_plan or (paired and not paired_close and not inspection))):
+            from .focus_ownership import attached_action, compact_pair, plan_copy
+
+            host = host_plan or {}
+            if host and not inspection and not opening_plan:
+                attached = attached_action(host, focus, begin, fps, source=(clip["w"],clip["h"]),
+                                               canvas=board["size"])
+                if attached:
+                    host["action_lenses"] = [attached]
+                    entry_hold = attached["entry_hold_s"]
+                    if entry_hold:
+                        shot["dur"] = round(shot["dur"] + entry_hold, 4)
+                        for key in ("start_s", "motion_from_s", "context_fade_from_s"):
+                            detail[key] = round(detail[key] + entry_hold, 6)
+            if paired and not host and not opening_plan:
+                paired = compact_pair(paired, board["size"])
+            copy_plan = plan_copy(
+                demo, frames, host.get("views") or paired, board["size"],
+                anchors=host.get("anchored_action_labels") or (), lenses=host.get("action_lenses") or (),
+            )
+            if host and copy_plan["outcome"] == "editorial":
+                # A distinct editorial sentence still owes a complete read.
+                display = max(.8, min(3., .35 * words))
+                min_duration = result - begin + entry_hold + math.ceil(display * 4) / 4 + 1./fps
+                if shot["dur"] < min_duration:
+                    shot["dur"] = round(math.ceil(min_duration*fps)/fps, 4)
+                    hold = shot["dur"] - entry_hold - (tail - begin)
         phases=[]
         if demo.get("intermediate_states"):
             from .source_phase import observed_intermediate
@@ -975,6 +1047,8 @@ def direct_recorded_edit(board: dict) -> None:
         params["direction"] = {"source": "editor_annotation", **framing, "result_sample_s": result,
                                **({"intermediate_native":phases} if phases else {}),
                                **({"host_context":host_plan} if host_plan else {}),
+                               **({"copy_plan":copy_plan} if copy_plan else {}),
+                               **({"entry_hold_s":entry_hold} if entry_hold else {}),
                                "play_in_s": begin, "play_out_s": tail, "outcome_read_s": read, "end_hold_s": hold,
                                "cut_idle_setup_s": round(begin-original_begin,4), "setup_reason": rhythm,
                                **({"opening":opening_plan} if opening_plan else {}),
@@ -1046,6 +1120,9 @@ def direct_recorded_edit(board: dict) -> None:
         lead = .19 if detail or (close["params"].get("handoff") or {}).get("paired") else (.36 if close["params"].get("handoff") else .12)
         words = len((payoff.get("editor_takeaway") or payoff["text"]).split())
         read_close = max(.85, min(2.45, words * .35))
+        if detail and detail.get("composition") == "embedded_original_host":
+            lead = .30
+            read_close = math.ceil(max(.8, min(3., words * .35)) * 4) / 4
         # The first read and the close share the same pixels. Don't charge both
         # a full standalone pause if the original outcome remains visible.
         carried_pair = (close["params"].get("handoff") or {}).get("paired")
@@ -1069,6 +1146,7 @@ def direct_recorded_edit(board: dict) -> None:
             )
             if art:
                 close["params"]["closing_art"]=art
+    integrate_orientation(board)
     link_stable_panel_handoffs(board["shots"], fps)
     link_stable_split_entries(board["shots"],fps)
     link_pinned_hero(board["shots"],board["size"],fps)
@@ -1077,6 +1155,9 @@ def direct_recorded_edit(board: dict) -> None:
         shot["start"] = round(position, 4)
         position += shot["dur"]
     board["duration"] = round(position, 4)
+    from .shot_grammar import assign_grammar
+
+    assign_grammar(board)
     workflow = board.get("workflow")
     if isinstance(workflow, dict):
         workflow["planned_duration_s"] = board["duration"]

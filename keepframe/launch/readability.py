@@ -210,14 +210,19 @@ def audit_labels(video: Path, board: dict, playback: list[dict]) -> dict:
                         role=item.get("role")
                         proper=role=="control" or (isinstance(role,str) and role.startswith("host-action-lens-")
                                                    and item.get("label_text")==anchor["text"])
-                        if not proper or item.get("phase")!="before" or not 0<=i<len(raw_frames):
+                        if (not proper or item.get("phase") not in ("before", "reading")
+                                or not 0<=i<len(raw_frames) or times[i]>=d["action_s"]-1e-6):
                             continue
                         if cap is None:
                             cap=cv2.VideoCapture(str(video))
                         cap.set(cv2.CAP_PROP_POS_FRAMES,item["frame"])
                         ok,output=cap.read()
                         if ok:
-                            read=audit_native_label(_read_frame(raw_frames[i]),output,anchor,item["plane"],item["box"])
+                            # The integer pixel intersection is not the visible
+                            # aperture. Audit the same original text rectangle
+                            # against the actual DOM mask, also for small labels.
+                            aperture=item.get("visible_aperture",item["box"])
+                            read=audit_native_label(_read_frame(raw_frames[i]),output,anchor,item["plane"],aperture)
                             judged.append({**read,"frame":item["frame"],"source_s":times[i],
                                            "presentation":"verified_original_control_words"})
                 rank = {"readable":0,"unreadable":1,"cropped":2,"source_unverified":3,

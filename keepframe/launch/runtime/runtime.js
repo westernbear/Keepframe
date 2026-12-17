@@ -378,7 +378,30 @@
     line.dataset.witnessTakeaway="1";
     Object.assign(line.style,{fontFamily:"var(--fh)",fontWeight:"740",
       fontSize:`${Math.max(20, (stack?77:71)*U)}px`,lineHeight:"1.06",textWrap:"balance",overflowWrap:"anywhere",color:"var(--fg)",flexShrink:0});
-    if (detail.copy_viewport) loaded.push(() => {
+    const integrated=detail.composition==="embedded_original_host";
+    if (integrated) {
+      // Keep the recorded result registered. Type occupies only blank margin
+      // and scales with the canvas, including the half-size review pass.
+      const [x,y,width,height]=detail.viewport;
+      const available=1-y-height-.08;
+      const column=Math.min(.86,Math.max(width,.64));
+      const size=Math.min(W*.055,H*.060);
+      Object.assign(words.style,{left:((1-column)*50)+"%",right:"",width:(column*100)+"%",
+        top:((y+height+.032)*100)+"%",height:(available*100)+"%",bottom:"",
+        gap:Math.min(W,H)*.015+"px",justifyContent:"flex-start",textAlign:"left"});
+      if (brand) Object.assign(brand.style,{fontSize:(size*.66)+"px",opacity:".74",letterSpacing:".012em"});
+      line.dataset.demoPhase="takeaway";
+      Object.assign(line.style,{fontWeight:"640",fontSize:size+"px",letterSpacing:"-.02em",lineHeight:"1.13",textWrap:"pretty"});
+      loaded.push(() => {
+        for (const f of [1,.95,.90,.85,.80,.75]) {
+          line.style.fontSize = size*f+"px";
+          const total = line.getBoundingClientRect().height + (brand ? brand.getBoundingClientRect().height
+            + parseFloat(getComputedStyle(words).gap) : 0);
+          if (total <= words.getBoundingClientRect().height) break;
+        }
+      });
+    }
+    if (detail.copy_viewport && !integrated) loaded.push(() => {
       const originalLine = parseFloat(line.style.fontSize);
       const originalBrand = brand ? parseFloat(brand.style.fontSize) : 0;
       for (const f of [1, .96, .92, .88, .84, .80, .76]) {
@@ -789,8 +812,14 @@
       out.seen = seen;
       return {issues: out, seen};
     };
+    const fx = document.getElementById("fx");
+    const nativeRanges = B.shots.filter(s=>s.params?.direction?.editorial_stage || s.params?.handoff?.source==="recorded_frame")
+      .map(s=>[s.start,s.start+s.dur]);
     window.__seek = f => {
-      tl.seek(Math.max(0, f) / FPS, false);
+      const sec=Math.max(0, f) / FPS;
+      tl.seek(sec, false);
+      // Do not composite a dark-reference vignette over genuine app pixels.
+      fx.style.opacity=nativeRanges.some(([a,b])=>sec>=a-1e-6 && sec<b-1e-6) ? "0" : "1";
       after.forEach(fn => fn());
       drawGrain(f);
       return true;

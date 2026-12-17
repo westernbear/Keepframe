@@ -568,18 +568,17 @@ def _blank(url: str | None) -> dict:
             "screenshots": [], "source": {f: None for f in SOURCE_FIELDS}, "messages": []}
 
 
-def _from_prompt(prompt: str) -> dict:
+def _from_prompt(prompt: str, product: dict) -> dict:
     lines = [ln.strip() for ln in (prompt or "").strip().splitlines() if ln.strip()]
     if not lines:
         return {}
     first = lines[0]
-    # A labelled title describes the edit, not the product. Use the same
-    # parser as launch packaging rather than guessing a brand from this line.
+    # Share one-line and labelled prompt parsing with launch packaging.
     from .brief import _KV_MAP, parse_brief
     match = re.match(r"^([A-Za-z가-힣_ ]{1,24})[:：]", first)
     label = match.group(1).strip().lower().replace(" ", "_") if match else ""
-    if label in _KV_MAP:
-        brief = parse_brief(prompt)
+    if len(lines) == 1 or label in _KV_MAP:
+        brief = parse_brief(prompt, product)
         return {field: brief.get(field) for field in ("name", "headline", "description")}
     name = first if len(first) <= 60 else " ".join(first.split()[:8])[:60].rstrip(" ,;:-")
     return {"name": name, "headline": lines[1] if len(lines) > 1 else first,
@@ -1477,7 +1476,7 @@ def ingest(url: str | None, prompt: str = "", out_dir: Path = Path("."),
             if not any(m["code"] == "goto_failed" for m in messages):
                 note("crawl_failed", f"{type(exc).__name__}: {str(exc)[:180]}")
 
-    fallback = _from_prompt(prompt)
+    fallback = _from_prompt(prompt, product)
     for field in ("name", "headline", "description"):
         if not product[field] and fallback.get(field):
             product[field] = fallback[field]

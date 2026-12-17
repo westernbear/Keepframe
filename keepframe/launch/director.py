@@ -346,11 +346,17 @@ def direct(
     ui_arches = {"ui_showcase", "ui_detail", "split_showcase"}
     workflow = None
     if has_user_clip and (demo_layout in {"proof", "context"} or (demo_layout == "auto" and not has_user_img)):
+        from .shot_grammar import measure_reference_ui_shots
         from .workflow import plan_workflow
-        if demo_layout == "auto":
+        automatic_layout = demo_layout == "auto"
+        if automatic_layout:
             headline = str(product.get("headline") or "").strip().casefold()
             demo_layout = "context" if headline and headline != name.casefold() and target_dur >= 9 else "proof"
         scaled_shots, workflow = plan_workflow(bp_shots, clip_pool, target_dur, fps, demo_layout)
+        if automatic_layout:
+            workflow["automatic_layout"] = True
+        if profiles := measure_reference_ui_shots(list(reference_by_index.values())):
+            workflow["reference_ui_shots"] = profiles
     elif (has_user_clip or has_user_img) and len(scaled_shots) >= 3:
         mid_indices = [idx for idx in range(1, len(scaled_shots) - 1)]
         if not any(scaled_shots[idx].get("archetype") in ui_arches for idx in mid_indices):

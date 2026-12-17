@@ -74,6 +74,14 @@
     // Only the director's bounded editor annotation can move this camera.
     // All times remain in source seconds, safe on reverse seek.
     const direction = p.direction?.source === "editor_annotation" ? p.direction : null;
+    const grammar = direction?.grammar;
+    const curve = raw => {
+      const v=clamp(raw,0,1);
+      return grammar?.ease==="brisk" ? 1-Math.pow(1-v,3)
+        : grammar?.ease==="gentle" ? (1-Math.cos(Math.PI*v))/2 : ease(v);
+    };
+    const settle = clamp(number(grammar?.transition_s,.30),.24,.36);
+    const attached = direction?.host_context?.action_lenses?.some(v => v.rest_viewport);
     const present = direction?.present_frame?.view_mode === "fixed_control_panel" ? direction.present_frame : null;
     const preNavigation = direction?.pre_navigation_panels?.length === 2 ? direction.pre_navigation_panels : null;
     const paired = preNavigation || (direction?.paired_panels?.length === 2 ? direction.paired_panels : null);
@@ -95,7 +103,7 @@
       wrap.dataset.stagePolarity=palette.polarity;
     };
     styleStage(art?.before);
-    const cluster = art?.group_viewport && !splitEntry ? el("div","kf-demo-cluster",wrap) : null;
+    const cluster = art?.group_viewport && !splitEntry && !direction?.copy_plan ? el("div","kf-demo-cluster",wrap) : null;
     if (cluster) {
       wrap.prepend(cluster);
       stageBox(cluster,art.group_viewport);
@@ -105,7 +113,8 @@
     const lockupText = lockup ? el("span","",lockup) : null;
     if (lockup) {
       stageBox(lockup,art.lockup.box);
-      lockup.style.fontSize = `${art.lockup.font_px}px`;
+      const px = art.lockup.font_fraction ? art.lockup.font_fraction*W : art.lockup.font_px;
+      lockup.style.fontSize = px+"px";
       lockup.style.display = "none";
       lockupText.textContent = art.lockup.text;
     }
@@ -129,7 +138,8 @@
     };
     const outro = clamp(number(direction?.end_hold_s, number(demo.end_hold_s, 0.25)), 0,
                        Math.min(2.5, Math.max(0, c.dur - 0.30)));
-    const play = Math.max(0.03, Math.min(finish - begin, c.dur - outro));
+    const entryHold = direction?.entry_hold_s || 0;
+    const play = Math.max(0.03, Math.min(finish - begin, c.dur - outro - entryHold));
     const playback = {sec: begin};
     const box = direction?.focus_rect;
     const action = number(direction?.action_s, null);
@@ -179,8 +189,8 @@
         const fadeStart = Math.min(leave, action+.035);
         const fade = t <= fadeStart ? 1 : 1 - ease((t-fadeStart)/Math.max(.03,leave-fadeStart));
         const cue = t >= outcomeAt-1e-6 || t >= leave-1e-6 ? 0 : steady*fade;
-        camera.dataset.editorEffect = amount > .023 || cue > .023 ? "1" : "0";
-        guide.style.opacity = (cue * .93).toFixed(3);
+        camera.dataset.editorEffect = max > 1 && amount > .023 || !attached && cue > .023 ? "1" : "0";
+        guide.style.opacity = attached ? "0" : (cue * .93).toFixed(3);
       });
     } else {
       camera.dataset.focusScale = "1";
@@ -260,18 +270,17 @@
         const clock = {sec: 0};
         sub.fromTo(clock, {sec: 0}, {sec: c.dur, duration: c.dur, ease: "none"}, 0);
         after.push(() => {
-          const {from_s: start, motion_s: move, until_s: end, target} = handoff;
+          const {from_s: start, motion_s: move, until_s: end, target, source_planes: planes} = handoff;
+          if (!Array.isArray(planes) || planes.length !== 2) return;
           const old = paired[1];
           const amount = ease((clock.sec - move) / Math.max(.04, end - move));
           const mix = (a, b) => a.map((v, i) => v + (b[i] - v) * amount);
-          const crop = mix(old.crop, target.crop);
-          const oldScale = old.viewport[2] * W / (old.crop[2] * cl.w);
-          const targetScale = target.viewport[2] * W / (target.crop[2] * cl.w);
-          const scale = oldScale + (targetScale - oldScale) * amount;
-          const viewport = mix(old.viewport, target.viewport);
-          viewport[2] = scale * crop[2] * cl.w / W;
-          viewport[3] = scale * crop[3] * cl.h / H;
-          const fit = {viewport, crop, layout: target.layout};
+          // Interpolate the visible aperture and original-image coordinates
+          // in the same parameter; never multiply a moving crop by a moving zoom.
+          const [x,y,w,h] = mix(old.viewport,target.viewport);
+          const [l,t,sx,sy] = mix(planes[0],planes[1]);
+          const crop = [(x-l)/sx,(y-t)/sy,w/sx,h/sy];
+          const fit = {viewport:[x,y,w,h],crop,layout:target.layout};
           media.style.opacity = String(1 - ease((clock.sec - start) / Math.max(.04, move - start)));
           secondMedia.dataset.handoffMoving = clock.sec + 1e-6 >= start ? "1" : "0";
           placeRecordedDetail(secondMedia, secondCamera, fit);
@@ -291,9 +300,11 @@
     }
     const nativeHost=direction?.host_context;
     if (nativeHost) {
-      const plate=el("div","kf-demo-cluster",wrap);
-      stageBox(plate,nativeHost.frame_box);
-      wrap.prepend(plate);
+      if (!nativeHost.embedded) {
+        const plate=el("div","kf-demo-cluster",wrap);
+        stageBox(plate,nativeHost.frame_box);
+        wrap.prepend(plate);
+      }
       if (cluster) cluster.style.visibility="hidden";
       const type=el("div","kf-demo-title",wrap,esc(String(demo.action || "").trim()));
       type.dataset.demoPhase="action";
@@ -315,18 +326,33 @@
         layer.dataset.nativeHostPane=view.role;
         const img=el("img","",layer);
         img.alt="";
+        img.src=frames[0];
+        if (view.rest_viewport) Object.assign(layer.style,{outline:"none",boxShadow:"none",borderRadius:"0"});
         placeRecordedDetail(layer,img,view);
-        return {layer,img};
+        return {layer,img,view};
       });
       after.push(() => {
         const i=indexAt(playback.sec);
         const resultShown=times[i]+1e-6>=direction.result_sample_s;
-        type.dataset.demoPhase=resultShown ? "outcome" : "action";
-        type.textContent=resultShown ? String(demo.takeaway || demo.outcome || "") : String(demo.action || "");
+        const phase=resultShown ? "outcome" : "action";
+        const text=direction.copy_plan ? (direction.copy_plan[phase]==="native" ? "" : demo[phase])
+          : resultShown ? (demo.takeaway || demo.outcome) : demo.action;
+        type.dataset.demoPhase=text ? phase : "";
+        type.textContent=text || "";
+        type.style.display=text ? "" : "none";
+        type.style.fontSize=Math.min(W*.046,H*.067,W*.82/(Math.max(7,type.textContent.length)*.56))+"px";
         if (secondMedia) secondMedia.style.opacity=resultShown || nativeHost.result_in_place ? "1" : "0";
         const actionLaneOn=!resultShown && playback.sec<=Math.min(direction.action_s+.14,direction.result_sample_s);
-        for (const {layer,img} of actionLenses) {
-          layer.style.opacity=actionLaneOn ? "1" : "0";
+        for (const {layer,img,view} of actionLenses) {
+          if (view.rest_viewport) {
+            const dt=Math.min(settle,view.return_s);
+            const u=curve((playback.sec-view.rest_s+dt)/dt);
+            const viewport=view.viewport.map((v,j)=>v+u*(view.rest_viewport[j]-v));
+            placeRecordedDetail(layer,img,{crop:view.crop,viewport});
+            const on=actionLaneOn && playback.sec<view.rest_s-1e-6;
+            layer.style.opacity=on ? "1" : "0";
+            media.dataset.editorMotion=on ? "1" : "0";
+          } else layer.style.opacity=actionLaneOn ? "1" : "0";
           img.dataset.hostSource=String(i);
           if (img.getAttribute("src")!==frames[i]) img.src=frames[i];
         }
@@ -432,7 +458,30 @@
         placeRecordedDetail(layer,im,{crop:pane.crop,viewport:origin.map((v,j)=>v+(pane.viewport[j]-v)*part)});
       });
     }
-    sub.fromTo(playback, {sec: begin}, {sec: finish, duration: play, ease: "none"}, 0);
+    if (direction?.copy_plan) {
+      for (const layer of [media,secondMedia].filter(Boolean)) Object.assign(layer.style,{
+        boxShadow:"0 "+(3*U)+"px "+(18*U)+"px rgba(12,24,32,.075)",outline:"none"});
+      if (paired && !splitEntry && !preNavigation && !nativeHost && direction.action_s-begin>1.07) {
+        // The filmed action never moves to fit the title. The complete
+        // product remains in frame while two apertures settle into place.
+        const strength=clamp(number(grammar?.camera_strength,.45),0,1);
+        const room=Math.min(...paired.map(v=>1-v.viewport[1]-v.viewport[3]-.05));
+        const offset=Math.max(0,Math.min(room,.009+.027*strength));
+        after.push(()=>{
+          for (const [i,layer] of [media,secondMedia].entries()) {
+            const u=curve((playback.sec-begin-.065*i)/settle);
+            layer.style.transform=u<1 ? "translateY("+(offset*H*(1-u))+"px)" : "";
+            layer.dataset.editorMotion=u<1 ? "1" : "0";
+          }
+          if (lockup && direction.opening?.source==="brief_orientation") {
+            const away=curve((playback.sec-direction.opening.end_s+settle*.62)/(settle*.62));
+            lockup.style.opacity=String(1-away);
+            lockup.style.transform="translateY("+(-away*.013*H)+"px)";
+          }
+        });
+      }
+    }
+    sub.fromTo(playback, {sec: begin}, {sec: finish, duration: play, ease: "none"}, entryHold);
     sub.set({}, {}, c.dur);
     after.push(() => {
       const index = indexAt(playback.sec);
@@ -480,7 +529,8 @@
         // acting footage and timed outcome remain the same native pixels.
         const phase = ended ? "outcome" : opening && playback.sec < opening.end_s
           ? (playback.sec + 1e-6 >= opening.start_s ? "opening" : "") : "action";
-        const text = phase === "opening" ? opening.text : phase ? (demo[phase] || p.label || "") : "";
+        const text = phase === "opening" ? opening.text : phase && direction?.copy_plan?.[phase]!=="native"
+          ? (demo[phase] || p.label || "") : "";
         let asHeadline = Boolean(lockup && phase === "opening" && text);
         if (lockup) {
           lockup.style.display = asHeadline ? "" : "none";
