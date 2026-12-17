@@ -206,7 +206,17 @@
         Object.assign(caption.style,{left:`${x*100}%`,width:`${width*100}%`,right:"",
           top:`${(y+Math.min(.025,height/3))*100}%`,bottom:""});
       }
-      if (splitEntry) {
+      if (splitEntry?.pinned_hero) {
+        const clock = {sec:0};
+        sub.fromTo(clock,{sec:0},{sec:c.dur,duration:c.dur,ease:"none"},0);
+        // The companion stays in the identical aperture carried from the
+        // outgoing real footage. Only the supporting control is introduced.
+        after.push(() => {
+          const amount=ease(clock.sec/Math.min(.23,splitEntry.settled_s));
+          media.style.opacity=String(amount);
+          media.dataset.editorMotion=amount<.999 ? "1" : "0";
+        });
+      } else if (splitEntry) {
         const clock = {sec:0};
         sub.fromTo(clock,{sec:0},{sec:c.dur,duration:c.dur,ease:"none"},0);
         const carry = el("div","kf-demo-media",wrap);
@@ -279,6 +289,41 @@
           bottom:side?"33%":"6%",textAlign:side?"left":"center"});
       }
     }
+    const heroExit=direction?.hero_exit;
+    if (heroExit) {
+      const clock={sec:0};
+      sub.fromTo(clock,{sec:0},{sec:c.dur,duration:c.dur,ease:"none"},0);
+      const layer=el("div","kf-demo-media kf-demo-hero-exit",wrap);
+      const im=el("img","",layer);
+      im.alt="";
+      layer.setAttribute("aria-hidden","true");
+      Object.assign(layer.style,{position:"absolute",pointerEvents:"none",zIndex:"2",display:"none"});
+      after.push(() => {
+        const {start_s:start,settled_s:stop,pane}=heroExit;
+        if (clock.sec < start-1e-6) {
+          layer.style.display="none";
+          media.style.opacity="";
+          return;
+        }
+        const i=indexAt(playback.sec), frame=images[i];
+        const live=frame.hidden ? images[shown] : frame;
+        const o=live.getBoundingClientRect();
+        if (o.width<=1 || o.height<=1) return;
+        const fade=Math.min(.11,(stop-start)*.30);
+        const phase=ease((clock.sec-start)/fade);
+        const part=ease((clock.sec-start-fade)/Math.max(.05,stop-start-fade));
+        const [a,b,w,h]=pane.crop;
+        const origin=[(o.left+a*o.width)/W,(o.top+b*o.height)/H,w*o.width/W,h*o.height/H];
+        layer.style.display="";
+        layer.style.borderRadius=part<.995 ? `${part*18*U}px` : "";
+        layer.style.outline=part<.995 ? "none" : "";
+        layer.style.boxShadow=part<.995 ? "none" : "";
+        media.style.opacity=String(1-phase);
+        if (im.getAttribute("src")!==frames[i]) im.src=frames[i];
+        im.dataset.heroSource=String(i);
+        placeRecordedDetail(layer,im,{crop:pane.crop,viewport:origin.map((v,j)=>v+(pane.viewport[j]-v)*part)});
+      });
+    }
     sub.fromTo(playback, {sec: begin}, {sec: finish, duration: play, ease: "none"}, 0);
     sub.set({}, {}, c.dur);
     after.push(() => {
@@ -306,10 +351,19 @@
         if (ended) {
           Object.assign(media.style,{position:"relative",left:"",top:"",width:`${w}px`,height:`${w/aspect}px`});
           Object.assign(camera.style,{left:"",top:"",width:"",height:"",transform:"none"});
-          if (caption) Object.assign(caption.style,{position:"",left:"",right:"",bottom:"",top:"",width:""});
+          if (caption) {
+            Object.assign(caption.style,{position:"",left:"",right:"",bottom:"",top:"",width:"",height:"",
+              justifyContent:"",alignItems:"",display:""});
+            if (heroExit) {
+              stageBox(caption,heroExit.caption_viewport);
+              Object.assign(caption.style,{position:"absolute",display:"flex",alignItems:"flex-end",
+                justifyContent:"center"});
+            }
+          }
         } else {
           placeRecordedDetail(media,camera,preNavigation[0]);
-          if (caption) Object.assign(caption.style,{position:"absolute",left:"8%",right:"8%",bottom:"7%",top:"",width:""});
+          if (caption) Object.assign(caption.style,{position:"absolute",left:"8%",right:"8%",bottom:"7%",top:"",
+            width:"",height:"",justifyContent:"",alignItems:"",display:""});
         }
       }
       if (caption) {

@@ -259,6 +259,7 @@ def _encoded_split_entry(cap, roi, source_frames) -> dict:
         if got:
             errors.append(_navigation_source_error(frame,item["box"],item["plane"],source))
     return {"ok": bool(roi.get("ok") and len(errors)==4 and max(errors)<=12),
+            **({"basis":roi["basis"]} if roi.get("basis") else {}),
             "encoded_samples":len(errors),"seam_px":roi["seam_px"],"arrival_px":roi["arrival_px"],
             "source_error_max":round(max(errors),3) if errors else None}
 

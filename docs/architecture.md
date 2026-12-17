@@ -64,7 +64,13 @@ now-unneeded controls and track the shared panel into the next fixed frame. It o
 steps of the same recording, after checking the shared source pixels across the cut. The caption follows the
 visible panel in that composition. The final MP4 must preserve the source aspect ratio, the protected result,
 and its position both immediately before and immediately after the cut. Otherwise a visibly changing source
-is not treated as a continuous surface. After proving the before/after in comparable views, the editor
+is not treated as a continuous surface. When a corroborated navigation leaves the same source companion
+stable for the next witnessed action, the companion can enlarge near the end of the outgoing shot and
+remain pinned through the cut. The previous readiness caption needs its own measured reading area; a
+marked native readiness label needs its own full reading time, or this treatment falls back. Only the
+supporting native control then appears at the next shot. The final encoded replay probes both sides
+against the original and checks the new control aperture before counting the cut as continuous.
+After proving the before/after in comparable views, the editor
 can hold a larger crop and introduce the takeaway in a separate area. The whole changed screen remains readable before a single tracked
 move into the detail. If the outgoing part of the recording still contains visible structure, it leaves as one
 stationary surface, with the selected pixels held in place before the camera moves. A quiet periphery can use a

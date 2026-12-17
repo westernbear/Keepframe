@@ -610,6 +610,48 @@ def link_stable_split_entries(shots: list[dict], fps: float) -> None:
         pb["split_entry"]={"from_shot":prev["id"],"fade_s":min(.15,4/fps),"settled_s":settling}
 
 
+def link_pinned_hero(shots: list[dict], size, fps: float) -> None:
+    """Move the graphic's exact pixels before the cut, then pin them across it."""
+    for previous, following in zip(shots,shots[1:]):
+        p,q=previous["params"],following["params"]
+        old,new=p.get("direction",{}),q.get("direction",{})
+        split=new.get("split_entry")
+        if (not split or split["from_shot"]!=previous["id"] or not old.get("observed_navigation")
+                or old.get("detail") or old.get("present_frame") or old.get("paired_panels")):
+            continue
+        hero=next((pane for pane in new.get("paired_panels",[]) if pane["role"]=="result"),None)
+        if not hero:
+            continue
+        w,h=size
+        aspect=p["clip"]["w"]/p["clip"]["h"]
+        original_width=min(w*(.92 if h>w else .88),h*.79*aspect)/w
+        later_scale=hero["viewport"][2]/hero["crop"][2]
+        if later_scale < 1.54*original_width or hero["viewport"][2]*hero["viewport"][3] < .16:
+            continue
+        marked=p.get("demo") or {}
+        needs_complete_read=any(item["phase"]=="outcome" for item in (marked.get("focus") or {}).get("critical_text",[]))
+        keep=max(.52,min(.84,.23+.13*len(marked.get("outcome","").split())))
+        if needs_complete_read:
+            keep=max(keep,float(old.get("outcome_read_s",0.)))
+        ready=old["result_sample_s"]-old["play_in_s"]+keep
+        end=previous["dur"]-1/fps
+        start=max(ready,end-.49)
+        if end-start < max(.34,8/fps):
+            continue
+        # The native readiness caption has its own legible area throughout the
+        # navigation/hero beat; a camera move must not spend its read time.
+        full_h=original_width*w/aspect/h
+        clearance=min((1.-full_h)/2.,hero["viewport"][1])-.041
+        type_u=min(w,h)/1080*(1.3 if h>w else 1.)
+        text_min=_wrapped_copy_height("",marked.get("outcome") or "",.84*w,type_u*.53)/h
+        if clearance-.076 < max(.082,text_min):
+            continue
+        old["hero_exit"]={"start_s":round(start,6),"settled_s":round(end,6),"pane":hero,
+                          "caption_viewport":[.08,.076,.84,round(clearance-.076,6)],
+                          "to_shot":following["id"]}
+        split["pinned_hero"]=True
+
+
 def _plan_opening(opening: dict, action: str, begin: float, fire: float) -> dict | None:
     """Use an approved before-state caption only if both distinct ideas have room."""
     start = max(begin, opening["at_s"])
@@ -872,6 +914,7 @@ def direct_recorded_edit(board: dict) -> None:
         close["dur"] = round(math.ceil((lead + read_close) * fps) / fps, 4)
     link_stable_panel_handoffs(board["shots"], fps)
     link_stable_split_entries(board["shots"],fps)
+    link_pinned_hero(board["shots"],board["size"],fps)
     position = 0.
     for shot in board["shots"]:
         shot["start"] = round(position, 4)

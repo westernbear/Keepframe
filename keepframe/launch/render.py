@@ -122,6 +122,10 @@ _PRODUCT_MOTION_PROBE = """() => {
                 const lastPair = Math.max(0, d.panel_handoff.from_s - 1 / b.fps);
                 positions.push(lastPair / s.dur);
             }
+            if (d.hero_exit) {
+                const ready = Math.max(0, d.hero_exit.start_s - 1/b.fps);
+                positions.push(ready/s.dur);
+            }
             if (d.detail) {
                 const normalEnd = Math.max(0, (d.detail.context_fade_from_s ?? d.detail.motion_from_s ?? d.detail.start_s) - 1 / b.fps);
                 positions.push(normalEnd / s.dur);
@@ -285,7 +289,45 @@ _PRODUCT_MOTION_PROBE = """() => {
                      following.box.every((v,i) => Math.abs(v - previous.box[i]) <= 1)};
         }
         let split = null;
-        if (d?.split_entry) {
+        if (d?.split_entry?.pinned_hero) {
+            const boundary=Math.ceil(s.start*b.fps-1e-7);
+            const settled=boundary+Math.ceil(d.split_entry.settled_s*b.fps+1e-7);
+            const oldRoot=document.getElementById(d.split_entry.from_shot);
+            const newRoot=document.getElementById(s.id);
+            const hero=d.paired_panels.find(p=>p.role==="result");
+            const support=d.paired_panels.find(p=>p.role==="control");
+            const raw=[];
+            const targets=[
+                [boundary-1,oldRoot,"img[data-hero-source]",hero,"heroSource"],
+                [boundary,newRoot,'[data-source-pane="result"] img[data-demo-frame]',hero,"demoFrame"],
+                [settled,newRoot,'[data-source-pane="result"] img[data-demo-frame]',hero,"demoFrame"],
+                [settled,newRoot,'[data-source-pane="control"] img[data-demo-frame]:not([hidden])',support,"demoFrame"],
+            ];
+            for (const [frame,root,selector,pane,index] of targets) {
+                window.__seek(frame);
+                const image=root.querySelector(selector);
+                if (!image?.complete || !image.naturalWidth || +getComputedStyle(root).opacity<.98) continue;
+                const r=image.getBoundingClientRect(), media=image.closest(".kf-demo-media");
+                if (+getComputedStyle(media).opacity<.97) continue;
+                const view=media.getBoundingClientRect();
+                const [x,y,w,h]=pane.protected_rect;
+                const box=[Math.ceil(r.left+x*r.width),Math.ceil(r.top+y*r.height),
+                           Math.floor(r.left+(x+w)*r.width),Math.floor(r.top+(y+h)*r.height)];
+                const source_index=Number(image.dataset[index]);
+                if (!Number.isInteger(source_index) || box[0]<Math.floor(view.left) || box[1]<Math.floor(view.top) ||
+                    box[2]>Math.ceil(view.right) || box[3]>Math.ceil(view.bottom) ||
+                    box[0]<0 || box[1]<0 || box[2]>b.size[0] || box[3]>b.size[1]) continue;
+                const [vx,vy,vw,vh]=pane.viewport;
+                const arrival=Math.max(...[view.left-vx*b.size[0],view.top-vy*b.size[1],
+                    view.right-(vx+vw)*b.size[0],view.bottom-(vy+vh)*b.size[1]].map(Math.abs));
+                raw.push({frame,box,plane:[r.left,r.top,r.right,r.bottom],source_index,arrival});
+            }
+            const seam=raw.length===4 ? Math.max(...raw[0].plane.map((v,i)=>Math.abs(v-raw[1].plane[i]))) : 999;
+            const arrival=Math.max(999*(raw.length!==4),...raw.map(p=>p.arrival));
+            split={seam_px:+seam.toFixed(3),arrival_px:+arrival.toFixed(3),
+                   samples:raw.map(({arrival,...probe})=>probe),ok:raw.length===4 && seam<=1.1 && arrival<=1.1,
+                   basis:"pinned_original_companion"};
+        } else if (d?.split_entry) {
             const boundary = Math.ceil(s.start*b.fps-1e-7);
             const settled = Math.ceil((s.start+d.split_entry.settled_s)*b.fps+1e-6);
             window.__seek(boundary-1);
