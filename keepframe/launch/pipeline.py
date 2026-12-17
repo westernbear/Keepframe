@@ -29,7 +29,8 @@ def run(out_dir: Path, *, ref: Path | None = None, url: str | None = None, promp
         workspace: Path | None = None, reuse: bool = False, render_video: bool = True,
         use_read: bool = True, qc_pass: bool = True, music: Path | None = None,
         logo: Path | None = None, assets: Sequence[Path] = (), brand_color: str | None = None,
-        blueprint_only: bool = False, run_verify: bool = True, ocr_ref: bool = False,
+        blueprint_only: bool = False, run_verify: bool = True, ocr_ref: bool = False, demo_layout: str = "auto",
+        demo_witnesses: dict | None = None,
         progress_cb: Callable[[str, str | None], None] | None = None) -> dict:
     out_dir = Path(out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -164,10 +165,15 @@ def run(out_dir: Path, *, ref: Path | None = None, url: str | None = None, promp
         from .story import board as make_board
         track_bpm = (track or {}).get("bpm") if music else None
         board = make_board(product, style, size=size, fps=fps, duration=duration,
-                           root=out_dir / "product", read=rd, blueprint=bp, brief=br, bpm=track_bpm)
+                           root=out_dir / "product", read=rd, blueprint=bp, brief=br, bpm=track_bpm,
+                           demo_layout=demo_layout)
         from .copy import rewrite
         ws = _workspace(workspace)
         msgs += rewrite(board, product, prompt, ws)
+    from .witness import apply_witness_edits, direct_recorded_edit
+    if demo_witnesses is not None:
+        apply_witness_edits(board, demo_witnesses)
+    direct_recorded_edit(board)
     if (rd or {}).get("background") == "photo" and not board["theme"].get("photo"):
         # the reference grounds shots on photography (Codex end card): a commercial-use photo from Openverse
         from .images import find_photo
@@ -210,6 +216,7 @@ def run(out_dir: Path, *, ref: Path | None = None, url: str | None = None, promp
     timing["render"] = round(time.time() - t, 1); t = time.time()
 
     final = silent
+    expected_mix: Path | None = None
     events = r["events"]
     (out_dir / "events.json").write_text(json.dumps(events, indent=1), encoding="utf-8")
     if sound:
@@ -225,6 +232,7 @@ def run(out_dir: Path, *, ref: Path | None = None, url: str | None = None, promp
             used_sounds += [v for vs in sfx.values() for v in vs]
             wav = audio.mix(events, board["duration"] + 1.0, out_dir / "mix.wav", music=bed, sounds=sfx, messages=msgs)
             final = audio.mux(silent, wav, out_dir / "launch.mp4")
+            expected_mix = wav
             write_credits(used_sounds, out_dir)
         except Exception as e:  # noqa: BLE001 - a silent video is still a result
             _msg(msgs, "sound_failed", repr(e))
@@ -250,7 +258,11 @@ def run(out_dir: Path, *, ref: Path | None = None, url: str | None = None, promp
                 blueprint=bp,
                 product=product,
                 qc_issues=final_issues,
-                require_audio=False,
+                product_motion=r["product_motion"],
+                render_messages=r["messages"],
+                rendered_frames_dir=Path(r["frames_dir"]),
+                require_audio=sound,
+                expected_audio=expected_mix,
             )
             (out_dir / "verification.json").write_text(json.dumps(verification, indent=1, ensure_ascii=False), encoding="utf-8")
         except Exception as e:  # noqa: BLE001

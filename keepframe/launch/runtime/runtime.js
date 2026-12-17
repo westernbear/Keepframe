@@ -193,20 +193,22 @@
     if (p.title) { head = words(cam, p.title, "h2 above"); revealWords(sub, head, 0, {dur: 0.6}); }
     const grid = el("div", "grid", cam);
     const items = p.items.slice(0, PORTRAIT ? 3 : 4);
+    const rate = Math.min(1, c.dur / 2.2);
     items.forEach((it, i) => {
       const card = el("div", "card", grid);
       el("div", "icon", card, icon(it.icon));
       el("div", "ctitle", card, esc(it.title));
       if (it.body) el("div", "cbody", card, esc(it.body));
-      const t = 0.3 + i * 0.14;
+      const t = (0.3 + i * 0.14) * rate, enter = 0.8 * rate;
       sub.fromTo(card, {y: 90 * U, opacity: 0, rotationX: -25, scale: 0.92},
-        {y: 0, opacity: 1, rotationX: 0, scale: 1, duration: 0.8, ease: "back.out(1.3)"}, t);
-      sub.to(card, {y: -10 * U * (i % 2 ? 1 : -1), duration: c.dur - t - 0.8, ease: "sine.inOut", immediateRender: false}, t + 0.8);
+        {y: 0, opacity: 1, rotationX: 0, scale: 1, duration: enter, ease: "back.out(1.3)"}, t);
+      sub.to(card, {y: -10 * U * (i % 2 ? 1 : -1), duration: Math.max(0, c.dur - t - enter), ease: "sine.inOut", immediateRender: false}, t + enter);
       c.ev(t + 0.05, "pop", -9, (i / Math.max(1, items.length - 1) - 0.5) * 0.6);
     });
     drift(sub, cam, c.dur, 0.03);
     return sub;
   };
+  SHOTS.grid_reveal = SHOTS.features; // director uses this name for its short-form grid
 
   SHOTS.stat = (root, p, c) => {
     const sub = gsap.timeline();
@@ -369,6 +371,22 @@
       const k = maxLockW / Math.max(1, lockup.scrollWidth);
       name.style.fontSize = (fitBrandFs * k).toFixed(1) + "px";
       if (mark) mark.style.height = (parseFloat(mark.style.height) * k).toFixed(1) + "px";
+    }
+    if (p.compact) {
+      // Size and readability have priority over the logo animation's default beat
+      // grid. Keep the whole lockup visible and finish the small accent early.
+      const cue = Math.min(.15, c.dur * .12);
+      sub.set(burst, {opacity: 0}, 0);
+      sub.fromTo(lockup, {opacity: .86, scale: .97}, {opacity: 1, scale: 1,
+        duration: Math.min(.28, c.dur * .24), ease: "kfOut"}, 0);
+      if (p.cta || B.product.url) {
+        const label = p.cta || B.product.url.replace(/^https?:\/\//, "").replace(/\/$/, "");
+        const pill = el("div", "cta", cam, esc(label));
+        sub.fromTo(pill, {opacity: .72, y: 8 * U}, {opacity: 1, y: 0, duration: Math.min(.22, c.dur * .18), ease: "kfOut"}, cue);
+      }
+      c.ev(cue, "impact", -6);
+      sub.set({}, {}, c.dur);
+      return sub;
     }
     const hit = Math.max(0.3, c.beat0 + c.beat);   // one beat after the cut: on the grid, so the music's final hit can land on it
     sub.fromTo(burst, {scale: 0, opacity: 0.9}, {scale: 4, opacity: 0, duration: 1.1, ease: "expo.out"}, hit);
@@ -556,7 +574,8 @@
         boxes.push({r, shot, txt, n});
         if (!n.dataset.qc) n.dataset.qc = String(++window.__qcN);
         if (shown(n) >= 0.9 && !n.closest(".urlpill,.screen,.plane,.float"))   // callout chips inside a zoomed window are copy too
-          seen.push({id: n.dataset.qc, shot, words: n.textContent.trim().split(/\s+/).length});
+          seen.push({id: n.dataset.qc, shot, phase: n.dataset.demoPhase || null,
+                     words: n.textContent.trim().split(/\s+/).length});
       });
       for (let i = 0; i < boxes.length; i++) for (let j = i + 1; j < boxes.length; j++) {
         const a = boxes[i], b = boxes[j];
@@ -577,7 +596,7 @@
     const clipCache = (window.__clipCache = []);
     B.shots.forEach(s => {
       const cl = s.params && s.params.clip;
-      if (cl && Array.isArray(cl.frames)) {
+      if (s.template !== "ui_clip" && cl && Array.isArray(cl.frames)) {
         cl.frames.forEach(src => {
           const im = new Image();
           im.src = src;

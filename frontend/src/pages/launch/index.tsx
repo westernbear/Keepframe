@@ -78,6 +78,7 @@ export default function Launch() {
   const [assetFiles, setAssetFiles] = useState<File[]>([])
   const [musicFile, setMusicFile] = useState<File | null>(null)
   const [sound, setSound] = useState(true)
+  const [demoLayout, setDemoLayout] = useState('auto')
   const [size, setSize] = useState('1920x1080')
   const [durationStr, setDurationStr] = useState('')
   const [submitting, setSubmitting] = useState(false)
@@ -114,6 +115,8 @@ export default function Launch() {
       setDetail(data)
       setLiveJob(data.job)
       setDraftBoard(data.storyboard)
+      if (typeof data.project.sound === 'boolean') setSound(data.project.sound)
+      if (typeof data.project.demo_layout === 'string') setDemoLayout(data.project.demo_layout)
       setSelectedShotId((prev) => {
         const shots = data.storyboard?.shots || []
         if (prev && shots.some((s) => s.id === prev)) return prev
@@ -175,6 +178,7 @@ export default function Launch() {
       if (musicFile) fd.append('music', musicFile)
       fd.append('sound', sound ? '1' : '0')
       fd.append('size', size)
+      fd.append('demo_layout', demoLayout)
       if (durationStr.trim()) fd.append('duration', durationStr.trim())
 
       const res = await createLaunchProject(fd)
@@ -452,6 +456,16 @@ export default function Launch() {
               </div>
             </div>
 
+            <label className="grid gap-1.5 text-caption font-medium text-ink">
+              {T('launch.selection.label')}
+              <select data-launch-demo-layout value={demoLayout} onChange={(e) => setDemoLayout(e.target.value)}
+                className="h-9 w-full rounded-md border border-hairline bg-surface-2 px-2.5 text-caption text-ink focus-visible:border-brand">
+                {(['auto', 'proof', 'context', 'reference'] as const).map((mode) => (
+                  <option key={mode} value={mode}>{T(`launch.selection.${mode}`)}</option>
+                ))}
+              </select>
+            </label>
+
             {/* Logo + Assets */}
             <div className="grid gap-3 sm:grid-cols-2">
               <div className="space-y-1.5">
@@ -700,6 +714,13 @@ export default function Launch() {
               </section>
             )}
 
+            {detail?.storyboard?.workflow && detail.storyboard.duration + 0.1 < detail.storyboard.workflow.requested_duration_s && (
+              <p className="m-0 rounded-md bg-surface-2 p-3 text-caption text-ink" data-launch-duration-note>
+                {T('launch.selection.shorter')}{' '}
+                {detail.storyboard.duration.toFixed(1)}s / {detail.storyboard.workflow.requested_duration_s.toFixed(1)}s
+              </p>
+            )}
+
             {/* Verification Scorecard */}
             {ver && (
               <section className="rounded-lg border border-hairline bg-surface-1 p-4 space-y-3" data-launch-scorecard>
@@ -711,9 +732,15 @@ export default function Launch() {
                       ver.passed ? 'bg-success/10 text-success ring-success/30' : 'bg-danger/10 text-danger ring-danger/30',
                     )}
                   >
-                    {ver.passed ? T('launch.verify.pass') : T('launch.verify.fail')}
+                    {ver.passed ? T('launch.verify.technicalPass') : T('launch.verify.fail')}
                   </span>
                 </div>
+                <p className="m-0 text-micro text-ink-muted">{T('launch.verify.previewNote')}</p>
+                {ver.craft?.demo_read_failures?.map(({ shot, phase, held, need }) => (
+                  <p key={`${shot}:${phase}`} className="m-0 text-caption text-danger" data-launch-demo-read>
+                    {shot} · {T(`launch.demo.${phase}`)}: {held.toFixed(2)}s / {need.toFixed(2)}s
+                  </p>
+                ))}
                 <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
                   <div className="rounded-md border border-hairline bg-surface-2/70 p-2.5">
                     <div className="text-micro text-ink-muted">{T('launch.verify.style')}</div>
@@ -739,6 +766,15 @@ export default function Launch() {
                       {`${ver.brand?.user_assets_used ?? 0} / ${ver.brand?.user_assets_total ?? 0}`}
                     </div>
                   </div>
+                  {ver.product_motion?.checked && ver.product_motion.required && (
+                    <div className="rounded-md border border-hairline bg-surface-2/70 p-2.5" data-launch-product-motion>
+                      <div className="text-micro text-ink-muted">{T('launch.verify.productMotion')}</div>
+                      <div className="mt-1 font-mono text-body-sm text-ink tabular-nums">
+                        {ver.product_motion.ok ? T('launch.verify.pass') : T('launch.verify.fail')}
+                        {' · '}{ver.product_motion.shots.filter((shot) => shot.visible_samples >= 2 && shot.distinct_frames >= 2).length} / {ver.product_motion.shots.length}
+                      </div>
+                    </div>
+                  )}
                   <div className="rounded-md border border-hairline bg-surface-2/70 p-2.5">
                     <div className="text-micro text-ink-muted">{T('launch.verify.cadence')}</div>
                     <div className="mt-1 font-mono text-body-sm text-ink tabular-nums">
@@ -888,6 +924,44 @@ export default function Launch() {
                         className="border-hairline bg-surface-1 font-mono text-micro text-ink"
                       />
                     </div>
+
+                    {selectedShot.evidence?.reference && (
+                      <p className="m-0 rounded-md bg-surface-1 px-2.5 py-2 text-micro text-ink-muted sm:col-span-2"
+                         data-launch-reference-evidence>
+                        {T('launch.demo.reference')} · {selectedShot.evidence.reference.interval_s.map((x) => x.toFixed(2)).join(' → ')}s
+                      </p>
+                    )}
+
+                    {selectedShot.template === 'ui_clip' && selectedShot.evidence?.product && (
+                      <fieldset className="grid gap-2 rounded-md border border-hairline bg-surface-1 p-2.5 sm:col-span-2 sm:grid-cols-2">
+                        <legend className="px-1 text-micro font-medium text-ink">{T('launch.demo.recording')}</legend>
+                        <p className="m-0 text-micro text-ink-muted sm:col-span-2">
+                          {selectedShot.evidence.product.duration_s.toFixed(2)}s · {selectedShot.evidence.product.frame_count} {T('launch.demo.sampled')}
+                        </p>
+                        {(['in_s', 'out_s', 'outcome_at_s', 'end_hold_s', 'action', 'outcome'] as const).map((key) => (
+                          <label key={key} className="grid gap-1 text-micro text-ink-muted">
+                            {T(`launch.demo.${key}`)}
+                            <Input
+                              data-launch-demo={key}
+                              type={key.endsWith('_s') ? 'number' : 'text'}
+                              min={key.endsWith('_s') ? 0 : undefined}
+                              max={key === 'end_hold_s' ? 2 : key.endsWith('_s') ? selectedShot.evidence?.product?.duration_s : undefined}
+                              step={key.endsWith('_s') ? '0.01' : undefined}
+                              maxLength={key.endsWith('_s') ? undefined : 72}
+                              value={selectedShot.params.demo?.[key] ?? ''}
+                              onChange={(e) => {
+                                const raw = e.target.value
+                                if (key.endsWith('_s') && !raw && key !== 'outcome_at_s') return
+                                const val = key.endsWith('_s') ? (raw ? Number(raw) : null) : raw
+                                const demo = { ...selectedShot.params.demo, [key]: val }
+                                setDraftBoard((prev) => (prev ? patchShotCopy(prev, selectedShot.id, { demo }) : prev))
+                                setDirtyBoard(true)
+                              }}
+                            />
+                          </label>
+                        ))}
+                      </fieldset>
+                    )}
 
                     {EDITABLE_TEXT_FIELDS.filter((k) => typeof selectedShot.params?.[k] === 'string').map((fieldKey) => (
                       <div key={fieldKey} className="space-y-1">
