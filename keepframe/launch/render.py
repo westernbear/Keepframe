@@ -248,37 +248,65 @@ _PRODUCT_MOTION_PROBE = """() => {
             detail = {required_read_s:d.outcome_read_s, ready_s:start/b.fps, held_s:(final-start+1)/b.fps,
                       same_surface:same, samples:proof.map(({frame,box})=>({frame,box}))};
         }
-        let pairedOutcome = null;
+        let pairedOutcome = null, closingFocus = null;
         if (d?.paired_close) {
             const following = b.shots[b.shots.indexOf(s)+1];
             const boundary = Math.ceil(following.start*b.fps-1e-7);
             const start = Math.ceil((s.start+d.result_sample_s-d.play_in_s)*b.fps-1e-7);
             const final = Math.round(b.duration*b.fps)-1;
-            const points = [[start,false],[boundary-1,false],[boundary,true],[final,true]]
-                .filter(([f],i,all) => f>=start && f<=final && all.findIndex(p=>p[0]===f)===i);
+            const focus=following.params?.closing_art?.focus;
+            const settled=focus ? Math.ceil((following.start+focus.settle_s)*b.fps+1e-7) : final;
             pairedOutcome = d.paired_close.panes.map(pane => {
-                const proof = [];
+                const retire=focus && pane.role==="control";
+                const lead=focus && pane.role==="result";
+                const wants=[[start,false],[boundary-1,false],[boundary,true]];
+                if (!retire) wants.push([final,true]);
+                if (lead) wants.push([settled,true]);
+                const points=wants.filter(([f],i,all)=>f>=start && f<=final && all.findIndex(p=>p[0]===f)===i);
+                const proof=[];
                 for (const [frame,closing] of points) {
                     window.__seek(frame);
                     const root = document.getElementById(closing ? following.id : s.id);
                     const selector = `[data-source-pane="${pane.role}"] img`;
                     const image = root.querySelector(closing ? selector : selector+":not([hidden])");
                     if (!image?.complete || !image.naturalWidth || +getComputedStyle(root).opacity < .97) continue;
-                    const r = image.getBoundingClientRect();
-                    const view = image.closest(".kf-demo-media").getBoundingClientRect();
+                    const r = image.getBoundingClientRect(), media=image.closest(".kf-demo-media");
+                    if (+getComputedStyle(media).opacity < .97) continue;
+                    const view=media.getBoundingClientRect();
                     const [x,y,w,h] = pane.protected_rect;
                     const box = [Math.ceil(r.left+x*r.width),Math.ceil(r.top+y*r.height),
                                  Math.floor(r.left+(x+w)*r.width),Math.floor(r.top+(y+h)*r.height)];
                     if (box[0]<Math.floor(view.left) || box[1]<Math.floor(view.top)
-                        || box[2]>Math.ceil(view.right) || box[3]>Math.ceil(view.bottom)) continue;
-                    proof.push({frame,box,src:image.getAttribute("src")});
+                        || box[2]>Math.ceil(view.right) || box[3]>Math.ceil(view.bottom)
+                        || box[0]<0 || box[1]<0 || box[2]>b.size[0] || box[3]>b.size[1]) continue;
+                    const src=image.getAttribute("src");
+                    const plane=[r.left,r.top,r.right,r.bottom];
+                    let position_error=0;
+                    if (lead && frame>=settled) {
+                        const [a,bv,c,e]=focus.pane.viewport;
+                        position_error=Math.max(...[view.left-a*b.size[0],view.top-bv*b.size[1],
+                            view.right-(a+c)*b.size[0],view.bottom-(bv+e)*b.size[1]].map(Math.abs));
+                    }
+                    proof.push({frame,box,src,plane,source_index:s.params.clip.frames.indexOf(src),position_error});
                 }
                 const prev=proof.find(p=>p.frame===boundary-1), next=proof.find(p=>p.frame===boundary);
-                const end=proof.find(p=>p.frame===final);
-                const same=proof.length===points.length && proof.length>=3 && prev && next && end &&
-                           prev.src===next.src && next.src===end.src &&
-                           proof.every(p=>p.box.every((v,i)=>Math.abs(v-proof[0].box[i])<=1));
-                return {role:pane.role,required_read_s:d.outcome_read_s,ready_s:start/b.fps,held_s:(final-start+1)/b.fps,
+                const terminal=proof.find(p=>p.frame===(retire ? boundary : final));
+                const samePose=proof.filter(p=>!lead || p.frame<=boundary).every(p=>
+                    p.box.every((v,i)=>Math.abs(v-proof[0].box[i])<=1));
+                const same=proof.length===points.length && proof.length>=3 && prev && next && terminal &&
+                           prev.src===next.src && next.src===terminal.src && samePose;
+                if (lead) {
+                    const endProof=proof.find(p=>p.frame===settled);
+                    const cutError=prev && next ? Math.max(...prev.plane.map((v,i)=>Math.abs(v-next.plane[i]))) : 999;
+                    const arrival=Math.max(endProof?.position_error ?? 999,terminal?.position_error ?? 999);
+                    const checks=[prev,next,endProof,terminal].filter(p=>p && p.source_index>=0);
+                    closingFocus={seam_px:+cutError.toFixed(3),arrival_px:+arrival.toFixed(3),
+                        basis:"authentic_result_closing_focus",
+                        ok:same && !!endProof && endProof.src===next.src && checks.length===4 && cutError<=1.1 && arrival<=1.1,
+                        samples:checks.map(({frame,box,plane,source_index})=>({frame,box,plane,source_index}))};
+                }
+                return {role:pane.role,required_read_s:d.outcome_read_s,ready_s:start/b.fps,
+                        held_s:((retire ? boundary : final)-start+1)/b.fps,
                         same_surface:same,samples:proof.map(({frame,box})=>({frame,box}))};
             });
         }
@@ -404,7 +432,8 @@ _PRODUCT_MOTION_PROBE = """() => {
                 ...(inspected ? {native_inspection:inspected} : {}),
                 min_visible_fraction: fractions.length ? +Math.min(...fractions).toFixed(4) : 0,
                 ...(detail ? {detail} : {}), ...(panel ? {panel_handoff:panel} : {}),
-                ...(pairedOutcome ? {paired_outcome:pairedOutcome} : {})};
+                ...(pairedOutcome ? {paired_outcome:pairedOutcome} : {}),
+                ...(closingFocus ? {closing_focus:closingFocus} : {})};
     });
 }"""
 

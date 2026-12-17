@@ -395,8 +395,9 @@
   }
 
   function recordedPairedClose(root,p,c,sub) {
-    const layout = p.handoff.paired;
+    const layout = p.handoff.paired, design=p.closing_art;
     const typeU = U * (layout.copy_type_scale || 1);
+    const placed = [];
     for (const pane of layout.panes) {
       const view = el("div","kf-demo-media",root);
       view.dataset.sourcePane = pane.role;
@@ -406,24 +407,59 @@
       img.dataset.witnessHandoff = "1";
       img.alt = "";
       placeRecordedDetail(view,surface,pane);
+      placed.push({pane,view,surface});
     }
-    const [x,y,w,h] = layout.copy_viewport;
+    if (design?.focus) {
+      const {pane:target,start_s:start,settle_s:settle}=design.focus;
+      const clock={sec:0};
+      sub.fromTo(clock,{sec:0},{sec:c.dur,duration:c.dur,ease:"none"},0);
+      const proof=placed.find(v=>v.pane.role==="result");
+      const support=placed.find(v=>v.pane.role==="control");
+      after.push(() => {
+        const amount=clamp((clock.sec-start)/Math.max(.05,settle-start),0,1);
+        const move=amount*amount*(3-2*amount);
+        const viewport=proof.pane.viewport.map((v,i)=>v+(target.viewport[i]-v)*move);
+        placeRecordedDetail(proof.view,proof.surface,{crop:target.crop,viewport});
+        const fade=clamp((clock.sec-start)/.20,0,1);
+        if (support) support.view.style.opacity=String(1-fade*fade*(3-2*fade));
+      });
+    }
+
+    const [x,y,w,h] = design?.copy?.viewport || layout.copy_viewport;
     const words = el("div","kf-detail-close",root);
     Object.assign(words.style,{position:"absolute",left:`${x*100}%`,top:`${y*100}%`,
        width:`${w*100}%`,height:`${h*100}%`,display:"flex",flexDirection:"column",
-       justifyContent:"center",gap:`${Math.max(8,18*typeU)}px`,textAlign:"center"});
-    if (p.name) {
-      const brand=el("div","kf-witness-brand",words);
-      brand.textContent=p.name;
-      Object.assign(brand.style,{fontFamily:"var(--fb)",fontWeight:"700",fontSize:`${Math.max(13,42*typeU)}px`,
-         letterSpacing:".025em",color:"var(--fg)",opacity:".82",overflowWrap:"anywhere",flexShrink:0});
+       justifyContent:"center",gap:`${design?.copy?.gap_px ?? Math.max(8,18*typeU)}px`,
+       textAlign:design?"left":"center"});
+    const mark=design?.copy?.brand ?? p.name;
+    let brand = null;
+    if (mark) {
+      brand=el("div","kf-witness-brand",words);
+      brand.textContent=mark;
+      Object.assign(brand.style,{fontFamily:"var(--fb)",fontWeight:design?"620":"700",
+         fontSize:`${design?.copy?.brand_px ?? Math.max(13,42*typeU)}px`,
+         letterSpacing:design?".085em":".025em",color:"var(--fg)",opacity:design?".71":".82",
+         overflowWrap:"anywhere",flexShrink:0});
     }
     const line=el("div","kf-witness-takeaway",words);
-    line.textContent=p.payoff.editor_takeaway;
+    line.textContent=design?.copy?.headline ?? p.payoff.editor_takeaway;
     line.dataset.witnessTakeaway="1";
-    Object.assign(line.style,{fontFamily:"var(--fh)",fontWeight:"740",fontSize:`${Math.max(20,77*typeU)}px`,
-       lineHeight:"1.06",textWrap:"balance",overflowWrap:"anywhere",color:"var(--fg)",flexShrink:0});
-    sub.fromTo(words,{opacity:0,y:7*U},{opacity:1,y:0,duration:.22,ease:"kfOut"},.05);
+    Object.assign(line.style,{fontFamily:"var(--fh)",fontWeight:design?"var(--hw)":"740",
+       fontSize:`${design?.copy?.headline_px ?? Math.max(20,77*typeU)}px`,
+       letterSpacing:design?"-.029em":"",lineHeight:"1.06",textWrap:design?"wrap":"balance",
+       overflowWrap:"anywhere",color:"var(--fg)",flexShrink:0});
+    if (design) loaded.push(() => {
+      const baseHead=parseFloat(line.style.fontSize);
+      const baseBrand=brand ? parseFloat(brand.style.fontSize) : 0;
+      for (const f of [1,.96,.92,.88,.84,.80]) {
+        line.style.fontSize=`${baseHead*f}px`;
+        if (brand) brand.style.fontSize=`${baseBrand*f}px`;
+        const pixels=line.getBoundingClientRect().height+(brand ? brand.getBoundingClientRect().height+design.copy.gap_px : 0);
+        if (pixels<=words.getBoundingClientRect().height-2) break;
+      }
+    });
+    sub.fromTo(words,{opacity:0,y:(design?4:7)*U},{opacity:1,y:0,duration:design?.focus?.settle_s ? .18 : .22,ease:"kfOut"},
+      design?.focus ? Math.max(.09,design.focus.settle_s-.16) : .05);
     sub.set({}, {}, c.dur);
     return sub;
   }

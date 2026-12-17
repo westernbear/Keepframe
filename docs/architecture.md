@@ -71,7 +71,13 @@ marked native readiness label needs its own full reading time, or this treatment
 supporting native control then appears at the next shot. The final encoded replay probes both sides
 against the original and checks the new control aperture before counting the cut as continuous.
 After proving the before/after in comparable views, the editor
-can hold a larger crop and introduce the takeaway in a separate area. The whole changed screen remains readable before a single tracked
+can hold a larger crop and introduce the takeaway in a separate area. In a paired close, if the real visual
+result can gain scale and the full previous control has been read, the director can preserve the exact seam
+and move attention to the actual result. It will not retire a control region that still holds a required
+native outcome. The rendered value crops and the before/after evidence remain unchanged; extra encoded
+samples verify the closing move directly from the original recorded pixels. The approval text remains
+the same, and a repeated exact brand prefix can be displayed only once as part of the lockup.
+The whole changed screen remains readable before a single tracked
 move into the detail. If the outgoing part of the recording still contains visible structure, it leaves as one
 stationary surface, with the selected pixels held in place before the camera moves. A quiet periphery can use a
 direct continuous crop. The original aspect ratio and protected result stay intact during either move, and the

@@ -686,6 +686,7 @@ def direct_recorded_edit(board: dict) -> None:
             close = shot
             params.pop("payoff", None)
             params.pop("handoff", None)
+            params.pop("closing_art", None)
         if shot.get("template") != "ui_clip":
             continue
         params.pop("direction", None)
@@ -952,6 +953,20 @@ def direct_recorded_edit(board: dict) -> None:
             visible_so_far = board["shots"][-2]["dur"] - proof_start
             read_close = max(read_close, direction["outcome_read_s"] - visible_so_far + 2./fps)
         close["dur"] = round(math.ceil((lead + read_close) * fps) / fps, 4)
+        if carried_pair:
+            from .close_art import plan_close_art
+
+            proven=board["shots"][-2]["params"]
+            old=proven["direction"]
+            readable_before=board["shots"][-2]["dur"]-(old["result_sample_s"]-old["play_in_s"])
+            art=plan_close_art(
+                carried_pair,proven["clip"],board["size"],close["params"].get("name") or "",
+                payoff.get("editor_takeaway") or "",
+                (proven.get("demo",{}).get("focus") or {}).get("critical_text",[]),
+                readable_before,old["outcome_read_s"],close["dur"],
+            )
+            if art:
+                close["params"]["closing_art"]=art
     link_stable_panel_handoffs(board["shots"], fps)
     link_stable_split_entries(board["shots"],fps)
     link_pinned_hero(board["shots"],board["size"],fps)
