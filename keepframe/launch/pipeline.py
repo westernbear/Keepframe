@@ -210,6 +210,7 @@ def run(out_dir: Path, *, ref: Path | None = None, url: str | None = None, promp
     timing["render"] = round(time.time() - t, 1); t = time.time()
 
     final = silent
+    expected_mix: Path | None = None
     events = r["events"]
     (out_dir / "events.json").write_text(json.dumps(events, indent=1), encoding="utf-8")
     if sound:
@@ -225,6 +226,7 @@ def run(out_dir: Path, *, ref: Path | None = None, url: str | None = None, promp
             used_sounds += [v for vs in sfx.values() for v in vs]
             wav = audio.mix(events, board["duration"] + 1.0, out_dir / "mix.wav", music=bed, sounds=sfx, messages=msgs)
             final = audio.mux(silent, wav, out_dir / "launch.mp4")
+            expected_mix = wav
             write_credits(used_sounds, out_dir)
         except Exception as e:  # noqa: BLE001 - a silent video is still a result
             _msg(msgs, "sound_failed", repr(e))
@@ -250,7 +252,11 @@ def run(out_dir: Path, *, ref: Path | None = None, url: str | None = None, promp
                 blueprint=bp,
                 product=product,
                 qc_issues=final_issues,
-                require_audio=False,
+                product_motion=r["product_motion"],
+                render_messages=r["messages"],
+                rendered_frames_dir=Path(r["frames_dir"]),
+                require_audio=sound,
+                expected_audio=expected_mix,
             )
             (out_dir / "verification.json").write_text(json.dumps(verification, indent=1, ensure_ascii=False), encoding="utf-8")
         except Exception as e:  # noqa: BLE001

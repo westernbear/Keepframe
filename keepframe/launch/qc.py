@@ -17,16 +17,23 @@ def layout(html: Path, size, fps: float, duration: float, step_s: float = 0.25) 
     from .render import _open
     found: dict[tuple, dict] = {}
     dwell: dict[str, dict] = {}
-    words_by_shot: dict[str, list[str]] = {}
+    demo_dwell: dict[tuple[str, str], tuple[int, int, int]] = {}
     with sync_playwright() as p:
         browser, page = _open(p, Path(html), size, True)
-        for t in np.arange(0, duration, step_s):
+        for i, t in enumerate(np.arange(0, duration, step_s)):
             page.evaluate("f => window.__seek(f)", float(t * fps))
             got = page.evaluate("() => window.__qc()")
             for v in got["seen"]:
-                d = dwell.setdefault(v["id"], {"shot": v["shot"], "n": 0})
-                d["n"] += 1
-                words_by_shot.setdefault(v["shot"], []).append(v["id"])
+                phase = v.get("phase")
+                if phase in {"action", "outcome"}:
+                    key = (v["shot"], phase)
+                    last, run, longest = demo_dwell.get(key, (-2, 0, 0))
+                    if last != i:
+                        run = run + 1 if last == i - 1 else 1
+                        demo_dwell[key] = (i, run, max(run, longest))
+                else:
+                    d = dwell.setdefault(v["id"], {"shot": v["shot"], "n": 0})
+                    d["n"] += 1
             for d in got["issues"]:
                 key = (d["code"], d.get("shot"), d.get("txt"))
                 if key not in found:
@@ -39,7 +46,13 @@ def layout(html: Path, size, fps: float, duration: float, step_s: float = 0.25) 
     by_shot: dict[str, float] = {}
     for d in dwell.values():
         by_shot[d["shot"]] = max(by_shot.get(d["shot"], 0.0), d["n"] * step_s)
-    nwords, ref_paced_shots = words_needed(html)
+    nwords, ref_paced_shots, demo_words = words_needed(html)
+    for (shot, phase), words in demo_words.items():
+        held = demo_dwell.get((shot, phase), (-1, 0, 0))[2] * step_s
+        need = max(0.8, min(3.0, 0.35 * words))
+        if held + 1e-6 < need:
+            out.append({"code": "short_read", "shot": shot, "phase": phase,
+                        "held": round(held, 2), "need": round(need, 2)})
     for shot, held in by_shot.items():
         nw = nwords.get(shot, 0)
         if shot in ref_paced_shots and nw <= 3:
@@ -51,24 +64,31 @@ def layout(html: Path, size, fps: float, duration: float, step_s: float = 0.25) 
     return out
 
 
-def words_needed(html: Path) -> tuple[dict[str, int], set[str]]:
-    """Words of copy per shot from the board embedded in the page (title/headline/caption/label/sub texts)."""
+def words_needed(html: Path) -> tuple[dict[str, int], set[str], dict[tuple[str, str], int]]:
+    """Words per shot and per explicitly entered product-demo caption."""
+
     import json
     import re
     t = Path(html).read_text(encoding="utf-8")
     m = re.search(r"window.BOARD = (\{.*?\});</script>", t, re.S)
     if not m:
-        return {}, set()
+        return {}, set(), {}
     b = json.loads(m.group(1).replace("<\\/", "</"))
     out = {}
     ref_paced = set()
+    demo_words: dict[tuple[str, str], int] = {}
     for s in b["shots"]:
         p = s.get("params", {})
         txt = " ".join(str(p.get(k, "")) for k in ("text", "headline", "title", "caption", "label", "sub", "body", "tagline"))
         out[s["id"]] = len(txt.split())
         if s.get("ref_paced"):
             ref_paced.add(s["id"])
-    return out, ref_paced
+        if s.get("template") == "ui_clip":
+            for phase in ("action", "outcome"):
+                words = str((p.get("demo") or {}).get(phase) or "").split()
+                if words:
+                    demo_words[s["id"], phase] = len(words)
+    return out, ref_paced, demo_words
 
 
 def dead_air(frames_dir: Path, fps: float, min_s: float = 0.15, edge_frac: float = 0.0015) -> list[dict]:   # studio dead_frac median 0.0006
