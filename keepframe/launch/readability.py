@@ -142,7 +142,26 @@ def audit_labels(video: Path, board: dict, playback: list[dict]) -> dict:
                            and ((times[s["source_index"]] >= marker - 1e-6) == after)]
                 # At most two timestamps. Separate windows at a sampled time
                 # are inspected independently, never composited to rescue OCR.
-                candidates = sorted({s["frame"] for s in samples}, reverse=after)[:2]
+                frames = {s["frame"] for s in samples}
+                near = None
+                if after:
+                    candidates = sorted(frames,reverse=True)[:2]
+                else:
+                    action = (demo.get("focus") or {}).get("at_s",marker)
+                    instruction = (d.get("opening") or {}).get("end_s",d.get("play_in_s",demo.get("in_s",0.)))
+                    reading_time = max(instruction+.08,action-.64)
+                    start = d.get("play_in_s",demo.get("in_s",0.))
+                    establishing = min(start+.45,action-.20)
+                    # A native affordance can be read while it is being
+                    # established, then temporarily covered by the actual mouse.
+                    # Keep that real interaction sample visible in diagnostics.
+                    available = [s for s in samples if times[s["source_index"]] <= action+.15]
+                    candidates = []
+                    if available:
+                        def nearest(target):
+                            return min(available,key=lambda s:abs(times[s["source_index"]]-target))["frame"]
+                        near = nearest(action)
+                        candidates = [nearest(establishing),nearest(reading_time),near]
                 for s in (s for s in samples if s["frame"] in candidates):
                     if cap is None:
                         cap = cv2.VideoCapture(str(video))
@@ -153,7 +172,7 @@ def audit_labels(video: Path, board: dict, playback: list[dict]) -> dict:
                     actual = _read_frame(raw_frames[s["source_index"]])
                     result = audit_native_label(actual,out,label,s["plane"],s["box"])
                     judged.append({**result, "frame":s["frame"], "source_s":times[s["source_index"]]})
-                    if result["state"]=="readable":
+                    if result["state"]=="readable" and after:
                         break
                 rank = {"readable":0,"unreadable":1,"cropped":2,"source_unverified":3,
                         "ocr_unavailable":4,"ocr_language_unverified":5}
@@ -167,7 +186,10 @@ def audit_labels(video: Path, board: dict, playback: list[dict]) -> dict:
                     "ocr_unavailable":"Review the marked native text manually; local OCR was unavailable.",
                     "ocr_language_unverified":"Review this language manually; the installed OCR cannot verify it.",
                 }
+                neighborhood = [x for x in judged if x.get("frame")==near] if near is not None else []
+                closest = min(neighborhood,key=lambda x:rank.get(x["state"],9)) if neighborhood else None
                 checks.append({"shot_id":shot["id"],**best,
+                               **({"near_interaction_state":closest["state"]} if closest else {}),
                                **({"next_edit":fixes[best["state"]]} if best["state"] in fixes else {})})
     finally:
         if cap is not None:

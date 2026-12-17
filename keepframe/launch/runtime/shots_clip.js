@@ -70,8 +70,9 @@
     // All times remain in source seconds, safe on reverse seek.
     const direction = p.direction?.source === "editor_annotation" ? p.direction : null;
     const present = direction?.present_frame?.view_mode === "fixed_control_panel" ? direction.present_frame : null;
-    const paired = direction?.paired_panels?.length === 2 ? direction.paired_panels : null;
-    const handoff = paired ? direction.panel_handoff : null;
+    const preNavigation = direction?.pre_navigation_panels?.length === 2 ? direction.pre_navigation_panels : null;
+    const paired = preNavigation || (direction?.paired_panels?.length === 2 ? direction.paired_panels : null);
+    const handoff = paired && !preNavigation ? direction.panel_handoff : null;
     const begin = clamp(number(direction?.play_in_s, number(demo.in_s, 0)), 0, duration);
     const finish = clamp(number(direction?.play_out_s, number(demo.out_s, duration)), begin, duration);
     const declared = number(demo.outcome_at_s, null);
@@ -155,7 +156,7 @@
       media.dataset.sourcePane = "control";
       placeRecordedDetail(media,camera,paired[0]);
       secondMedia = el("div", "kf-demo-media", wrap);
-      secondMedia.dataset.sourcePane = "result";
+      secondMedia.dataset.sourcePane = paired[1].role;
       secondCamera = el("div", "kf-demo-camera", secondMedia);
       secondImage = el("img","",secondCamera);
       secondImage.alt = "";
@@ -219,6 +220,20 @@
         ? sampledOutcome !== undefined && times[index] + 1e-6 >= outcomeAt
         : playback.sec >= outcomeAt - 0.001;
       if (present) media.dataset.resultDetail = ended ? "1" : "0";
+      if (preNavigation) {
+        // New native page starts at its observed frame, never at a decorative
+        // click marker. Reset the old crop apertures at that same seek.
+        media.dataset.sourcePane = ended ? "single" : preNavigation[0].role;
+        secondMedia.hidden = ended;
+        if (ended) {
+          Object.assign(media.style,{position:"relative",left:"",top:"",width:`${w}px`,height:`${w/aspect}px`});
+          Object.assign(camera.style,{left:"",top:"",width:"",height:"",transform:"none"});
+          if (caption) Object.assign(caption.style,{position:"",left:"",right:"",bottom:"",top:"",width:""});
+        } else {
+          placeRecordedDetail(media,camera,preNavigation[0]);
+          if (caption) Object.assign(caption.style,{position:"absolute",left:"8%",right:"8%",bottom:"7%",top:"",width:""});
+        }
+      }
       if (caption) {
         const opening = direction?.opening;
         // An editor-approved reason to care can preface the action, but the
@@ -245,6 +260,7 @@
         media.style.zIndex = "1";
       }
       after.push(() => {
+        if (preNavigation && media.dataset.sourcePane !== "single") return;
         const active = clock.sec >= fadeFrom - 1e-6;
         const settled = clock.sec >= detail.start_s - 1e-6;
         media.dataset.resultDetail = settled ? "1" : "0";

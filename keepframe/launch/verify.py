@@ -231,7 +231,25 @@ def _encoded_panel_handoff(cap, render_frames: Path, transition: dict) -> dict:
             "boundary_average_difference": round(gap, 3) if gap is not None else None}
 
 
-def _encoded_product_playback(video: Path, frames_dir: Path, proof: list[dict]) -> list[dict]:
+def _navigation_source_error(actual, box, plane, source) -> float:
+    if source is None or len(plane)!=4:
+        return 255.
+    x0,y0,x1,y1=box
+    l,t,r,b=plane
+    sh,sw=source.shape[:2]
+    if l>=r or t>=b:
+        return 255.
+    a,z=(max(0,min(sw,round((x-l)*sw/(r-l)))) for x in (x0,x1))
+    c,d=(max(0,min(sh,round((y-t)*sh/(b-t)))) for y in (y0,y1))
+    if a>=z or c>=d:
+        return 255.
+    native=cv2.resize(source[c:d,a:z],(96,54),interpolation=cv2.INTER_AREA)
+    emitted=cv2.resize(actual[y0:y1,x0:x1],(96,54),interpolation=cv2.INTER_AREA)
+    return float(cv2.absdiff(native,emitted).mean())
+
+
+def _encoded_product_playback(video: Path, frames_dir: Path, proof: list[dict],
+                              source_clips: dict | None = None) -> list[dict]:
     """Verify viewport witnesses against the final file after encode/mux.
 
     Compare decoded pixels to the corresponding media crop in the actual
@@ -241,12 +259,17 @@ def _encoded_product_playback(video: Path, frames_dir: Path, proof: list[dict]) 
     """
     if not proof:
         return []
+    from .witness import _read_frame
+    source_clips = source_clips or {}
     results = []
     cap = cv2.VideoCapture(str(video))
     try:
         for shot in proof:
             pairs = []
             retained_fractions = []
+            navigation_phases = {"before":set(),"after":set()}
+            nav_errors = []
+            source_frames = source_clips.get(shot["shot_id"], [])
             for sample in shot.get("samples", []):
                 index = int(sample["frame"])
                 x0, y0, x1, y1 = sample["box"]
@@ -264,6 +287,11 @@ def _encoded_product_playback(video: Path, frames_dir: Path, proof: list[dict]) 
                 neutral = abs(float(sample.get("camera_scale", 1)) - 1) <= .015 and not sample.get("editor_effect", False)
                 pairs.append((crop(expected), crop(actual), neutral, sample.get("view","single"), index))
                 retained_fractions.append(float(sample.get("protected_fraction", 1.)))
+                if sample.get("navigation_phase") in navigation_phases and type(sample.get("source_index")) is int:
+                    source_index = sample["source_index"]
+                    navigation_phases[sample["navigation_phase"]].add(source_index)
+                    raw = _read_frame(source_frames[source_index]) if 0<=source_index<len(source_frames) else None
+                    nav_errors.append(_navigation_source_error(actual,[x0,y0,x1,y1],sample.get("plane",[]),raw))
             errors = [float(np.abs(want - got).mean()) for want, got, *_ in pairs]
             strongest_mask = strongest_pair = None
             changed_pixels = 0
@@ -285,8 +313,18 @@ def _encoded_product_playback(video: Path, frames_dir: Path, proof: list[dict]) 
             # Mean errors are in 8-bit channel levels. Allow ordinary encoder
             # loss; require a real, locally visible state change, not an index change.
             retained = min(retained_fractions, default=0.)
-            ok = (len(errors) >= 2 and max(errors) <= 8 and changed_pixels >= 26
-                  and moving_error is not None and moving_error <= 16 and retained >= .99)
+            nav = shot.get("native_navigation")
+            navigation_ok = bool(
+                nav and nav.get("corroborated") and navigation_phases["before"]
+                and navigation_phases["after"] and nav_errors and max(nav_errors) <= 12
+                and max(navigation_phases["before"]) < min(navigation_phases["after"]))
+            # A real page transition uses different apertures before and after.
+            # A comparison between unlike crops cannot prove the change.
+            # Instead require the earlier native-source navigation check and
+            # both matching sets of exported proof views with distinct indices.
+            state_ok = navigation_ok if nav is not None else (
+                changed_pixels >= 26 and moving_error is not None and moving_error <= 16)
+            ok = len(errors) >= 2 and max(errors) <= 8 and retained >= .99 and state_ok
             detail = (_verify_outcome_surface(cap, frames_dir, shot["detail"])
                       if shot.get("detail") else None)
             handoff = (_encoded_panel_handoff(cap, frames_dir, shot["panel_handoff"])
@@ -297,6 +335,9 @@ def _encoded_product_playback(video: Path, frames_dir: Path, proof: list[dict]) 
                             "ok": bool(ok and (detail is None or detail["ok"]) and (handoff is None or handoff["ok"])
                                        and all(p["ok"] for p in paired)),
                             **({"paired_outcome": paired} if paired else {}),
+                            **({"native_navigation":navigation_ok,
+                                "navigation_source_error_max":round(max(nav_errors),3) if nav_errors else None}
+                               if nav is not None else {}),
                             **({"outcome_detail": detail} if detail is not None else {}),
                             **({"panel_handoff": handoff} if handoff is not None else {}),
                             "encoded_samples": len(errors),
@@ -395,7 +436,9 @@ def verify_launch(
             and m.get("min_visible_fraction", 0) >= 0.10}
     requires_demo = bool(clip_ids or (product or {}).get("video_clips"))
     media_ok = product_motion is None or not requires_demo or bool(clip_ids and clip_ids <= seen)
-    encoded = (_encoded_product_playback(out_video, rendered_frames_dir, product_motion or [])
+    source_clips = {s["id"]:((s.get("params") or {}).get("clip") or {}).get("frames") or []
+                    for s in (board or {}).get("shots",[]) if s.get("template")=="ui_clip"}
+    encoded = (_encoded_product_playback(out_video, rendered_frames_dir, product_motion or [], source_clips)
                if rendered_frames_dir is not None else [])
     if rendered_frames_dir is not None and requires_demo:
         media_ok = media_ok and bool(clip_ids and clip_ids <= {m["shot_id"] for m in encoded if m["ok"]})

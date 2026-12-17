@@ -90,6 +90,9 @@ _PRODUCT_MOTION_PROBE = """() => {
     return b.shots.filter(s => s.template === 'ui_clip').map(s => {
         const indices = new Set(), fractions = [], samples = [];
         const d = s.params?.direction || null, demo = s.params?.demo || {};
+        const times = s.params?.clip?.frame_times_s || [];
+        const phaseOf = index => d?.pre_navigation_panels && Number.isFinite(times[index])
+            ? (times[index] < d.result_sample_s - 1e-6 ? "before" : "after") : null;
         let positions = [0.12, 0.50, 0.88];
         if (d?.source === 'editor_annotation' && Number.isFinite(d.action_s)) {
             const begin = d.play_in_s ?? demo.in_s ?? 0;
@@ -105,6 +108,13 @@ _PRODUCT_MOTION_PROBE = """() => {
             const firstFrame = 1 / b.fps / s.dur;
             positions = [Math.max(.025, firstFrame), Math.max(.04, Math.min(.92, focus)),
                          Math.max(.04, Math.min(.92, result)), late];
+            if (demo.focus?.critical_text?.some(label => label.phase === "action")) {
+                const instruction = d.opening?.end_s ?? begin;
+                const reading = Math.max(instruction+.08,d.action_s-.64);
+                const establishing = Math.min(begin+.45,d.action_s-.20);
+                if (establishing > begin+.04) positions.push(at(establishing));
+                if (reading < d.action_s-.10) positions.push(at(reading));
+            }
             if (d.panel_handoff) {
                 const lastPair = Math.max(0, d.panel_handoff.from_s - 1 / b.fps);
                 positions.push(lastPair / s.dur);
@@ -133,9 +143,12 @@ _PRODUCT_MOTION_PROBE = """() => {
                 const x0 = Math.max(0, r.left, rect.left), y0 = Math.max(0, r.top, rect.top);
                 const x1 = Math.min(b.size[0], r.right, rect.right), y1 = Math.min(b.size[1], r.bottom, rect.bottom);
                 const fraction = Math.max(0,x1-x0)*Math.max(0,y1-y0)/(b.size[0]*b.size[1]);
-                if (!visible || fraction < (d?.paired_panels ? .055 : .10)) continue;
+                const sourceIndex = Number(image.dataset.demoFrame);
+                const phase = phaseOf(sourceIndex);
+                const activePanes = phase === "before" ? d.pre_navigation_panels : d?.paired_panels;
+                if (!visible || fraction < (activePanes ? .055 : .10)) continue;
                 const view = media.dataset.sourcePane || "single";
-                const pane = d?.paired_panels?.find(p => p.role === view);
+                const pane = activePanes?.find(p => p.role === view);
                 const detail = media.dataset.resultDetail === '1';
                 const protectedRect = pane?.protected_rect ?? d?.present_frame?.protected_rect
                     ?? (detail ? d.detail?.protected_rect : d?.keep_rect);
@@ -150,13 +163,15 @@ _PRODUCT_MOTION_PROBE = """() => {
                 }
                 visibleViews.push({fraction,index:image.dataset.demoFrame,sample:{frame,view,
                     box:[Math.ceil(x0),Math.ceil(y0),Math.floor(x1),Math.floor(y1)],
-                    source_index:Number(image.dataset.demoFrame),
+                    source_index:sourceIndex, ...(phase ? {navigation_phase:phase} : {}),
                     plane:[r.left,r.top,r.right,r.bottom],
                     camera_scale:Number(image.closest('.kf-demo-camera')?.dataset.focusScale||1),
                     editor_effect:image.closest('.kf-demo-camera')?.dataset.editorEffect==='1',
                     protected_fraction:+retained.toFixed(4),result_detail:detail}});
             }
-            if (visibleViews.length !== (d?.paired_panels?.length || 1) ||
+            const phase = phaseOf(Number(visibleViews[0]?.index));
+            const expected = phase === "before" ? d.pre_navigation_panels : d?.paired_panels;
+            if (visibleViews.length !== (expected?.length || 1) ||
                 new Set(visibleViews.map(v=>v.index)).size !== 1) continue;
             fractions.push(visibleViews.reduce((a,v)=>a+v.fraction,0));
             indices.add(visibleViews[0].index);
@@ -265,7 +280,13 @@ _PRODUCT_MOTION_PROBE = """() => {
                      same_view: proof.length === 4 && previous && following &&
                      following.box.every((v,i) => Math.abs(v - previous.box[i]) <= 1)};
         }
+        const navigation = d?.pre_navigation_panels ? {
+            before: [...new Set(samples.filter(p=>p.navigation_phase==="before").map(p=>p.source_index))],
+            after: [...new Set(samples.filter(p=>p.navigation_phase==="after").map(p=>p.source_index))],
+            corroborated: d.observed_navigation === true
+        } : null;
         return {shot_id: s.id, visible_samples: fractions.length, distinct_frames: indices.size, samples,
+                ...(navigation ? {native_navigation:navigation} : {}),
                 min_visible_fraction: fractions.length ? +Math.min(...fractions).toFixed(4) : 0,
                 ...(detail ? {detail} : {}), ...(panel ? {panel_handoff:panel} : {}),
                 ...(pairedOutcome ? {paired_outcome:pairedOutcome} : {})};

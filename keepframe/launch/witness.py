@@ -62,6 +62,15 @@ def clean_demo_edit(demo: dict, duration: float) -> dict:
             if not (x <= ax+1e-8 and y <= ay+1e-8 and x+w >= ax+aw-1e-8 and y+h >= ay+ah-1e-8):
                 raise ValueError("The control group must contain the observed action and the complete option set.")
             out["focus"]["control_group_rect"] = group
+        related_action = focus.get("related_action_rects")
+        if related_action is not None:
+            if not isinstance(related_action,list) or len(related_action)>2:
+                raise ValueError("Use at most two original action context regions.")
+            if related_action and "control_group_rect" not in out["focus"]:
+                raise ValueError("The action context needs a complete control group.")
+            if related_action:
+                out["focus"]["related_action_rects"] = [
+                    _source_rect(rect,"original action context") for rect in related_action]
         if focus.get("navigation") is True:
             if not all(key in out["focus"] for key in ("control_group_rect", "result_rect")):
                 raise ValueError("A recorded navigation needs complete before controls and a marked after result.")
@@ -333,7 +342,8 @@ def _detail_composition(source: dict, size, rect: list[float], minimum_gain: flo
     return max(candidates, key=lambda item: item[0])[1] if candidates else None
 
 
-def _paired_composition(source: dict, size, control, result) -> list[dict] | None:
+def _paired_composition(source: dict, size, control, result, *, minimum_area: float = .21,
+                        compact_text: bool = False) -> list[dict] | None:
     """Find separate, legible windows onto the same raw frame; never duplicate an overlapping view."""
     a, b = control, result
     shared = max(0., min(a[0]+a[2],b[0]+b[2])-max(a[0],b[0])) * max(0.,min(a[1]+a[3],b[1]+b[3])-max(a[1],b[1]))
@@ -351,10 +361,16 @@ def _paired_composition(source: dict, size, control, result) -> list[dict] | Non
         panes, gains, area = [], [], 0.
         for role, rect, (vx,vy,vw,vh) in zip(("control","result"),(a,b),wells):
             x,y,rw,rh = rect
-            x0,y0 = max(0.,x-.033),max(0.,y-.033)
-            x1,y1 = min(1.,x+rw+.033),min(1.,y+rh+.033)
+            # Complete native text groups can be much shallower than artwork.
+            # Their geometry, safe destination well, and real pixel evidence
+            # govern scale; incidental adjacent UI must not consume the well.
+            padding = max(.012,min(.033,.17*min(rw,rh))) if compact_text else .033
+            x0,y0 = max(0.,x-padding),max(0.,y-padding)
+            x1,y1 = min(1.,x+rw+padding),min(1.,y+rh+padding)
             cw,ch = sw*(x1-x0), sh*(y1-y0)
-            factor = min(w*vw/cw,h*vh/ch,3*wide)
+            factor = min(w*vw/cw,h*vh/ch)
+            if not compact_text:
+                factor = min(factor,3*wide)
             fw,fh = cw*factor/w,ch*factor/h
             if factor < 1.2*wide or fw*fh < .061:
                 break
@@ -362,9 +378,31 @@ def _paired_composition(source: dict, size, control, result) -> list[dict] | Non
             area += fw*fh
             panes.append({"role":role,"viewport":[vx+(vw-fw)/2,vy+(vh-fh)/2,fw,fh],
                           "crop":[x0,y0,x1-x0,y1-y0],"protected_rect":rect})
-        if len(panes)==2 and area>=.21:
+        if len(panes)==2 and area>=minimum_area:
             candidates.append((min(gains),panes))
     return max(candidates,key=lambda item:item[0])[1] if candidates else None
+
+
+def _pre_navigation_composition(source: dict, size, focus: dict) -> list[dict] | None:
+    """Show the original subject and full control on the current page only."""
+    context = focus.get("related_action_rects") or []
+    control = focus.get("control_group_rect")
+    if not context or not control:
+        return None
+    subject = context[0]
+    for rect in context[1:]:
+        subject = _union_rect(subject,rect)
+    # Two native UI strips need less canvas than an artwork/result spread.
+    # Each aperture must still independently gain scale and keep its whole group.
+    before = _paired_composition(source,size,subject,control,minimum_area=.15,compact_text=True)
+    if not before:
+        return None
+    a,b = (pane["viewport"] for pane in before)
+    if min(a[0]+a[2],b[0]+b[2]) > max(a[0],b[0]):
+        extent = a[3]+b[3]+.053
+        first = max(.10,.43-extent/2)
+        a[1],b[1] = first,first+a[3]+.053
+    return [{**before[1],"role":"control"},{**before[0],"role":"context"}]
 
 
 def _wrapped_copy_height(name: str, takeaway: str, width: float, u: float) -> float:
@@ -631,6 +669,7 @@ def direct_recorded_edit(board: dict) -> None:
                        "attention": {"source": "editorial_attention_not_a_press",
                                      "prepare_s": action - lead, "readable_s": action - stable_lead,
                                      "release_s": min(result, action + .20)}}
+        before_navigation = _pre_navigation_composition(clip,board["size"],focus) if navigated else None
         # Include a little recorded progression after the result first appears;
         # the remainder is bounded reading time, not unrelated tails or freeze.
         tail = min(end, result + .55)
@@ -707,6 +746,7 @@ def direct_recorded_edit(board: dict) -> None:
                                **({"paired_panels": paired} if paired and not navigated else {}),
                                **({"paired_close":paired_close} if paired_close else {}),
                                **({"observed_navigation":True} if navigated else {}),
+                               **({"pre_navigation_panels":before_navigation} if before_navigation else {}),
                                **({"control_framing":"enlarged_complete_panel" if present else
                                    "paired_native_panels" if paired and not navigated else "full_context_retained"}
                                   if control else {}),

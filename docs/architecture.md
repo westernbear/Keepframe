@@ -54,6 +54,11 @@ substantial change in the native interface before separating the before and afte
 which URL or feature was opened. The before controls remain protected while they exist; the final result can
 then have its own framing without budgeting space for a control on the replaced page. If the recording
 doesn't corroborate the change, the normal group protection remains.
+The old page can also mark up to two original item/subject boxes in `focus.related_action_rects`.
+When the complete control is far from its original subject, those two native views can be enlarged together
+before navigation. They retire on the observed native page change, so geometry from the previous page is
+never reused as evidence on the new page. The final encoded before and after views are compared to their
+original source crops rather than counting a layout change as a product change.
 When the next ordered cut already contains the same native result, the director can retire the
 now-unneeded controls and track the shared panel into the next fixed frame. It only does so between adjacent
 steps of the same recording, after checking the shared source pixels across the cut. The caption follows the
@@ -72,7 +77,9 @@ copy, and measures the rendered type before video capture. If the caption still 
 layout verification reports it instead of accepting clipped text. The final-file gate verifies the matching product surface
 and reading time; it does not infer the UI's meaning. To require a specific visible word or value, add up to four
 `focus.critical_text` entries per step: `{"phase":"outcome","text":"Approved","rect":[0.1,0.2,0.3,0.08]}`.
-A label is tested once a matching phase and original source frame are observable. The audit first checks the
+A label is tested once a matching phase and original source frame are observable. Action labels can be read
+while the real affordance is presented; the near-interaction sample has a separate result so momentary
+occlusion by a recorded pointer is not confused with the before-view. The audit first checks the
 original evidence crop, then checks the matching product pixels in the final file at 320 pixels of display
 width. A caption outside the source rectangle cannot count as proof. The scorecard and verification JSON return
 readable, unreadable, cropped, or unverified labels with the reason. This is a strict optional check using existing
