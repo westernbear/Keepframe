@@ -22,6 +22,11 @@
 .kf-demo-media img[hidden]{display:none}
 .kf-demo-caption{font-family:var(--fb);color:var(--fg);font-size:max(12px, calc(36px * var(--U)));line-height:1.15;text-align:center;
   max-width:90%}
+.kf-demo-cluster{position:absolute;pointer-events:none;border-radius:calc(21px * var(--U));
+  background:var(--surface);box-shadow:inset 0 0 0 1px var(--line)}
+.kf-demo-lockup{position:absolute;display:flex;align-items:flex-end;text-align:left;pointer-events:none;
+  font-family:var(--fh);font-weight:var(--hw);line-height:1.05;letter-spacing:-.025em;color:var(--fg)}
+.kf-demo-lockup>span{display:block;text-wrap:balance;max-width:100%}
 `;
   const number = (v, fallback) => typeof v === "number" && Number.isFinite(v) ? v : fallback;
   const ease = t => { const v = clamp(t, 0, 1); return v * v * (3 - 2 * v); };
@@ -73,6 +78,37 @@
     const preNavigation = direction?.pre_navigation_panels?.length === 2 ? direction.pre_navigation_panels : null;
     const paired = preNavigation || (direction?.paired_panels?.length === 2 ? direction.paired_panels : null);
     const handoff = paired && !preNavigation ? direction.panel_handoff : null;
+    const splitEntry = paired && !preNavigation ? direction.split_entry : null;
+    const art = direction?.editorial_stage;
+    const stageBox = (node, box) => {
+      const [x,y,w,h] = box;
+      Object.assign(node.style,{left:`${x*100}%`,top:`${y*100}%`,width:`${w*100}%`,height:`${h*100}%`});
+    };
+    let currentPalette;
+    const styleStage = palette => {
+      if (!palette || currentPalette === palette) return;
+      currentPalette = palette;
+      wrap.style.backgroundColor = palette.background;
+      wrap.style.setProperty("--fg",palette.foreground);
+      wrap.style.setProperty("--surface",palette.surface);
+      wrap.style.setProperty("--line",palette.line);
+      wrap.dataset.stagePolarity=palette.polarity;
+    };
+    styleStage(art?.before);
+    const cluster = art?.group_viewport && !splitEntry ? el("div","kf-demo-cluster",wrap) : null;
+    if (cluster) {
+      wrap.prepend(cluster);
+      stageBox(cluster,art.group_viewport);
+      cluster.setAttribute("aria-hidden","true");
+    }
+    const lockup = art?.lockup ? el("div","kf-demo-lockup",wrap) : null;
+    const lockupText = lockup ? el("span","",lockup) : null;
+    if (lockup) {
+      stageBox(lockup,art.lockup.box);
+      lockup.style.fontSize = `${art.lockup.font_px}px`;
+      lockup.style.display = "none";
+      lockupText.textContent = art.lockup.text;
+    }
     const begin = clamp(number(direction?.play_in_s, number(demo.in_s, 0)), 0, duration);
     const finish = clamp(number(direction?.play_out_s, number(demo.out_s, duration)), begin, duration);
     const declared = number(demo.outcome_at_s, null);
@@ -170,6 +206,46 @@
         Object.assign(caption.style,{left:`${x*100}%`,width:`${width*100}%`,right:"",
           top:`${(y+Math.min(.025,height/3))*100}%`,bottom:""});
       }
+      if (splitEntry) {
+        const clock = {sec:0};
+        sub.fromTo(clock,{sec:0},{sec:c.dur,duration:c.dur,ease:"none"},0);
+        const carry = el("div","kf-demo-media",wrap);
+        const still = el("img","",carry);
+        still.src = frames[0];
+        still.alt = "";
+        carry.setAttribute("aria-hidden","true");
+        Object.assign(carry.style,{position:"absolute",pointerEvents:"none",zIndex:"0"});
+        media.style.zIndex = "1";
+        secondMedia.style.zIndex = "1";
+        after.push(() => {
+          const {from_shot,fade_s,settled_s} = splitEntry;
+          const part = ease((clock.sec-fade_s)/Math.max(.05,settled_s-fade_s));
+          const prev = document.getElementById(from_shot);
+          const image = [...prev.querySelectorAll(".kf-demo-media img[data-demo-frame]:not([hidden])")]
+            .find(node => !node.closest(".kf-demo-media").hidden);
+          if (!image) return;
+          const o = image.getBoundingClientRect();
+          if (o.width<1 || o.height<1) return;
+          const move = pane => {
+            const [x,y,w,h] = pane.crop;
+            const start = [(o.left+x*o.width)/W,(o.top+y*o.height)/H,w*o.width/W,h*o.height/H];
+            return {crop:pane.crop,viewport:start.map((v,i)=>v+(pane.viewport[i]-v)*part)};
+          };
+          placeRecordedDetail(media,camera,move(paired[0]));
+          placeRecordedDetail(secondMedia,secondCamera,move(paired[1]));
+          const active = clock.sec < settled_s - 1e-6;
+          for (const view of [media,secondMedia]) {
+            view.style.borderRadius = active ? `${part*18*U}px` : "";
+            view.style.boxShadow = active ? "none" : "";
+            view.style.outline = active ? "none" : "";
+            view.dataset.editorMotion = active ? "1" : "0";
+          }
+          placeRecordedDetail(carry,still,{viewport:[o.left/W,o.top/H,o.width/W,o.height/H],crop:[0,0,1,1]});
+          const sampled = frames[indexAt(playback.sec)];
+          if (still.getAttribute("src") !== sampled) still.src=sampled;
+          carry.style.opacity = String(1-ease(clock.sec/fade_s));
+        });
+      }
       if (handoff) {
         const clock = {sec: 0};
         sub.fromTo(clock, {sec: 0}, {sec: c.dur, duration: c.dur, ease: "none"}, 0);
@@ -220,6 +296,8 @@
         ? sampledOutcome !== undefined && times[index] + 1e-6 >= outcomeAt
         : playback.sec >= outcomeAt - 0.001;
       if (present) media.dataset.resultDetail = ended ? "1" : "0";
+      if (art?.switch_on === "observed_native_outcome") styleStage(ended ? art.after : art.before);
+      if (cluster && preNavigation) cluster.style.display = ended ? "none" : "";
       if (preNavigation) {
         // New native page starts at its observed frame, never at a decorative
         // click marker. Reset the old crop apertures at that same seek.
@@ -241,8 +319,19 @@
         const phase = ended ? "outcome" : opening && playback.sec < opening.end_s
           ? (playback.sec + 1e-6 >= opening.start_s ? "opening" : "") : "action";
         const text = phase === "opening" ? opening.text : phase ? (demo[phase] || p.label || "") : "";
-        caption.dataset.demoPhase = text ? phase : "";
-        caption.textContent = String(text).slice(0, 72);
+        let asHeadline = Boolean(lockup && phase === "opening" && text);
+        if (lockup) {
+          lockup.style.display = asHeadline ? "" : "none";
+          // Fall back to ordinary copy if the actual loaded font does not fit.
+          if (asHeadline && (lockupText.getBoundingClientRect().height > lockup.clientHeight+1
+                            || lockupText.scrollWidth > lockup.clientWidth+1)) {
+            lockup.style.display = "none";
+            asHeadline = false;
+          }
+          lockupText.dataset.demoPhase = asHeadline ? "opening" : "";
+        }
+        caption.dataset.demoPhase = text && !asHeadline ? phase : "";
+        caption.textContent = asHeadline ? "" : String(text).slice(0, 72);
       }
     });
     const detail = direction?.detail;

@@ -101,6 +101,15 @@ The opening is editorial copy and does not serve as proof of product functionali
 native result can share reading time with the closing shot when the same complete proof is held continuously.
 The ordinary caption minimum still applies when the exact outcome copy is not supported by a declared native label.
 
+For a witnessed native scene, the director may sample a stable surround from two frames of the
+original capture. The resulting editorial canvas uses that hue family and a contrasting ink color,
+with no asset import or styling copied from a reference. A palette change may occur only at an
+observed native navigation, and the last proof's palette can carry into the branded close. A short
+approved reason can occupy genuine empty space above its original evidence; the existing caption
+remains the fallback if the type or safe area won't fit. This treatment changes neither the source
+timestamp nor the bounds of any native evidence. Motion verification and the 320-pixel proof
+gate still take precedence over the presentation.
+
 For a single recording that shows multiple connected actions, provide two to six explicit, nonoverlapping steps
 under its clip id. Each step supplies the original in/out seconds, the action, the visible outcome and the first
 observed result time. Only the last step may set a closing takeaway. Steps stay bound to the same recording and

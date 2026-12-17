@@ -115,6 +115,9 @@ _PRODUCT_MOTION_PROBE = """() => {
                 if (establishing > begin+.04) positions.push(at(establishing));
                 if (reading < d.action_s-.10) positions.push(at(reading));
             }
+            if (d.split_entry) {
+                positions.push((d.split_entry.settled_s + 1/b.fps)/s.dur);
+            }
             if (d.panel_handoff) {
                 const lastPair = Math.max(0, d.panel_handoff.from_s - 1 / b.fps);
                 positions.push(lastPair / s.dur);
@@ -166,7 +169,8 @@ _PRODUCT_MOTION_PROBE = """() => {
                     source_index:sourceIndex, ...(phase ? {navigation_phase:phase} : {}),
                     plane:[r.left,r.top,r.right,r.bottom],
                     camera_scale:Number(image.closest('.kf-demo-camera')?.dataset.focusScale||1),
-                    editor_effect:image.closest('.kf-demo-camera')?.dataset.editorEffect==='1',
+                    editor_effect:image.closest('.kf-demo-camera')?.dataset.editorEffect==='1'
+                        || media.dataset.editorMotion==='1',
                     protected_fraction:+retained.toFixed(4),result_detail:detail}});
             }
             const phase = phaseOf(Number(visibleViews[0]?.index));
@@ -280,6 +284,44 @@ _PRODUCT_MOTION_PROBE = """() => {
                      same_view: proof.length === 4 && previous && following &&
                      following.box.every((v,i) => Math.abs(v - previous.box[i]) <= 1)};
         }
+        let split = null;
+        if (d?.split_entry) {
+            const boundary = Math.ceil(s.start*b.fps-1e-7);
+            const settled = Math.ceil((s.start+d.split_entry.settled_s)*b.fps+1e-6);
+            window.__seek(boundary-1);
+            const prev = document.getElementById(d.split_entry.from_shot);
+            const prior = [...prev.querySelectorAll('.kf-demo-media img[data-demo-frame]:not([hidden])')]
+                .find(img=>!img.closest('.kf-demo-media').hidden);
+            const full = prior?.getBoundingClientRect();
+            const samples = [];
+            let seam=0, arrival=0;
+            for (const frame of [boundary,settled]) {
+                window.__seek(frame);
+                for (const p of d.paired_panels) {
+                    const image=document.getElementById(s.id).querySelector(
+                        `[data-source-pane="${p.role}"] img[data-demo-frame]:not([hidden])`);
+                    if (!image?.complete || !image.naturalWidth || !full) continue;
+                    const r=image.getBoundingClientRect(), view=image.closest('.kf-demo-media').getBoundingClientRect();
+                    if (frame===boundary) seam=Math.max(seam,
+                        ...[r.left-full.left,r.top-full.top,r.right-full.right,r.bottom-full.bottom].map(Math.abs));
+                    else {
+                        const [x,y,w,h]=p.viewport;
+                        arrival=Math.max(arrival,...[view.left-x*b.size[0],view.top-y*b.size[1],
+                                view.right-(x+w)*b.size[0],view.bottom-(y+h)*b.size[1]].map(Math.abs));
+                    }
+                    const [x,y,w,h]=p.protected_rect;
+                    const box=[Math.ceil(r.left+x*r.width),Math.ceil(r.top+y*r.height),
+                               Math.floor(r.left+(x+w)*r.width),Math.floor(r.top+(y+h)*r.height)];
+                    if (box[0]<Math.floor(view.left) || box[1]<Math.floor(view.top)
+                        || box[2]>Math.ceil(view.right) || box[3]>Math.ceil(view.bottom)
+                        || box[0]<0 || box[1]<0 || box[2]>b.size[0] || box[3]>b.size[1]) continue;
+                    samples.push({frame,box,plane:[r.left,r.top,r.right,r.bottom],
+                        source_index:Number(image.dataset.demoFrame)});
+                }
+            }
+            split = {seam_px:+seam.toFixed(3),arrival_px:+arrival.toFixed(3),samples,
+                     ok:samples.length===4 && seam<=1.1 && arrival<=1.1};
+        }
         const navigation = d?.pre_navigation_panels ? {
             before: [...new Set(samples.filter(p=>p.navigation_phase==="before").map(p=>p.source_index))],
             after: [...new Set(samples.filter(p=>p.navigation_phase==="after").map(p=>p.source_index))],
@@ -287,6 +329,7 @@ _PRODUCT_MOTION_PROBE = """() => {
         } : null;
         return {shot_id: s.id, visible_samples: fractions.length, distinct_frames: indices.size, samples,
                 ...(navigation ? {native_navigation:navigation} : {}),
+                ...(split ? {split_entry:split} : {}),
                 min_visible_fraction: fractions.length ? +Math.min(...fractions).toFixed(4) : 0,
                 ...(detail ? {detail} : {}), ...(panel ? {panel_handoff:panel} : {}),
                 ...(pairedOutcome ? {paired_outcome:pairedOutcome} : {})};

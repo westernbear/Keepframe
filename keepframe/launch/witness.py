@@ -570,6 +570,28 @@ def link_stable_panel_handoffs(shots: list[dict], fps: float) -> None:
         db["panel_handoff_entry"] = current["id"]
 
 
+def link_stable_split_entries(shots: list[dict], fps: float) -> None:
+    """Split the old native image plane only if the incoming footage remains the same UI."""
+    for prev, shot in zip(shots,shots[1:]):
+        a,b=prev.get("sequence"),shot.get("sequence")
+        if (not a or not b or a["group"] != b["group"] or b["index"] != a["index"]+1
+                or shot.get("in")!="cut" or prev.get("template")!="ui_clip" or shot.get("template")!="ui_clip"):
+            continue
+        pp,sp=prev["params"],shot["params"]
+        pa,pb=pp.get("direction",{}),sp.get("direction",{})
+        if (not pb.get("paired_panels") or pb.get("pre_navigation_panels")
+                or pp["clip"]["frames"] != sp["clip"]["frames"]
+                or any(pa.get(key) for key in ("paired_panels","present_frame","detail"))):
+            continue
+        settling = max(.39, 9/fps)
+        runway = pb.get("action_s",pb["play_in_s"])-pb["play_in_s"]
+        if runway < settling+.68:
+            continue
+        if not _matches_native_panel(pp["clip"],[0.,0.,1.,1.],pa["play_out_s"],pb["play_in_s"]):
+            continue
+        pb["split_entry"]={"from_shot":prev["id"],"fade_s":min(.15,4/fps),"settled_s":settling}
+
+
 def _plan_opening(opening: dict, action: str, begin: float, fire: float) -> dict | None:
     """Use an approved before-state caption only if both distinct ideas have room."""
     start = max(begin, opening["at_s"])
@@ -752,15 +774,38 @@ def direct_recorded_edit(board: dict) -> None:
                                   if control else {}),
                                **({"outcome_framing": "detail" if detail else "wide_context_preserved"}
                                   if result_rect else {})}
+        stage = None
+        # Art direction follows the approved capture, never the style reference.
+        # Keep every source time and proof aperture exactly as planned above.
+        if focus and (before_navigation or present or paired or detail):
+            from .demo_art import stage_presentation
+
+            def load_window(lo, hi):
+                indexes = [i for i, t in enumerate(times) if lo - 1e-6 <= t <= hi + 1e-6]
+                return [_read_frame(clip["frames"][i]) for i in (indexes[0],indexes[-1])] if len(indexes)>1 else []
+
+            original_views = before_navigation or paired or ([present] if present else [])
+            stage = stage_presentation(
+                board["size"], load_window(begin,min(focus["at_s"],begin+.55)),
+                load_window(result,min(tail,result+.38)) if navigated else [],
+                navigated, opening_plan, original_views,
+            )
+            if stage:
+                params["direction"]["editorial_stage"] = stage
         altered = True
         if demo.get("outcome"):
             payoff = {"text": demo["outcome"], "from_shot": shot["id"], "from_sample_s": result,
                       "source": "editor_annotation",
                       **({"editor_takeaway": demo["takeaway"]} if demo.get("takeaway") else {})}
             last_sample = max((i for i, t in enumerate(times) if t <= tail + 1e-6), default=result_index)
+            closing_theme = shot.get("theme")
+            if stage:
+                from .demo_art import final_theme
+
+                closing_theme = final_theme(closing_theme,stage)
             bridge = {"source": "recorded_frame", "from_shot": shot["id"], "frame": clip["frames"][last_sample],
                       "width": clip["w"], "height": clip["h"], "source_time_s": times[last_sample],
-                      "theme": shot.get("theme"),
+                      "theme": closing_theme,
                       **({"result_rect": result_rect} if result_rect else {}),
                       **({"detail": detail} if detail else {}),
                       **({"paired": paired_close} if paired_close else {})}
@@ -791,6 +836,7 @@ def direct_recorded_edit(board: dict) -> None:
             read_close = max(read_close, direction["outcome_read_s"] - visible_so_far + 2./fps)
         close["dur"] = round(math.ceil((lead + read_close) * fps) / fps, 4)
     link_stable_panel_handoffs(board["shots"], fps)
+    link_stable_split_entries(board["shots"],fps)
     position = 0.
     for shot in board["shots"]:
         shot["start"] = round(position, 4)
