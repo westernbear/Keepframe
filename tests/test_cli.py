@@ -11,6 +11,31 @@ from keepframe.gates import m1_gate
 def run(*args):
     return subprocess.run([sys.executable, "-m", "keepframe.cli", *args], capture_output=True, text=True)
 
+@pytest.mark.parametrize("args, expected", [
+    (["--preset", "youtube"], (1920, 1080)),
+    (["--preset", "reels"], (1080, 1920)),
+    (["--preset", "square"], (1080, 1080)),
+    (["--size", "1280x720"], (1280, 720)),
+    ([], (1920, 1080)),
+])
+def test_launch_size_resolution(tmp_path, args, expected):
+    with patch("keepframe.launch.pipeline.run", return_value={}) as launch:
+        assert main(["launch", "--out", str(tmp_path), *args]) == 0
+    assert launch.call_args.kwargs["size"] == expected
+
+
+def test_launch_rejects_size_with_preset():
+    r = run("launch", "--out", "out", "--size", "1920x1080", "--preset", "reels")
+    assert r.returncode == 2
+    assert "not allowed with argument" in r.stderr
+
+
+def test_launch_help_lists_presets():
+    r = run("launch", "--help")
+    assert r.returncode == 0
+    for name in ("youtube", "reels", "square"):
+        assert name in r.stdout
+
 def test_serve_help_exposes_host():
     r = run("serve", "--help")
     assert r.returncode == 0 and "--host" in r.stdout

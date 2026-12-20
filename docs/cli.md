@@ -47,7 +47,10 @@ keepframe correct --root ./out --scene s1 --op text --args '{"element_id":"e3","
 ```bash
 keepframe launch --ref ref.mp4 --url https://example.com --prompt "AI issue triage" --out ./launch --duration 20
 keepframe launch --ref ref.mp4 --url https://example.com --out ./launch-9x16 --size 1080x1920
+keepframe launch --ref ref.mp4 --url https://example.com --out ./launch-9x16 --preset reels
 ```
+
+- `--preset` is a shortcut for common formats: `youtube` (1920x1080), `reels` (1080x1920), `square` (1080x1080). It cannot be combined with `--size`; without either flag the size is 1920x1080.
 
 - `--music track.mp3` uses your own licensed track; edits align to its beats and the logo lands on its drop.
 - `--workspace` uses that workspace's LLM settings to write copy; without one, copy is cut from the page text.

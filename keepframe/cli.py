@@ -8,6 +8,18 @@ from .log import configure, get
 from .render.renderer import render, render_result_from_json
 from .verify.verifier import verify
 
+SIZE_PRESETS = {"youtube": (1920, 1080), "reels": (1080, 1920), "square": (1080, 1080)}
+
+
+def resolve_size(size: str | None, preset: str | None) -> tuple[int, int]:
+    """Launch output size from --size WxH or a --preset alias; the default stays 1920x1080."""
+    if preset:
+        return SIZE_PRESETS[preset]
+    if size:
+        w, h = (int(v) for v in size.lower().split("x"))
+        return w, h
+    return (1920, 1080)
+
 
 def score_sheet(scene, root: Path, out: Path, n: int = 6) -> list[int]:
     """Six evenly spaced frames, numbered and ruled every 100 px, to check a score against what the frames show."""
@@ -118,7 +130,12 @@ def main(argv: list[str] | None = None) -> int:
     fl.add_argument("--script", choices=["latin", "hangul"], default=None)
     la = sub.add_parser("launch", help="reference + prompt + product URL → launch video with sound")
     la.add_argument("--out", required=True); la.add_argument("--ref", default=None); la.add_argument("--url", default=None)
-    la.add_argument("--prompt", default=""); la.add_argument("--size", default="1920x1080"); la.add_argument("--fps", type=int, default=30)
+    la.add_argument("--prompt", default="")
+    size_group = la.add_mutually_exclusive_group()
+    size_group.add_argument("--size", default=None, help="output size WxH (default: 1920x1080)")
+    size_group.add_argument("--preset", choices=sorted(SIZE_PRESETS), default=None,
+                            help="size shortcut: youtube 1920x1080, reels 1080x1920, square 1080x1080")
+    la.add_argument("--fps", type=int, default=30)
     la.add_argument("--duration", type=float, default=None); la.add_argument("--samples", type=int, default=16, help="max motion-blur sub-frames (adaptive); 1 = off")
     la.add_argument("--no-sound", action="store_true"); la.add_argument("--cpu", action="store_true", help="software raster instead of the GPU")
     la.add_argument("--workspace", default=None, help="workspace whose LLM settings write the copy"); la.add_argument("--reuse", action="store_true", help="reuse product/product.json in --out")
@@ -139,7 +156,7 @@ def main(argv: list[str] | None = None) -> int:
 
     if a.cmd == "launch":
         from .launch.pipeline import run
-        w, h = (int(v) for v in a.size.lower().split("x"))
+        w, h = resolve_size(a.size, a.preset)
         print(json.dumps(run(Path(a.out), ref=Path(a.ref) if a.ref else None, url=a.url, prompt=a.prompt, size=(w, h), fps=a.fps,
                              duration=a.duration, samples=a.samples, sound=not a.no_sound, gpu=not a.cpu,
                              workspace=Path(a.workspace) if a.workspace else None, reuse=a.reuse, render_video=not a.board_only,
