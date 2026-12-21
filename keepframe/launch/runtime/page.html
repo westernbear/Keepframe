@@ -10,6 +10,10 @@ html,body{margin:0;padding:0;background:#000;overflow:hidden}
 #bg,#shots,#bridge,#overlay,#actor,#fx{position:absolute;inset:0;pointer-events:none}
 #bg{overflow:hidden;z-index:0}
 #shots{z-index:1}#bridge{z-index:4}#overlay{z-index:5}#actor{z-index:8}#fx{z-index:9}
+.bridge-card.bridge-obj{background:var(--primary);border:0;display:flex;align-items:center;justify-content:center;color:#fff;
+  font-family:var(--fh);font-weight:var(--hw);white-space:nowrap;overflow:hidden;backdrop-filter:none}
+.bridge-obj .bo-from,.bridge-obj .bo-to{position:absolute;inset:0;display:flex;align-items:center;justify-content:center}
+.bridge-obj i{font-style:normal;display:inline-block;white-space:nowrap;transform-origin:50% 50%}
 .bridge-card{position:absolute;left:0;top:0;box-sizing:border-box;background:var(--surface);border:1.5px solid color-mix(in srgb,var(--primary) 55%,var(--line));
   box-shadow:0 calc(36px * var(--U)) calc(96px * var(--U)) rgba(0,0,0,.48),0 0 calc(42px * var(--U)) color-mix(in srgb,var(--primary) 28%,transparent),inset 0 1px 0 rgba(255,255,255,.32);
   backdrop-filter:blur(calc(14px * var(--U)));opacity:0;visibility:hidden;will-change:transform,width,height,opacity,border-radius}

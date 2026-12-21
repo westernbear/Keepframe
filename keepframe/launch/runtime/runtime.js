@@ -527,7 +527,7 @@
       const cont = s.continuity || {};
       let tr = s.in || "cut";
       let td = tr === "cut" ? 0 : (s.td ?? 0.3);
-      if (tr === "cut" && (cont.mode === "portal_zoom" || cont.mode === "shared_morph")) {
+      if (tr === "cut" && (cont.mode === "portal_zoom" || cont.mode === "shared_morph" || cont.mode === "object_morph")) {
         td = cont.bridge_s || 0.22;
       }
       const t = Math.max(0.02, s.start - td);
@@ -559,6 +559,36 @@
     return {x: b[0] * W, y: b[1] * H, w: b[2] * W, h: b[3] * H, cx: (b[0] + b[2] / 2) * W, cy: (b[1] + b[3] / 2) * H, r: 16 * U};
   }
 
+  // object_morph cards: deterministic geometry = f(timeline time, boxes measured once after fonts are ready).
+  const morphs = [];
+  const morphEase = gsap.parseEase("kfInOut");
+  const morphFs = (b, fs) => fs || Math.max(14 * U, Math.min(b.h * 0.42, 72 * U));
+  after.push(() => {
+    const T = tl.time();
+    morphs.forEach(m => {
+      if (T < m.t - 1e-4 || T > m.t + m.d + 0.2) return;
+      const k = morphEase(clamp((T - m.t) / m.d, 0, 1)), L = (p, q) => p + (q - p) * k;
+      const f = m.from, g = m.to, rf = Math.min(f.r || 16 * U, f.w / 2, f.h / 2), rg = Math.min(g.r || 18 * U, g.w / 2, g.h / 2);
+      Object.assign(m.card.style, {
+        transform: `translate(${L(f.x, g.x).toFixed(2)}px,${L(f.y, g.y).toFixed(2)}px)`,
+        width: L(f.w, g.w).toFixed(2) + "px", height: L(f.h, g.h).toFixed(2) + "px",
+        borderRadius: L(rf, rg).toFixed(2) + "px", fontSize: L(morphFs(f, m.fromFs), morphFs(g, m.toFs)).toFixed(2) + "px",
+      });
+      // labels shrink to fit the object while it is still narrower than its text (no clipped words)
+      const inner = L(f.w, g.w) * 0.9;
+      m.card.querySelectorAll("i").forEach(i => { i.style.transform = `scale(${Math.min(1, inner / Math.max(1, i.offsetWidth)).toFixed(3)})`; });
+    });
+  });
+  function calibrateMorphs() {
+    const fsOf = n => { const l = n && (n.querySelector(".fx-lbl") || n); const v = l ? parseFloat(getComputedStyle(l).fontSize) : 0; return v > 4 ? v : null; };
+    morphs.forEach(m => {
+      tl.seek(m.t, false); after.forEach(fn => fn());
+      m.from = measureBox(m.exitNode) || m.from; m.fromFs = fsOf(m.exitNode);
+      tl.seek(m.t + m.d, false); after.forEach(fn => fn());
+      m.to = measureBox(m.entryNode) || m.to; m.toFs = fsOf(m.entryNode);
+    });
+  }
+
   // Schedule gaze-guided / portal / shared-element transitions using measured DOM anchors.
   let bgPanX = 0, bgPanY = 0;
   function scheduleTransition(a, b, s, tm, prevMeta, currMeta) {
@@ -569,6 +599,30 @@
     const ox = clamp(anchorPx[0] / W * 100, 8, 92).toFixed(1) + "%";
     const oy = clamp(anchorPx[1] / H * 100, 8, 92).toFixed(1) + "%";
     const origin = `${ox} ${oy}`;
+
+    // Story object chain (spec 2026-12-21 §2): ONE filled object travels from the outgoing state element to the
+    // incoming control over exactly bridge_s, its label crossfading from_label -> to_label. The incoming shot's own
+    // entrance plays under it; only the outgoing section is faded here (the incoming one is shown by its span).
+    if (mode === "object_morph" && d > 0.05) {
+      const fromB = prevMeta.exitBox || normBoxToPx(cont.from_box, {x: anchorPx[0] - 60 * U, y: anchorPx[1] - 60 * U, w: 120 * U, h: 120 * U, r: 60 * U});
+      const toB = currMeta.entryBox || normBoxToPx(cont.to_box, {x: W * 0.3, y: H * 0.42, w: W * 0.4, h: H * 0.16, r: 28 * U});
+      const obj = cont.object || {};
+      const card = el("div", "bridge-card bridge-obj", bridgeRoot);
+      const fromL = el("span", "bo-from", card, "<i>" + esc(obj.from_label || "") + "</i>");
+      const toL = el("span", "bo-to", card, "<i>" + esc(obj.to_label || "") + "</i>");
+      // Geometry is driven per frame from boxes re-measured after fonts load (calibrateMorphs); gsap owns visibility.
+      morphs.push({card, t, d, from: fromB, to: toB, exitNode: prevMeta.exitNode, entryNode: currMeta.entryNode,
+        fromFs: null, toFs: null});
+      tl.set(card, {visibility: "visible", opacity: 1}, t);
+      if (prevMeta.exitNode) tl.set(prevMeta.exitNode, {opacity: 0}, t);   // the object leaves; no copy stays behind
+      tl.set([fromL, toL], {opacity: (i) => i ? 0 : 1}, t);
+      tl.to(fromL, {opacity: 0, duration: d * 0.34, ease: "power1.in", immediateRender: false}, t);
+      tl.to(toL, {opacity: 1, duration: d * 0.34, ease: "power1.out", immediateRender: false}, t + d * 0.44);
+      tl.set(card, {visibility: "hidden"}, t + d + 0.5 / FPS);   // the incoming object swaps in at the same instant (c.beat0)
+      if (a) tl.fromTo(a, {opacity: 1}, {opacity: 0, duration: d * 0.46, ease: "power2.in", immediateRender: false}, t);
+      ev(t + d * 0.3, "swoosh", -5, clamp((toB.cx - fromB.cx) / W, -0.5, 0.5));
+      return;
+    }
 
     // Shared-element container transform (#bridge morphs outgoing clicked box -> incoming UI container)
     if (mode === "shared_morph" && d > 0.05 && (tr === "cut" || tr === "fade")) {
@@ -848,7 +902,13 @@
           if (mb && mb.w > 8) {
             if (rad != null) mb.r = rad;
             meta.entryBox = mb;
+            meta.entryNode = domNode;
           }
+        },
+        // Exit box for an object_morph: the element holding the shot's final state (no cursor waypoint).
+        handoff: (domNode) => {
+          const mb = measureBox(domNode);
+          if (mb && mb.w > 4) { meta.exitBox = mb; meta.exitNode = domNode; meta.exitAnchor = [mb.cx, mb.cy]; }
         },
         way: (spec) => {
           if (!spec) return;
@@ -941,7 +1001,12 @@
           if (!n.closest(".winview,.screen,.plane,.float,.bleed,.ux-clip")) out.push({code: "unsafe", shot, txt});
         if (pxSize * (1080 / Math.min(W, H)) < minPx && !n.closest(".winview,.screen,.plane,.float,.urlpill,.ux-chrome"))
           out.push({code: "small", shot, txt, px: +pxSize.toFixed(1)});
-        boxes.push({r, shot, txt, n});
+        // overlap uses what is on screen: a word rising inside its .wm reveal mask is clipped to that mask
+        const m = n.parentElement && n.parentElement.closest(".wm"), mr = m && m.getBoundingClientRect();
+        const vr = mr ? {left: Math.max(r.left, mr.left), right: Math.min(r.right, mr.right),
+                         top: Math.max(r.top, mr.top), bottom: Math.min(r.bottom, mr.bottom)} : r;
+        vr.width = Math.max(0, vr.right - vr.left); vr.height = Math.max(0, vr.bottom - vr.top);
+        boxes.push({r: vr, shot, txt, n});
         if (!n.dataset.qc) n.dataset.qc = String(++window.__qcN);
         if (shown(n) >= 0.9 && !n.closest(".urlpill,.screen,.plane,.float,.ux-chrome"))
           seen.push({id: n.dataset.qc, shot, words: n.textContent.trim().split(/\s+/).length});
@@ -981,6 +1046,6 @@
     });
     const imgs = [...document.images].map(im => im.decode().catch(() => window.__messages.push({code: "image_failed", text: im.src})));
     const glLoads = window.__glLoads || [];
-    Promise.all([document.fonts.ready, ...imgs, ...clipLoads, ...glLoads]).then(() => { window.__seek(0); window.__ready = true; });
+    Promise.all([document.fonts.ready, ...imgs, ...clipLoads, ...glLoads]).then(() => { calibrateMorphs(); window.__seek(0); window.__ready = true; });
   };
 })();

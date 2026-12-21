@@ -1,0 +1,1603 @@
+{
+ "generated": "machine DESKTOP-T34U2TG (Windows 11), base commit 592ed6c + working tree (branch launch-story-chains), inputs: eval/studio-3d-showcases/demo-*/{product,blueprint.json}, refs eval/reels-test/clips (15 studio reels)",
+ "params": {
+  "width": 480,
+  "sample_fps": 10.0,
+  "max_s": 120.0,
+  "clip": 3.0,
+  "refs": [
+   "01_Dg5CxsKSo3p.mp4",
+   "02_Dg0inTsAvtr.mp4",
+   "03_Dg12XiLxczt.mp4",
+   "04_DaIq2aZTlln.mp4",
+   "05_Dg50k6Rx-dA.mp4",
+   "06_Dg42aeOTH1Z.mp4",
+   "07_Dg5gyIANllN.mp4",
+   "08_Ded5mkEMC_V.mp4",
+   "09_Dg5hTGBMhea.mp4",
+   "10_DfE_gkKJakB.mp4",
+   "11_DekGW1-tCoi.mp4",
+   "12_Dg8TqL2zGp-.mp4",
+   "13_Dg91aYYSfeJ.mp4",
+   "14_DgrHDhTAz50.mp4",
+   "15_DhBYa3dzcX8.mp4"
+  ]
+ },
+ "feature_order": [
+  "scene_changes_per_s",
+  "asl_hard",
+  "cuts_per_s",
+  "global_motion_share",
+  "motion_p50",
+  "motion_p90",
+  "static_frac",
+  "fill_mean",
+  "fill_std",
+  "edge_density",
+  "moving_regions",
+  "text_area",
+  "text_dwell",
+  "palette90",
+  "sat_mean",
+  "contrast_rms",
+  "dead_frac",
+  "blur_ratio"
+ ],
+ "ref_stats": {
+  "scene_changes_per_s": {
+   "median": 0.4615,
+   "mad": 0.13890000000000002,
+   "scale": 0.20593314000000001,
+   "min": 0.1818,
+   "max": 0.7453
+  },
+  "asl_hard": {
+   "median": 3.4,
+   "mad": 1.8333,
+   "scale": 2.71805058,
+   "min": 0.7318,
+   "max": 6.675
+  },
+  "cuts_per_s": {
+   "median": 0.2647,
+   "mad": 0.13729999999999998,
+   "scale": 0.20356097999999995,
+   "min": 0.1081,
+   "max": 1.3043
+  },
+  "global_motion_share": {
+   "median": 0.196,
+   "mad": 0.0889,
+   "scale": 0.13180314,
+   "min": 0.0412,
+   "max": 0.404
+  },
+  "motion_p50": {
+   "median": 0.01255,
+   "mad": 0.004940000000000001,
+   "scale": 0.007324044000000001,
+   "min": 0.00261,
+   "max": 0.04965
+  },
+  "motion_p90": {
+   "median": 0.09093,
+   "mad": 0.032659999999999995,
+   "scale": 0.04842171599999999,
+   "min": 0.02226,
+   "max": 0.16979
+  },
+  "static_frac": {
+   "median": 0.112,
+   "mad": 0.1048,
+   "scale": 0.15537648,
+   "min": 0.0,
+   "max": 0.4359
+  },
+  "fill_mean": {
+   "median": 0.2536,
+   "mad": 0.07280000000000003,
+   "scale": 0.10793328000000003,
+   "min": 0.0469,
+   "max": 0.4142
+  },
+  "fill_std": {
+   "median": 0.1693,
+   "mad": 0.06129999999999999,
+   "scale": 0.09088337999999999,
+   "min": 0.0528,
+   "max": 0.3156
+  },
+  "edge_density": {
+   "median": 0.02636,
+   "mad": 0.008239999999999997,
+   "scale": 0.012216623999999995,
+   "min": 0.00917,
+   "max": 0.1576
+  },
+  "moving_regions": {
+   "median": 4.528,
+   "mad": 1.8209999999999997,
+   "scale": 2.6998145999999994,
+   "min": 0.667,
+   "max": 11.631
+  },
+  "text_area": {
+   "median": 0.02922,
+   "mad": 0.007269999999999999,
+   "scale": 0.010778501999999997,
+   "min": 0.01312,
+   "max": 0.0694
+  },
+  "text_dwell": {
+   "median": 0.7,
+   "mad": 0.19999999999999996,
+   "scale": 0.2965199999999999,
+   "min": 0.4,
+   "max": 1.9
+  },
+  "palette90": {
+   "median": 17.5,
+   "mad": 14.5,
+   "scale": 21.4977,
+   "min": 2.0,
+   "max": 165.0
+  },
+  "sat_mean": {
+   "median": 0.191,
+   "mad": 0.1357,
+   "scale": 0.20118881999999996,
+   "min": 0.0335,
+   "max": 0.7789
+  },
+  "contrast_rms": {
+   "median": 0.1543,
+   "mad": 0.0267,
+   "scale": 0.03958542,
+   "min": 0.0396,
+   "max": 0.2
+  },
+  "dead_frac": {
+   "median": 0.0059,
+   "mad": 0.0059,
+   "scale": 0.00874734,
+   "min": 0.0,
+   "max": 0.0268
+  },
+  "blur_ratio": {
+   "median": 1.0,
+   "mad": 0.3671,
+   "scale": 0.5442624599999999,
+   "min": 0.5133,
+   "max": 2.0
+  }
+ },
+ "pro_band": {
+  "min": 0.4795511963934414,
+  "p25": 0.7830804276979368,
+  "median": 0.9453192603621551,
+  "p75": 1.0701159540377267,
+  "max": 1.6238172373816602
+ },
+ "pro_band_z": {
+  "scene_changes_per_s": {
+   "max_abs_z": 1.943354109993647
+  },
+  "asl_hard": {
+   "max_abs_z": 1.2683129430631008
+  },
+  "cuts_per_s": {
+   "max_abs_z": 6.760855220511575
+  },
+  "global_motion_share": {
+   "max_abs_z": 1.7860096022004286
+  },
+  "motion_p50": {
+   "max_abs_z": 5.5742483009398685
+  },
+  "motion_p90": {
+   "max_abs_z": 2.425200661364434
+  },
+  "static_frac": {
+   "max_abs_z": 2.603262617292664
+  },
+  "fill_mean": {
+   "max_abs_z": 2.308854424471276
+  },
+  "fill_std": {
+   "max_abs_z": 1.88770220865518
+  },
+  "edge_density": {
+   "max_abs_z": 11.165722421944315
+  },
+  "moving_regions": {
+   "max_abs_z": 2.898870865571336
+  },
+  "text_area": {
+   "max_abs_z": 5.0752471357809075
+  },
+  "text_dwell": {
+   "max_abs_z": 5.62075632897163
+  },
+  "palette90": {
+   "max_abs_z": 7.597565724670327
+  },
+  "sat_mean": {
+   "max_abs_z": 3.129415460341527
+  },
+  "contrast_rms": {
+   "max_abs_z": 2.700249447260538
+  },
+  "dead_frac": {
+   "max_abs_z": 3.433771139153577
+  },
+  "blur_ratio": {
+   "max_abs_z": 1.877758239077381
+  }
+ },
+ "refs": {
+  "01_Dg5CxsKSo3p": {
+   "features": {
+    "scene_changes_per_s": 0.4118,
+    "asl_hard": 3.4,
+    "cuts_per_s": 0.2647,
+    "global_motion_share": 0.196,
+    "motion_p50": 0.01255,
+    "motion_p90": 0.07551,
+    "static_frac": 0.2478,
+    "fill_mean": 0.2088,
+    "fill_std": 0.2306,
+    "edge_density": 0.02513,
+    "moving_regions": 3.434,
+    "text_area": 0.04346,
+    "text_dwell": 1.9,
+    "palette90": 3.0,
+    "sat_mean": 0.1387,
+    "contrast_rms": 0.1776,
+    "dead_frac": 0.0059,
+    "blur_ratio": 1.5431
+   },
+   "loo_distance": 0.6796251534538794,
+   "loo_z": {
+    "scene_changes_per_s": -0.32650931087232643,
+    "asl_hard": -0.04983010680122106,
+    "cuts_per_s": 0.2556711658006846,
+    "global_motion_share": 0.07354029205747031,
+    "motion_p50": -0.04593080731510384,
+    "motion_p90": -0.3276347601084498,
+    "static_frac": 1.1000432824875985,
+    "fill_mean": -0.43806704943292657,
+    "fill_std": 0.828944783807339,
+    "edge_density": -0.14699362753225936,
+    "moving_regions": -0.4352374334735766,
+    "text_area": 2.005722521601454,
+    "text_dwell": 5.62075632897163,
+    "palette90": -0.7480715696013147,
+    "sat_mean": -0.31011562422993866,
+    "contrast_rms": 0.9578321645845914,
+    "dead_frac": 0.16329776282064937,
+    "blur_ratio": 1.0198104996429256
+   },
+   "duration": 34.0,
+   "seconds": 7.31
+  },
+  "02_Dg0inTsAvtr": {
+   "features": {
+    "scene_changes_per_s": 0.5294,
+    "asl_hard": 3.4,
+    "cuts_per_s": 0.2647,
+    "global_motion_share": 0.1442,
+    "motion_p50": 0.01204,
+    "motion_p90": 0.09384,
+    "static_frac": 0.0472,
+    "fill_mean": 0.393,
+    "fill_std": 0.1815,
+    "edge_density": 0.01867,
+    "moving_regions": 4.528,
+    "text_area": 0.02922,
+    "text_dwell": 0.5,
+    "palette90": 28.5,
+    "sat_mean": 0.5363,
+    "contrast_rms": 0.1637,
+    "dead_frac": 0.0029,
+    "blur_ratio": 0.8731
+   },
+   "loo_distance": 0.4795511963934414,
+   "loo_z": {
+    "scene_changes_per_s": 0.3584386923547873,
+    "asl_hard": -0.04983010680122106,
+    "cuts_per_s": 0.2556711658006846,
+    "global_motion_share": -0.4033112582299339,
+    "motion_p50": -0.13573901303803257,
+    "motion_p90": 0.17045305828021182,
+    "static_frac": -0.44918275397357615,
+    "fill_mean": 1.2800748008927127,
+    "fill_std": 0.19014319471513058,
+    "edge_density": -0.7113126699168723,
+    "moving_regions": -0.020543788630958532,
+    "text_area": 0.16942620166566616,
+    "text_dwell": -0.8993210126354599,
+    "palette90": 0.6254368860601156,
+    "sat_mean": 1.8490441125401027,
+    "contrast_rms": 0.459628350053838,
+    "dead_frac": -0.36152704707945504,
+    "blur_ratio": -0.24283742241318432
+   },
+   "duration": 34.0,
+   "seconds": 6.38
+  },
+  "03_Dg12XiLxczt": {
+   "features": {
+    "scene_changes_per_s": 0.7453,
+    "asl_hard": 0.7318,
+    "cuts_per_s": 1.3043,
+    "global_motion_share": 0.0412,
+    "motion_p50": 0.03737,
+    "motion_p90": 0.16979,
+    "static_frac": 0.0,
+    "fill_mean": 0.4142,
+    "fill_std": 0.2523,
+    "edge_density": 0.1576,
+    "moving_regions": 11.631,
+    "text_area": 0.01811,
+    "text_dwell": 0.4,
+    "palette90": 133.0,
+    "sat_mean": 0.3109,
+    "contrast_rms": 0.1652,
+    "dead_frac": 0.0,
+    "blur_ratio": 1.0
+   },
+   "loo_distance": 1.6238172373816602,
+   "loo_z": {
+    "scene_changes_per_s": 1.943354109993647,
+    "asl_hard": -1.0849594276758563,
+    "cuts_per_s": 6.760855220511575,
+    "global_motion_share": -1.237999261889834,
+    "motion_p50": 3.741782255282217,
+    "motion_p90": 2.425200661364434,
+    "static_frac": -0.8672024050413367,
+    "fill_mean": 1.4673597269032408,
+    "fill_std": 1.099239326386141,
+    "edge_density": 11.165722421944315,
+    "moving_regions": 2.898870865571336,
+    "text_area": -0.9959342595230859,
+    "text_dwell": -1.3489815189531897,
+    "palette90": 5.968606909330625,
+    "sat_mean": 0.6375009107155869,
+    "contrast_rms": 0.49285449584086244,
+    "dead_frac": -0.6744907594765952,
+    "blur_ratio": -0.05476254353474011
+   },
+   "duration": 16.1,
+   "seconds": 3.29
+  },
+  "04_DaIq2aZTlln": {
+   "features": {
+    "scene_changes_per_s": 0.1818,
+    "asl_hard": 3.6667,
+    "cuts_per_s": 0.1818,
+    "global_motion_share": 0.2797,
+    "motion_p50": 0.00722,
+    "motion_p90": 0.09093,
+    "static_frac": 0.2661,
+    "fill_mean": 0.3264,
+    "fill_std": 0.157,
+    "edge_density": 0.02271,
+    "moving_regions": 3.807,
+    "text_area": 0.01423,
+    "text_dwell": 1.45,
+    "palette90": 165.0,
+    "sat_mean": 0.7789,
+    "contrast_rms": 0.1611,
+    "dead_frac": 0.0,
+    "blur_ratio": 0.5133
+   },
+   "loo_distance": 1.0373620938019341,
+   "loo_z": {
+    "scene_changes_per_s": -1.524946544034357,
+    "asl_hard": 0.09484442862542274,
+    "cuts_per_s": -0.390197375859105,
+    "global_motion_share": 0.7837477802884047,
+    "motion_p50": -0.7438776680047712,
+    "motion_p90": 0.06726374633862257,
+    "static_frac": 1.246289501663211,
+    "fill_mean": 0.6643097668807224,
+    "fill_std": -0.22043747734226202,
+    "edge_density": -0.3502648153197263,
+    "moving_regions": -0.29961206782140953,
+    "text_area": -1.318625276387351,
+    "text_dwell": 3.5972840505418433,
+    "palette90": 7.597565724670327,
+    "sat_mean": 3.129415460341527,
+    "contrast_rms": 0.40203636402299525,
+    "dead_frac": -0.6744907594765952,
+    "blur_ratio": -0.8915741163698576
+   },
+   "duration": 11.0,
+   "seconds": 3.46
+  },
+  "05_Dg50k6Rx-dA": {
+   "features": {
+    "scene_changes_per_s": 0.3642,
+    "asl_hard": 2.7455,
+    "cuts_per_s": 0.3311,
+    "global_motion_share": 0.0671,
+    "motion_p50": 0.00761,
+    "motion_p90": 0.08185,
+    "static_frac": 0.2425,
+    "fill_mean": 0.3225,
+    "fill_std": 0.2309,
+    "edge_density": 0.04034,
+    "moving_regions": 3.485,
+    "text_area": 0.0694,
+    "text_dwell": 0.9,
+    "palette90": 19.0,
+    "sat_mean": 0.473,
+    "contrast_rms": 0.2,
+    "dead_frac": 0.0066,
+    "blur_ratio": 1.9153
+   },
+   "loo_distance": 0.9453192603621551,
+   "loo_z": {
+    "scene_changes_per_s": -0.5372461677878887,
+    "asl_hard": -0.29440307194107235,
+    "cuts_per_s": 0.6652384856840493,
+    "global_motion_share": -1.0355738775277967,
+    "motion_p50": -0.688104334438508,
+    "motion_p90": -0.20454116727363048,
+    "static_frac": 1.0576878201034048,
+    "fill_mean": 0.6161094230209785,
+    "fill_std": 0.8326815747185667,
+    "edge_density": 1.2359312786642696,
+    "moving_regions": -0.4166934826739506,
+    "text_area": 5.0752471357809075,
+    "text_dwell": 1.1241512657943264,
+    "palette90": 0.15942508860355886,
+    "sat_mean": 1.5149653560857326,
+    "contrast_rms": 1.577036796235236,
+    "dead_frac": 0.33724537973829777,
+    "blur_ratio": 1.718712116227527
+   },
+   "duration": 30.2,
+   "seconds": 6.41
+  },
+  "06_Dg42aeOTH1Z": {
+   "features": {
+    "scene_changes_per_s": 0.6329,
+    "asl_hard": 1.3167,
+    "cuts_per_s": 0.6962,
+    "global_motion_share": 0.1068,
+    "motion_p50": 0.00929,
+    "motion_p90": 0.16851,
+    "static_frac": 0.1083,
+    "fill_mean": 0.2825,
+    "fill_std": 0.3156,
+    "edge_density": 0.0346,
+    "moving_regions": 2.707,
+    "text_area": 0.02195,
+    "text_dwell": 0.4,
+    "palette90": 14.0,
+    "sat_mean": 0.231,
+    "contrast_rms": 0.1543,
+    "dead_frac": 0.0,
+    "blur_ratio": 2.0
+   },
+   "loo_distance": 0.9706293085197546,
+   "loo_z": {
+    "scene_changes_per_s": 1.2112173512764162,
+    "asl_hard": -0.8584445451117015,
+    "cuts_per_s": 2.9578155279968077,
+    "global_motion_share": -0.7252924968647512,
+    "motion_p50": -0.4660773191040409,
+    "motion_p90": 2.387979356249968,
+    "static_frac": -0.09889473523987477,
+    "fill_mean": 0.28486779774088233,
+    "fill_std": 1.88770220865518,
+    "edge_density": 0.7437877553132316,
+    "moving_regions": -0.8138728261103604,
+    "text_area": -0.5470570616492624,
+    "text_dwell": -1.3489815189531897,
+    "palette90": -0.18200544303336696,
+    "sat_mean": 0.22984726712874903,
+    "contrast_rms": 0.17523534437382157,
+    "dead_frac": -0.6744907594765952,
+    "blur_ratio": 1.877758239077381
+   },
+   "duration": 15.8,
+   "seconds": 2.88
+  },
+  "07_Dg5gyIANllN": {
+   "features": {
+    "scene_changes_per_s": 0.2239,
+    "asl_hard": 5.36,
+    "cuts_per_s": 0.1493,
+    "global_motion_share": 0.3509,
+    "motion_p50": 0.01514,
+    "motion_p90": 0.05555,
+    "static_frac": 0.176,
+    "fill_mean": 0.2536,
+    "fill_std": 0.1983,
+    "edge_density": 0.0274,
+    "moving_regions": 6.034,
+    "text_area": 0.03274,
+    "text_dwell": 0.6,
+    "palette90": 7.0,
+    "sat_mean": 0.0553,
+    "contrast_rms": 0.1164,
+    "dead_frac": 0.0,
+    "blur_ratio": 0.6329
+   },
+   "loo_distance": 0.6211718949597884,
+   "loo_z": {
+    "scene_changes_per_s": -1.3135876979311587,
+    "asl_hard": 0.7590514101995963,
+    "cuts_per_s": -0.5431698090969931,
+    "global_motion_share": 1.3578510925984295,
+    "motion_p50": 0.40483675331453867,
+    "motion_p90": -0.9333158198843121,
+    "static_frac": 0.4168485829332124,
+    "fill_mean": -0.021530705643206156,
+    "fill_std": 0.3732036916328496,
+    "edge_density": 0.12514374517194682,
+    "moving_regions": 0.5644996787533231,
+    "text_area": 0.6193187076697403,
+    "text_dwell": -0.33724537973829766,
+    "palette90": -0.48177911391185374,
+    "sat_mean": -0.7015244572512083,
+    "contrast_rms": -0.944287063267233,
+    "dead_frac": -0.6744907594765952,
+    "blur_ratio": -0.6094096408016958
+   },
+   "duration": 26.8,
+   "seconds": 3.9
+  },
+  "08_Ded5mkEMC_V": {
+   "features": {
+    "scene_changes_per_s": 0.4324,
+    "asl_hard": 6.1667,
+    "cuts_per_s": 0.1081,
+    "global_motion_share": 0.2032,
+    "motion_p50": 0.00794,
+    "motion_p90": 0.10466,
+    "static_frac": 0.1739,
+    "fill_mean": 0.0706,
+    "fill_std": 0.1068,
+    "edge_density": 0.01982,
+    "moving_regions": 4.435,
+    "text_area": 0.0238,
+    "text_dwell": 0.7,
+    "palette90": 2.0,
+    "sat_mean": 0.191,
+    "contrast_rms": 0.1086,
+    "dead_frac": 0.0162,
+    "blur_ratio": 2.0
+   },
+   "loo_distance": 0.7579961881103154,
+   "loo_z": {
+    "scene_changes_per_s": -0.23530806607273422,
+    "asl_hard": 1.0714630288771543,
+    "cuts_per_s": -0.835973509568934,
+    "global_motion_share": 0.14790210509709234,
+    "motion_p50": -0.6282433966273541,
+    "motion_p90": 0.4180103858764384,
+    "static_frac": 0.4035550062565269,
+    "fill_mean": -2.0541065200952553,
+    "fill_std": -0.8359542204172435,
+    "edge_density": -0.5930142916444288,
+    "moving_regions": -0.07126694817111218,
+    "text_area": -0.4215986497573745,
+    "text_dwell": 0.22483025315886523,
+    "palette90": -0.8272056484146922,
+    "sat_mean": -0.06625254174885092,
+    "contrast_rms": -1.1226269928915529,
+    "dead_frac": 1.8088615822326874,
+    "blur_ratio": 1.877758239077381
+   },
+   "duration": 18.5,
+   "seconds": 3.54
+  },
+  "09_Dg5hTGBMhea": {
+   "features": {
+    "scene_changes_per_s": 0.4615,
+    "asl_hard": 6.5,
+    "cuts_per_s": 0.1154,
+    "global_motion_share": 0.2741,
+    "motion_p50": 0.0075,
+    "motion_p90": 0.02311,
+    "static_frac": 0.112,
+    "fill_mean": 0.1635,
+    "fill_std": 0.1207,
+    "edge_density": 0.01607,
+    "moving_regions": 2.34,
+    "text_area": 0.02356,
+    "text_dwell": 0.6,
+    "palette90": 9.0,
+    "sat_mean": 0.1809,
+    "contrast_rms": 0.0826,
+    "dead_frac": 0.0192,
+    "blur_ratio": 0.6487
+   },
+   "loo_distance": 0.8201511067112283,
+   "loo_z": {
+    "scene_changes_per_s": -0.04129978868854438,
+    "asl_hard": 1.2005404957238512,
+    "cuts_per_s": -0.7970041186375597,
+    "global_motion_share": 0.7146715276813896,
+    "motion_p50": -0.7088716600986643,
+    "motion_p90": -1.7552722525447466,
+    "static_frac": -0.06707642911921942,
+    "fill_mean": -1.055537730368153,
+    "fill_std": -0.6553222831859637,
+    "edge_density": -0.9365761220220935,
+    "moving_regions": -0.9691177986584385,
+    "text_area": -0.4376978822063435,
+    "text_dwell": -0.33724537973829766,
+    "palette90": -0.39612949366085753,
+    "sat_mean": -0.12910761119393022,
+    "contrast_rms": -1.7170934249726195,
+    "dead_frac": 2.268741645512184,
+    "blur_ratio": -0.575414276789251
+   },
+   "duration": 26.0,
+   "seconds": 3.87
+  },
+  "10_DfE_gkKJakB": {
+   "features": {
+    "scene_changes_per_s": 0.412,
+    "asl_hard": 6.675,
+    "cuts_per_s": 0.1124,
+    "global_motion_share": 0.2998,
+    "motion_p50": 0.01579,
+    "motion_p90": 0.07326,
+    "static_frac": 0.1391,
+    "fill_mean": 0.1161,
+    "fill_std": 0.113,
+    "edge_density": 0.01616,
+    "moving_regions": 6.417,
+    "text_area": 0.03168,
+    "text_dwell": 0.7,
+    "palette90": 2.0,
+    "sat_mean": 0.0335,
+    "contrast_rms": 0.1276,
+    "dead_frac": 0.0262,
+    "blur_ratio": 1.0739
+   },
+   "loo_distance": 0.8081646672855581,
+   "loo_z": {
+    "scene_changes_per_s": -0.3256238618936897,
+    "asl_hard": 1.2683129430631008,
+    "cuts_per_s": -0.8130189368285354,
+    "global_motion_share": 0.9458190805332293,
+    "motion_p50": 0.49733021189255244,
+    "motion_p90": -0.37131939478957615,
+    "static_frac": 0.18326144990002283,
+    "fill_mean": -1.5650335391201948,
+    "fill_std": -0.7604015066186006,
+    "edge_density": -0.928778540987682,
+    "moving_regions": 0.7847771956519087,
+    "text_area": 0.4767077548180449,
+    "text_dwell": 0.22483025315886523,
+    "palette90": -0.8272056484146922,
+    "sat_mean": -0.8081141397711485,
+    "contrast_rms": -0.6496694995278568,
+    "dead_frac": 3.341795126497677,
+    "blur_ratio": 0.11676005417034536
+   },
+   "duration": 26.7,
+   "seconds": 8.83
+  },
+  "11_DekGW1-tCoi": {
+   "features": {
+    "scene_changes_per_s": 0.3226,
+    "asl_hard": 4.65,
+    "cuts_per_s": 0.1613,
+    "global_motion_share": 0.3189,
+    "motion_p50": 0.03446,
+    "motion_p90": 0.09963,
+    "static_frac": 0.0,
+    "fill_mean": 0.2426,
+    "fill_std": 0.0935,
+    "edge_density": 0.03706,
+    "moving_regions": 11.335,
+    "text_area": 0.06358,
+    "text_dwell": 0.7,
+    "palette90": 79.0,
+    "sat_mean": 0.0522,
+    "contrast_rms": 0.1913,
+    "dead_frac": 0.0,
+    "blur_ratio": 1.0
+   },
+   "loo_distance": 1.1625595222150322,
+   "loo_z": {
+    "scene_changes_per_s": -0.818074203622711,
+    "asl_hard": 0.44452769322001645,
+    "cuts_per_s": -0.4866876799014651,
+    "global_motion_share": 1.0998271320096544,
+    "motion_p50": 3.30754152296432,
+    "motion_p90": 0.3029259720308726,
+    "static_frac": -0.8672024050413367,
+    "fill_mean": -0.15816787607124558,
+    "fill_std": -0.9980269774369134,
+    "edge_density": 0.9581748830480448,
+    "moving_regions": 2.778853273262907,
+    "text_area": 4.3865565708416465,
+    "text_dwell": 0.22483025315886523,
+    "palette90": 3.219738908444879,
+    "sat_mean": -0.7229776078628642,
+    "contrast_rms": 1.3365421401923514,
+    "dead_frac": -0.6744907594765952,
+    "blur_ratio": -0.05476254353474011
+   },
+   "duration": 18.6,
+   "seconds": 6.23
+  },
+  "12_Dg8TqL2zGp-": {
+   "features": {
+    "scene_changes_per_s": 0.5096,
+    "asl_hard": 5.2333,
+    "cuts_per_s": 0.1274,
+    "global_motion_share": 0.1071,
+    "motion_p50": 0.00261,
+    "motion_p90": 0.02226,
+    "static_frac": 0.4359,
+    "fill_mean": 0.0469,
+    "fill_std": 0.0528,
+    "edge_density": 0.00917,
+    "moving_regions": 0.667,
+    "text_area": 0.01312,
+    "text_dwell": 0.9,
+    "palette90": 2.0,
+    "sat_mean": 0.4835,
+    "contrast_rms": 0.0396,
+    "dead_frac": 0.0191,
+    "blur_ratio": 1.6207
+   },
+   "loo_distance": 1.4525031287449217,
+   "loo_z": {
+    "scene_changes_per_s": 0.2723612380355057,
+    "asl_hard": 0.6850658777553694,
+    "cuts_per_s": -0.6997172744702419,
+    "global_motion_share": -0.7216934095035865,
+    "motion_p50": -1.3202265838874594,
+    "motion_p90": -1.776809335398056,
+    "static_frac": 2.603262617292664,
+    "fill_mean": -2.308854424471276,
+    "fill_std": -1.4939939857602633,
+    "edge_density": -1.5343906679936428,
+    "moving_regions": -1.676814907848996,
+    "text_area": -1.4109415209026432,
+    "text_dwell": 1.1241512657943264,
+    "palette90": -0.8272056484146922,
+    "sat_mean": 1.570381263554467,
+    "contrast_rms": -2.700249447260538,
+    "dead_frac": 2.2534123100695345,
+    "blur_ratio": 1.1655245389953306
+   },
+   "duration": 15.7,
+   "seconds": 3.1
+  },
+  "13_Dg91aYYSfeJ": {
+   "features": {
+    "scene_changes_per_s": 0.6429,
+    "asl_hard": 1.75,
+    "cuts_per_s": 0.5,
+    "global_motion_share": 0.1542,
+    "motion_p50": 0.01379,
+    "motion_p90": 0.05827,
+    "static_frac": 0.0072,
+    "fill_mean": 0.3935,
+    "fill_std": 0.1693,
+    "edge_density": 0.03473,
+    "moving_regions": 4.734,
+    "text_area": 0.04623,
+    "text_dwell": 0.6,
+    "palette90": 75.5,
+    "sat_mean": 0.4826,
+    "contrast_rms": 0.1288,
+    "dead_frac": 0.0,
+    "blur_ratio": 0.9999
+   },
+   "loo_distance": 0.9232784863948105,
+   "loo_z": {
+    "scene_changes_per_s": 1.2763540735822196,
+    "asl_hard": -0.6821602086500232,
+    "cuts_per_s": 1.7307864412160197,
+    "global_motion_share": -0.3305113921234476,
+    "motion_p50": 0.21273495472943238,
+    "motion_p90": -0.8445678935417156,
+    "static_frac": -0.8174703674762421,
+    "fill_mean": 1.284491898204282,
+    "fill_std": -0.009460678969556088,
+    "edge_density": 0.7608662239670063,
+    "moving_regions": 0.09181073680207039,
+    "text_area": 2.333501364364642,
+    "text_dwell": -0.33724537973829766,
+    "palette90": 3.041571538017099,
+    "sat_mean": 1.5656313286285755,
+    "contrast_rms": -0.6120183029473659,
+    "dead_frac": -0.6744907594765952,
+    "blur_ratio": -0.05491075068909663
+   },
+   "duration": 14.0,
+   "seconds": 3.68
+  },
+  "14_DgrHDhTAz50": {
+   "features": {
+    "scene_changes_per_s": 0.7143,
+    "asl_hard": 2.24,
+    "cuts_per_s": 0.3571,
+    "global_motion_share": 0.404,
+    "motion_p50": 0.04965,
+    "motion_p90": 0.12775,
+    "static_frac": 0.0,
+    "fill_mean": 0.2423,
+    "fill_std": 0.1588,
+    "edge_density": 0.02636,
+    "moving_regions": 8.757,
+    "text_area": 0.022,
+    "text_dwell": 0.8,
+    "palette90": 29.5,
+    "sat_mean": 0.0704,
+    "contrast_rms": 0.1938,
+    "dead_frac": 0.0268,
+    "blur_ratio": 1.0
+   },
+   "loo_distance": 1.055484950004945,
+   "loo_z": {
+    "scene_changes_per_s": 1.7414302708456568,
+    "asl_hard": -0.4832978525036311,
+    "cuts_per_s": 0.8370940023731317,
+    "global_motion_share": 1.7860096022004286,
+    "motion_p50": 5.5742483009398685,
+    "motion_p90": 1.202713421511187,
+    "static_frac": -0.8672024050413367,
+    "fill_mean": -0.16065218826084648,
+    "fill_std": -0.19887294151530166,
+    "edge_density": 0.00762816930360446,
+    "moving_regions": 1.733564918630708,
+    "text_area": -0.5423428931246418,
+    "text_dwell": 0.6744907594765962,
+    "palette90": 0.699943240966278,
+    "sat_mean": -0.6030740908261322,
+    "contrast_rms": 1.4056497999747897,
+    "dead_frac": 3.433771139153577,
+    "blur_ratio": -0.05476254353474011
+   },
+   "duration": 11.2,
+   "seconds": 2.36
+  },
+  "15_DhBYa3dzcX8": {
+   "features": {
+    "scene_changes_per_s": 0.7447,
+    "asl_hard": 0.9895,
+    "cuts_per_s": 0.9574,
+    "global_motion_share": 0.169,
+    "motion_p50": 0.02803,
+    "motion_p90": 0.14171,
+    "static_frac": 0.0909,
+    "fill_mean": 0.2698,
+    "fill_std": 0.2325,
+    "edge_density": 0.03103,
+    "moving_regions": 7.476,
+    "text_area": 0.03095,
+    "text_dwell": 0.5,
+    "palette90": 17.5,
+    "sat_mean": 0.1647,
+    "contrast_rms": 0.1316,
+    "dead_frac": 0.0213,
+    "blur_ratio": 2.0
+   },
+   "loo_distance": 1.0847469580705085,
+   "loo_z": {
+    "scene_changes_per_s": 1.9394459066552994,
+    "asl_hard": -0.9851596580797157,
+    "cuts_per_s": 4.591352722018938,
+    "global_motion_share": -0.2227675902858479,
+    "motion_p50": 2.348033650523058,
+    "motion_p90": 1.6086582804158334,
+    "static_frac": -0.19864942469922672,
+    "fill_mean": 0.17969858171445197,
+    "fill_std": 0.8526111262451145,
+    "edge_density": 0.3996282134342831,
+    "moving_regions": 1.2141644600256474,
+    "text_area": 0.4093969886638527,
+    "text_dwell": -0.8993210126354599,
+    "palette90": 0.04817791139118537,
+    "sat_mean": -0.1985940996105969,
+    "contrast_rms": -0.5527224120043687,
+    "dead_frac": 2.590657689807832,
+    "blur_ratio": 1.877758239077381
+   },
+   "duration": 18.8,
+   "seconds": 3.75
+  }
+ },
+ "outputs": {
+  "reference/demo-cloudpulse-1x1-ko": {
+   "video": "eval\\ab-story\\reference\\demo-cloudpulse-1x1-ko\\video_silent.mp4",
+   "seconds": 2.95,
+   "features": {
+    "scene_changes_per_s": 0.5464,
+    "asl_hard": 1.22,
+    "cuts_per_s": 0.765,
+    "global_motion_share": 0.0689,
+    "motion_p50": 0.01193,
+    "motion_p90": 0.1423,
+    "static_frac": 0.0,
+    "fill_mean": 0.1793,
+    "fill_std": 0.1138,
+    "edge_density": 0.01553,
+    "moving_regions": 3.225,
+    "text_area": 0.03773,
+    "text_dwell": 0.6,
+    "palette90": 21.0,
+    "sat_mean": 0.0987,
+    "contrast_rms": 0.1202,
+    "dead_frac": 0.0055,
+    "blur_ratio": 1.0
+   },
+   "z": {
+    "scene_changes_per_s": 0.412269729874463,
+    "asl_hard": -0.802045413003315,
+    "cuts_per_s": 2.4577401818364213,
+    "global_motion_share": -0.9643169350897102,
+    "motion_p50": -0.0846526864120424,
+    "motion_p90": 1.0608876397523794,
+    "static_frac": -0.7208298192879643,
+    "fill_mean": -0.6883882339163601,
+    "fill_std": -0.6106727104559714,
+    "edge_density": -0.886496956933438,
+    "moving_regions": -0.4826257328929178,
+    "text_area": 0.7895345753983255,
+    "text_dwell": -0.33724537973829766,
+    "palette90": 0.16280811435641954,
+    "sat_mean": -0.45877300736691046,
+    "contrast_rms": -0.861428273339022,
+    "dead_frac": -0.04572818708315902,
+    "blur_ratio": 0.0
+   },
+   "distance": 0.6570246431520621,
+   "outside": {}
+  },
+  "reference/demo-cloudpulse-dark-ko": {
+   "video": "eval\\ab-story\\reference\\demo-cloudpulse-dark-ko\\video_silent.mp4",
+   "seconds": 3.3,
+   "features": {
+    "scene_changes_per_s": 0.2491,
+    "asl_hard": 4.0143,
+    "cuts_per_s": 0.2135,
+    "global_motion_share": 0.1822,
+    "motion_p50": 0.01113,
+    "motion_p90": 0.03315,
+    "static_frac": 0.0,
+    "fill_mean": 0.2344,
+    "fill_std": 0.1436,
+    "edge_density": 0.02351,
+    "moving_regions": 2.454,
+    "text_area": 0.05114,
+    "text_dwell": 1.5,
+    "palette90": 19.0,
+    "sat_mean": 0.1728,
+    "contrast_rms": 0.1434,
+    "dead_frac": 0.0,
+    "blur_ratio": 1.0
+   },
+   "z": {
+    "scene_changes_per_s": -1.0314027164350528,
+    "asl_hard": 0.22600756752657655,
+    "cuts_per_s": -0.25152168161108285,
+    "global_motion_share": -0.1047016027084029,
+    "motion_p50": -0.19388195920177445,
+    "motion_p90": -1.1932662609478775,
+    "static_frac": -0.7208298192879643,
+    "fill_mean": -0.17788767282899204,
+    "fill_std": -0.2827799758327651,
+    "edge_density": -0.23328867287722066,
+    "moving_regions": -0.7682008979431402,
+    "text_area": 2.0336777782292943,
+    "text_dwell": 2.6979630379063817,
+    "palette90": 0.06977490615275123,
+    "sat_mean": -0.09046228314277104,
+    "contrast_rms": -0.27535390555411543,
+    "dead_frac": -0.6744907594765952,
+    "blur_ratio": 0.0
+   },
+   "distance": 0.6125273054257088,
+   "outside": {}
+  },
+  "reference/demo-cloudpulse-ko": {
+   "video": "eval\\ab-story\\reference\\demo-cloudpulse-ko\\video_silent.mp4",
+   "seconds": 2.39,
+   "features": {
+    "scene_changes_per_s": 0.4878,
+    "asl_hard": 2.9286,
+    "cuts_per_s": 0.2927,
+    "global_motion_share": 0.0979,
+    "motion_p50": 0.00619,
+    "motion_p90": 0.03044,
+    "static_frac": 0.0833,
+    "fill_mean": 0.1818,
+    "fill_std": 0.1308,
+    "edge_density": 0.0183,
+    "moving_regions": 2.51,
+    "text_area": 0.0279,
+    "text_dwell": 0.9,
+    "palette90": 17.0,
+    "sat_mean": 0.3996,
+    "contrast_rms": 0.1272,
+    "dead_frac": 0.0,
+    "blur_ratio": 0.6559
+   },
+   "z": {
+    "scene_changes_per_s": 0.12771135330622352,
+    "asl_hard": -0.17343312279346915,
+    "cuts_per_s": 0.13755091963106109,
+    "global_motion_share": -0.7442918279488637,
+    "motion_p50": -0.8683727186783694,
+    "motion_p90": -1.2492328855094688,
+    "static_frac": -0.18471264119254086,
+    "fill_mean": -0.6652257765167516,
+    "fill_std": -0.4236198081541423,
+    "edge_density": -0.6597567380317184,
+    "moving_regions": -0.7474587329070671,
+    "text_area": -0.12246599759409968,
+    "text_dwell": 0.6744907594765956,
+    "palette90": -0.023258302050917078,
+    "sat_mean": 1.036836937559453,
+    "contrast_rms": -0.6845954899556449,
+    "dead_frac": -0.6744907594765952,
+    "blur_ratio": -0.6322317361370101
+   },
+   "distance": 0.5460964726066663,
+   "outside": {}
+  },
+  "reference/demo-vectorforge-9x16-en": {
+   "video": "eval\\ab-story\\reference\\demo-vectorforge-9x16-en\\video_silent.mp4",
+   "seconds": 2.39,
+   "features": {
+    "scene_changes_per_s": 0.0813,
+    "asl_hard": 6.15,
+    "cuts_per_s": 0.0813,
+    "global_motion_share": 0.0745,
+    "motion_p50": 0.00598,
+    "motion_p90": 0.01473,
+    "static_frac": 0.0574,
+    "fill_mean": 0.3695,
+    "fill_std": 0.0385,
+    "edge_density": 0.01016,
+    "moving_regions": 1.861,
+    "text_area": 0.03821,
+    "text_dwell": 0.6,
+    "palette90": 18.0,
+    "sat_mean": 0.2529,
+    "contrast_rms": 0.109,
+    "dead_frac": 0.0,
+    "blur_ratio": 2.0
+   },
+   "z": {
+    "scene_changes_per_s": -1.8462302861987148,
+    "asl_hard": 1.0117545347518884,
+    "cuts_per_s": -0.9009585235834493,
+    "global_motion_share": -0.9218293281935468,
+    "motion_p50": -0.8970454027856741,
+    "motion_p90": -1.5736740928388413,
+    "static_frac": -0.3514045369028826,
+    "fill_mean": 1.0738115250458429,
+    "fill_std": -1.4392070365340728,
+    "edge_density": -1.3260619300389376,
+    "moving_regions": -0.9878456098429872,
+    "text_area": 0.8340676654325437,
+    "text_dwell": -0.33724537973829766,
+    "palette90": 0.023258302050917078,
+    "sat_mean": 0.30767117178777637,
+    "contrast_rms": -1.1443607267524252,
+    "dead_frac": -0.6744907594765952,
+    "blur_ratio": 1.8373488408515264
+   },
+   "distance": 0.9715703140448289,
+   "outside": {
+    "scene_changes_per_s": {
+     "value": 0.0813,
+     "band": [
+      0.1818,
+      0.7453
+     ],
+     "z": -1.8462302861987148
+    },
+    "cuts_per_s": {
+     "value": 0.0813,
+     "band": [
+      0.1081,
+      1.3043
+     ],
+     "z": -0.9009585235834493
+    },
+    "motion_p90": {
+     "value": 0.01473,
+     "band": [
+      0.02226,
+      0.16979
+     ],
+     "z": -1.5736740928388413
+    },
+    "fill_std": {
+     "value": 0.0385,
+     "band": [
+      0.0528,
+      0.3156
+     ],
+     "z": -1.4392070365340728
+    }
+   }
+  },
+  "reference/demo-vectorforge-en": {
+   "video": "eval\\ab-story\\reference\\demo-vectorforge-en\\video_silent.mp4",
+   "seconds": 2.15,
+   "features": {
+    "scene_changes_per_s": 0.2564,
+    "asl_hard": 9.75,
+    "cuts_per_s": 0.0513,
+    "global_motion_share": 0.0552,
+    "motion_p50": 0.00365,
+    "motion_p90": 0.016,
+    "static_frac": 0.3763,
+    "fill_mean": 0.19,
+    "fill_std": 0.1005,
+    "edge_density": 0.02253,
+    "moving_regions": 1.557,
+    "text_area": 0.03527,
+    "text_dwell": 1.7,
+    "palette90": 19.0,
+    "sat_mean": 0.4366,
+    "contrast_rms": 0.1079,
+    "dead_frac": 0.0,
+    "blur_ratio": 1.2905
+   },
+   "z": {
+    "scene_changes_per_s": -0.9959543179888385,
+    "asl_hard": 2.336233198427087,
+    "cuts_per_s": -1.048334508902443,
+    "global_motion_share": -1.0682598305321103,
+    "motion_p50": -1.2151756597857684,
+    "motion_p90": -1.5474461912915274,
+    "static_frac": 1.7010296539090086,
+    "fill_mean": -0.5892529162460362,
+    "fill_std": -0.7570140987274022,
+    "edge_density": -0.31350723407710684,
+    "moving_regions": -1.1004459343245274,
+    "text_area": 0.5613024889729579,
+    "text_dwell": 3.372453797382977,
+    "palette90": 0.06977490615275123,
+    "sat_mean": 1.220743776915636,
+    "contrast_rms": -1.1721487355698132,
+    "dead_frac": -0.6744907594765952,
+    "blur_ratio": 0.5337498382673683
+   },
+   "distance": 1.1058257805314988,
+   "outside": {
+    "asl_hard": {
+     "value": 9.75,
+     "band": [
+      0.7318,
+      6.675
+     ],
+     "z": 2.336233198427087
+    },
+    "cuts_per_s": {
+     "value": 0.0513,
+     "band": [
+      0.1081,
+      1.3043
+     ],
+     "z": -1.048334508902443
+    },
+    "motion_p90": {
+     "value": 0.016,
+     "band": [
+      0.02226,
+      0.16979
+     ],
+     "z": -1.5474461912915274
+    }
+   }
+  },
+  "reference/demo-vectorforge-loom-en": {
+   "video": "eval\\ab-story\\reference\\demo-vectorforge-loom-en\\video_silent.mp4",
+   "seconds": 4.23,
+   "features": {
+    "scene_changes_per_s": 0.3279,
+    "asl_hard": 2.2875,
+    "cuts_per_s": 0.4098,
+    "global_motion_share": 0.0546,
+    "motion_p50": 0.00373,
+    "motion_p90": 0.03751,
+    "static_frac": 0.2548,
+    "fill_mean": 0.4545,
+    "fill_std": 0.1408,
+    "edge_density": 0.02343,
+    "moving_regions": 1.532,
+    "text_area": 0.03091,
+    "text_dwell": 1.2,
+    "palette90": 36.0,
+    "sat_mean": 0.2957,
+    "contrast_rms": 0.1366,
+    "dead_frac": 0.0,
+    "blur_ratio": 0.5441
+   },
+   "z": {
+    "scene_changes_per_s": -0.6487542510156451,
+    "asl_hard": -0.4093006981496275,
+    "cuts_per_s": 0.7128085156595337,
+    "global_motion_share": -1.0728120741281277,
+    "motion_p50": -1.2042527325067955,
+    "motion_p90": -1.1032240162657598,
+    "static_frac": 0.9190580195921547,
+    "fill_mean": 1.8613350766325267,
+    "fill_std": -0.3135886891530663,
+    "edge_density": -0.2398371268527216,
+    "moving_regions": -1.1097058294299171,
+    "text_area": 0.1567935878288097,
+    "text_dwell": 1.6862268986914886,
+    "palette90": 0.8605571758839319,
+    "sat_mean": 0.5204066508268205,
+    "contrast_rms": -0.4471343236979674,
+    "dead_frac": -0.6744907594765952,
+    "blur_ratio": -0.8376473365442108
+   },
+   "distance": 0.8209963201297611,
+   "outside": {
+    "fill_mean": {
+     "value": 0.4545,
+     "band": [
+      0.0469,
+      0.4142
+     ],
+     "z": 1.8613350766325267
+    }
+   }
+  },
+  "beats/demo-cloudpulse-1x1-ko": {
+   "video": "eval\\ab-story\\beats\\demo-cloudpulse-1x1-ko\\video_silent.mp4",
+   "seconds": 3.11,
+   "features": {
+    "scene_changes_per_s": 0.6077,
+    "asl_hard": 1.5083,
+    "cuts_per_s": 0.6077,
+    "global_motion_share": 0.1533,
+    "motion_p50": 0.01269,
+    "motion_p90": 0.05568,
+    "static_frac": 0.0,
+    "fill_mean": 0.2108,
+    "fill_std": 0.1492,
+    "edge_density": 0.01013,
+    "moving_regions": 2.583,
+    "text_area": 0.02853,
+    "text_dwell": 0.7,
+    "palette90": 20.0,
+    "sat_mean": 0.1158,
+    "contrast_rms": 0.1472,
+    "dead_frac": 0.0,
+    "blur_ratio": 1.0
+   },
+   "z": {
+    "scene_changes_per_s": 0.7099391579228093,
+    "asl_hard": -0.6959767466873262,
+    "cuts_per_s": 1.684998765480497,
+    "global_motion_share": -0.3239680025832466,
+    "motion_p50": 0.01911512273820303,
+    "motion_p90": -0.7279791571203301,
+    "static_frac": -0.7208298192879643,
+    "fill_mean": -0.39654127068129486,
+    "fill_std": -0.22116254919216263,
+    "edge_density": -1.3285176002797505,
+    "moving_regions": -0.7204198391993286,
+    "text_area": -0.06401631692418852,
+    "text_dwell": 0.0,
+    "palette90": 0.11629151025458538,
+    "sat_mean": -0.37377822485364753,
+    "contrast_rms": -0.17935896600313941,
+    "dead_frac": -0.6744907594765952,
+    "blur_ratio": 0.0
+   },
+   "distance": 0.49763243381583716,
+   "outside": {}
+  },
+  "beats/demo-cloudpulse-dark-ko": {
+   "video": "eval\\ab-story\\beats\\demo-cloudpulse-dark-ko\\video_silent.mp4",
+   "seconds": 3.33,
+   "features": {
+    "scene_changes_per_s": 0.2448,
+    "asl_hard": 4.0857,
+    "cuts_per_s": 0.2098,
+    "global_motion_share": 0.2182,
+    "motion_p50": 0.01165,
+    "motion_p90": 0.02712,
+    "static_frac": 0.0,
+    "fill_mean": 0.2236,
+    "fill_std": 0.1545,
+    "edge_density": 0.01766,
+    "moving_regions": 2.021,
+    "text_area": 0.04924,
+    "text_dwell": 1.5,
+    "palette90": 16.0,
+    "sat_mean": 0.1608,
+    "contrast_rms": 0.1503,
+    "dead_frac": 0.0,
+    "blur_ratio": 1.0
+   },
+   "z": {
+    "scene_changes_per_s": -1.0522832799033706,
+    "asl_hard": 0.2522763943561345,
+    "cuts_per_s": -0.26969805313375883,
+    "global_motion_share": 0.16843301305264802,
+    "motion_p50": -0.12288293188844847,
+    "motion_p90": -1.3177971635701637,
+    "static_frac": -0.7208298192879643,
+    "fill_mean": -0.2779494887953001,
+    "fill_std": -0.16284605612159242,
+    "edge_density": -0.712144369835726,
+    "moving_regions": -0.9285822811684922,
+    "text_area": 1.8574009635105142,
+    "text_dwell": 2.6979630379063817,
+    "palette90": -0.06977490615275123,
+    "sat_mean": -0.15010774455558717,
+    "contrast_rms": -0.10104730479050122,
+    "dead_frac": -0.6744907594765952,
+    "blur_ratio": 0.0
+   },
+   "distance": 0.6409170870836629,
+   "outside": {}
+  },
+  "beats/demo-cloudpulse-ko": {
+   "video": "eval\\ab-story\\beats\\demo-cloudpulse-ko\\video_silent.mp4",
+   "seconds": 2.43,
+   "features": {
+    "scene_changes_per_s": 0.2927,
+    "asl_hard": 5.125,
+    "cuts_per_s": 0.1463,
+    "global_motion_share": 0.2632,
+    "motion_p50": 0.00963,
+    "motion_p90": 0.03551,
+    "static_frac": 0.049,
+    "fill_mean": 0.159,
+    "fill_std": 0.0896,
+    "edge_density": 0.01293,
+    "moving_regions": 3.201,
+    "text_area": 0.04281,
+    "text_dwell": 0.9,
+    "palette90": 19.0,
+    "sat_mean": 0.4122,
+    "contrast_rms": 0.1167,
+    "dead_frac": 0.0,
+    "blur_ratio": 2.0
+   },
+   "z": {
+    "scene_changes_per_s": -0.8196835147562942,
+    "asl_hard": 0.6346460263443663,
+    "cuts_per_s": -0.5816438887256291,
+    "global_motion_share": 0.5098512827539615,
+    "motion_p50": -0.3986868456825219,
+    "motion_p90": -1.144527798230034,
+    "static_frac": -0.4054667733494799,
+    "fill_mean": -0.8764673880011796,
+    "fill_std": -0.8769480184385751,
+    "edge_density": -1.0993217111372182,
+    "moving_regions": -0.49151523219409204,
+    "text_area": 1.2608431115938008,
+    "text_dwell": 0.6744907594765956,
+    "palette90": 0.06977490615275123,
+    "sat_mean": 1.09946467204291,
+    "contrast_rms": -0.9498446650307106,
+    "dead_frac": -0.6744907594765952,
+    "blur_ratio": 1.8373488408515264
+   },
+   "distance": 0.8002786774576801,
+   "outside": {}
+  },
+  "beats/demo-vectorforge-9x16-en": {
+   "video": "eval\\ab-story\\beats\\demo-vectorforge-9x16-en\\video_silent.mp4",
+   "seconds": 2.41,
+   "features": {
+    "scene_changes_per_s": 0.2439,
+    "asl_hard": 6.15,
+    "cuts_per_s": 0.0813,
+    "global_motion_share": 0.0801,
+    "motion_p50": 0.00595,
+    "motion_p90": 0.0159,
+    "static_frac": 0.0574,
+    "fill_mean": 0.3485,
+    "fill_std": 0.0985,
+    "edge_density": 0.00948,
+    "moving_regions": 2.328,
+    "text_area": 0.03423,
+    "text_dwell": 0.7,
+    "palette90": 17.0,
+    "sat_mean": 0.2429,
+    "contrast_rms": 0.1006,
+    "dead_frac": 0.0,
+    "blur_ratio": 2.0
+   },
+   "z": {
+    "scene_changes_per_s": -1.0566536303967395,
+    "asl_hard": 1.0117545347518884,
+    "cuts_per_s": -0.9009585235834493,
+    "global_motion_share": -0.8793417212973833,
+    "motion_p50": -0.901141500515289,
+    "motion_p90": -1.5495113803897411,
+    "static_frac": -0.3514045369028826,
+    "fill_mean": 0.8792468828891326,
+    "fill_std": -0.7790203225276174,
+    "edge_density": -1.3817237888306955,
+    "moving_regions": -0.814870769274305,
+    "text_area": 0.46481412723215143,
+    "text_dwell": 0.0,
+    "palette90": -0.023258302050917078,
+    "sat_mean": 0.2579666206104296,
+    "contrast_rms": -1.3565600668124778,
+    "dead_frac": -0.6744907594765952,
+    "blur_ratio": 1.8373488408515264
+   },
+   "distance": 0.8400036837996234,
+   "outside": {
+    "cuts_per_s": {
+     "value": 0.0813,
+     "band": [
+      0.1081,
+      1.3043
+     ],
+     "z": -0.9009585235834493
+    },
+    "motion_p90": {
+     "value": 0.0159,
+     "band": [
+      0.02226,
+      0.16979
+     ],
+     "z": -1.5495113803897411
+    }
+   }
+  },
+  "beats/demo-vectorforge-en": {
+   "video": "eval\\ab-story\\beats\\demo-vectorforge-en\\video_silent.mp4",
+   "seconds": 2.12,
+   "features": {
+    "scene_changes_per_s": 0.1026,
+    "asl_hard": 9.75,
+    "cuts_per_s": 0.0513,
+    "global_motion_share": 0.1609,
+    "motion_p50": 0.00295,
+    "motion_p90": 0.02259,
+    "static_frac": 0.4485,
+    "fill_mean": 0.2541,
+    "fill_std": 0.1185,
+    "edge_density": 0.01439,
+    "moving_regions": 2.134,
+    "text_area": 0.04072,
+    "text_dwell": 2.2,
+    "palette90": 25.0,
+    "sat_mean": 0.4364,
+    "contrast_rms": 0.0941,
+    "dead_frac": 0.0,
+    "blur_ratio": 1.7524
+   },
+   "z": {
+    "scene_changes_per_s": -1.7427986578556514,
+    "asl_hard": 2.336233198427087,
+    "cuts_per_s": -1.048334508902443,
+    "global_motion_share": -0.26630625036702477,
+    "motion_p50": -1.310751273476784,
+    "motion_p90": -1.4113502297192444,
+    "static_frac": 2.1657074481285714,
+    "fill_mean": 0.004632491479921673,
+    "fill_std": -0.5589580845254657,
+    "edge_density": -0.9798124260843263,
+    "moving_regions": -0.8867275552921301,
+    "text_area": 1.0669386154031426,
+    "text_dwell": 5.058680696074466,
+    "palette90": 0.34887453076375613,
+    "sat_mean": 1.219749685892089,
+    "contrast_rms": -1.520761937097042,
+    "dead_frac": -0.6744907594765952,
+    "blur_ratio": 1.3824212678566883
+   },
+   "distance": 1.2180471622637756,
+   "outside": {
+    "scene_changes_per_s": {
+     "value": 0.1026,
+     "band": [
+      0.1818,
+      0.7453
+     ],
+     "z": -1.7427986578556514
+    },
+    "asl_hard": {
+     "value": 9.75,
+     "band": [
+      0.7318,
+      6.675
+     ],
+     "z": 2.336233198427087
+    },
+    "cuts_per_s": {
+     "value": 0.0513,
+     "band": [
+      0.1081,
+      1.3043
+     ],
+     "z": -1.048334508902443
+    },
+    "static_frac": {
+     "value": 0.4485,
+     "band": [
+      0.0,
+      0.4359
+     ],
+     "z": 2.1657074481285714
+    },
+    "text_dwell": {
+     "value": 2.2,
+     "band": [
+      0.4,
+      1.9
+     ],
+     "z": 5.058680696074466
+    }
+   }
+  },
+  "beats/demo-vectorforge-loom-en": {
+   "video": "eval\\ab-story\\beats\\demo-vectorforge-loom-en\\video_silent.mp4",
+   "seconds": 3.99,
+   "features": {
+    "scene_changes_per_s": 0.2312,
+    "asl_hard": 2.8833,
+    "cuts_per_s": 0.3179,
+    "global_motion_share": 0.1616,
+    "motion_p50": 0.0057,
+    "motion_p90": 0.01791,
+    "static_frac": 0.2783,
+    "fill_mean": 0.3744,
+    "fill_std": 0.1,
+    "edge_density": 0.01442,
+    "moving_regions": 1.243,
+    "text_area": 0.04612,
+    "text_dwell": 1.85,
+    "palette90": 22.0,
+    "sat_mean": 0.2986,
+    "contrast_rms": 0.1171,
+    "dead_frac": 0.0,
+    "blur_ratio": 0.9844
+   },
+   "z": {
+    "scene_changes_per_s": -1.118324131803167,
+    "asl_hard": -0.19009947931138196,
+    "cuts_per_s": 0.26134674729901597,
+    "global_motion_share": -0.2609952995050043,
+    "motion_p50": -0.9352756482620802,
+    "motion_p90": -1.5080010795156458,
+    "static_frac": 1.0703035620320398,
+    "fill_mean": 1.1192099415490753,
+    "fill_std": -0.762515654677456,
+    "edge_density": -0.9773567558435133,
+    "moving_regions": -1.2167502168482236,
+    "text_area": 1.5679358782880966,
+    "text_dwell": 3.878321866990424,
+    "palette90": 0.20932471845825368,
+    "sat_mean": 0.5348209706682509,
+    "contrast_rms": -0.9397399345516605,
+    "dead_frac": -0.6744907594765952,
+    "blur_ratio": -0.028662641917283713
+   },
+   "distance": 0.90973074555593,
+   "outside": {
+    "motion_p90": {
+     "value": 0.01791,
+     "band": [
+      0.02226,
+      0.16979
+     ],
+     "z": -1.5080010795156458
+    }
+   }
+  }
+ },
+ "errors": {}
+}

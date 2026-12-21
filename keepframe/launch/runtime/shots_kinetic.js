@@ -92,7 +92,9 @@
     const accentKind = p.accent === "none" ? "none" : p.accent === "cursor" ? "cursor" : "icon";
     const cam = el("div", "cam k-stage", root);
     const step = dur / list.length;
-    const availW = W * (huge ? 0.94 : PORTRAIT ? 0.80 : 0.86);   // huge: bold full-width type without chopping off first/last Hangul glyphs
+    // huge: bold full-width type; the budget leaves room for the ±3% camera pan and the accent icon beside the words
+    const accW = huge && accentKind !== "none" ? Math.min(W, H) * 0.13 * 1.4 : 0;
+    const availW = huge ? W * 0.86 - accW : W * (PORTRAIT ? 0.80 : 0.86);
     const blur12 = `blur(${(12 * U).toFixed(1)}px)`, blur0 = "blur(0px)";
 
     list.forEach((line, li) => {
@@ -108,7 +110,7 @@
       let fs;
       if (huge) {
         const base = PORTRAIT ? W * 0.36 : H * 0.30;
-        fs = clamp(availW / Math.max(1, units * 0.56), base * 0.34, base * 1.65);
+        fs = clamp(availW / Math.max(1, units * 0.56), 30 * U, base * 1.65);   // fit first; floor = readability, not size
       } else {
         const base = (PORTRAIT ? 80 : 94) * U;
         // long lines wrap to two lines inside the safe area instead of shrinking below readability
@@ -134,6 +136,8 @@
           : el("span", "k-accent", sent, KF.icon(p.icon || "spark"));
         accent.style.fontSize = (Math.min(W, H) * 0.13).toFixed(1) + "px";   // small next to the giant words, whatever fs is
         accent.style.verticalAlign = "middle";
+        // Story chain (object_morph): the accent of the last line is the object that arrives and leaves.
+        if (p.chain && li === list.length - 1) { c.shell(accent); if (c.handoff) c.handoff(accent); }
       }
       const t0 = li * step + (li ? 0.05 : 0.06);
       const stagger = clamp(Math.min(0.085, Math.max(0.055, (step - 0.7) / Math.max(1, wordsArr.length - 1))), 0.045, 0.09);
@@ -146,7 +150,9 @@
       c.ev(t0, "swoosh", -7, li % 2 ? 0.25 : -0.25);
       if (accent) {
         const at = t0 + (emIdx >= 0 ? emIdx : wordsArr.length - 1) * stagger + 0.22;
-        sub.fromTo(accent, {scale: 0, opacity: 0, rotation: accentKind === "cursor" ? -14 : 0},
+        const morphIn = p.chain && li === list.length - 1 && (c.continuity || {}).mode === "object_morph";
+        if (morphIn) sub.fromTo(accent, {opacity: 0}, {opacity: 1, duration: 0.001}, Math.max(0, (c.beat0 || 0) - 0.001));
+        else sub.fromTo(accent, {scale: 0, opacity: 0, rotation: accentKind === "cursor" ? -14 : 0},
           {scale: 1, opacity: 1, rotation: accentKind === "cursor" ? -4 : 0, duration: 0.5, ease: "back.out(1.9)"}, at);
         c.ev(at, "pop", -10, 0.3);
       }

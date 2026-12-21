@@ -351,6 +351,35 @@ def build_ux_params(
             "items": items_c,
         }
 
+    if kind == "ux_focus":
+        # One large control per use case (spec §3); its kind follows the feature's widget kind.
+        fk = classify_feature(feat, product, lang=lang)
+        control = {"ux_search_filter": "search", "ux_telemetry": "metric", "ux_notify_sync": "toast",
+                   "ux_toggle_sentence": "toggle", "ux_tactile_3d": "toggle"}.get(fk, "button")
+        # only a number the feature itself states (the pool fallback pairs unrelated stats with features)
+        own_stat = next((st for st in stats_pool if str(st.get("value")) in f_blob), None)
+        if control == "metric" and not own_stat:
+            control = "button"
+        ko = lang == "ko"
+        out: dict[str, Any] = {
+            "control": control,
+            "label": _clean_phrase(str(feat.get("title") or head), 4, 22),
+            "caption": _clean_phrase(str(feat.get("body") or sub), 8, 44),
+            "icon": {"search": "search", "metric": "chart", "toast": "bell", "toggle": "check"}.get(control, "bolt"),
+        }
+        if control == "search":
+            out["query"] = _clean_phrase(str(product.get("demo_prompt") or f_title), 5, 32)
+            out["after"] = _clean_phrase(f_title, 3, 18)
+        elif control == "metric":
+            assert own_stat is not None
+            out["metric"] = {"value": own_stat["value"], "suffix": own_stat.get("suffix", "")}
+            out["after"] = _clean_phrase(str(own_stat.get("label") or f_title), 3, 18)
+        elif control == "toast":
+            out["after"] = _clean_phrase(str(feat.get("body") or f_title), 3, 18)
+        else:
+            out["after"] = ("켜짐" if ko else "On") if control == "toggle" else ("완료" if ko else "Done")
+        return out
+
     # ux_toggle_sentence / ux_tactile_3d (inline interactive UI or macro 3D tactile switch)
     tabs = [t for t in peer_titles[:3] if t]
     use_segmented = len(tabs) >= 3 and feat_idx > 0

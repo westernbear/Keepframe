@@ -14,6 +14,7 @@ import cv2
 from .brief import detect_language, extract_stats
 from .copy import phrase
 from .story import _icon, _stat, crops, focus_region, native_spec, prompt_text
+from .storyline import allot, merge_slots
 from .uxsim import (
     UX_3D_KINDS,
     UX_KINDS,
@@ -60,6 +61,7 @@ INTERACTIVE_TEMPLATES = {
     "grid_reveal",
     "cards_dof",
     "features",
+    "ux_focus",
 }
 
 STUDIO_3D_TEMPLATES = {
@@ -372,6 +374,14 @@ def _shot_geometry(shot: dict[str, Any], portrait: bool) -> dict[str, Any]:
             "entry_box": [0.12, 0.22, 0.76, 0.56],
             "exit_box": [0.36, 0.28, 0.28, 0.44],
         }
+    if tpl == "ux_focus":   # one centred control (shots_focus.js)
+        return {
+            "interactive": True,
+            "focal_in": [0.50, 0.46],
+            "focal_out": [0.50, 0.50],
+            "entry_box": [0.22, 0.38, 0.56, 0.16],
+            "exit_box": [0.30, 0.50, 0.40, 0.10],
+        }
     if tpl in ("macro_ui", "prompt"):
         return {
             "interactive": True,
@@ -389,7 +399,8 @@ def _shot_geometry(shot: dict[str, Any], portrait: bool) -> dict[str, Any]:
     }
 
 
-def plan_continuity(shots: list[dict[str, Any]], *, size: tuple[int, int] = (1920, 1080)) -> list[dict[str, Any]]:
+def plan_continuity(shots: list[dict[str, Any]], *, size: tuple[int, int] = (1920, 1080),
+                    beat_s: float | None = None) -> list[dict[str, Any]]:
     """Pass 2: Link shots with gaze-guided eye-trace anchors, protagonist cursor arcs, and portal/morph transitions."""
     if not shots:
         return shots
@@ -427,6 +438,22 @@ def plan_continuity(shots: list[dict[str, Any]], *, size: tuple[int, int] = (192
 
         assert prev_g is not None
         anchor = prev_g["focal_out"]
+        prev = shots[i - 1]
+        if "chain" in prev and "chain" in s:
+            # Story object chain (spec 2026-12-21 §2): one object morphs across the cut over one musical beat.
+            s["in"], s["td"] = "cut", 0.0
+            s.pop("dir", None)
+            s["continuity"] = {
+                "mode": "object_morph",
+                "anchor": anchor,
+                "cursor_handoff": bool(prev_g["interactive"] and g["interactive"]),
+                # one beat, but never more than a third of either shot (rapid references: the morph must not eat them)
+                "bridge_s": round(min(beat_s or 0.5, 0.35 * min(float(prev["dur"]), float(s["dur"]))), 3),
+                "object": {"from_label": prev["chain"].get("out", ""), "to_label": s["chain"].get("in", "")},
+                "from_box": prev_g["exit_box"],
+                "to_box": g["entry_box"],
+            }
+            continue
         tr_in = s.get("in") or "cut"
         handoff = bool(prev_g["interactive"] and g["interactive"])
 
@@ -468,8 +495,10 @@ def direct(
     read: dict | None = None,
     brief: dict | None = None,
     bpm: float | None = None,
+    story: str = "beats",
 ) -> dict[str, Any]:
-    """Build a storyboard driven by `blueprint` with interactive UX visualizations and cursor continuity."""
+    """Build a storyboard: story beats choose content and `blueprint` shots give rhythm (story="beats");
+    story="reference" keeps the older one-template-per-reference-shot planner."""
     root = Path(root or ".")
     read = read or (blueprint.get("read") or {})
     brief = brief or {}
@@ -674,6 +703,26 @@ def direct(
         im = cv2.imread(str(root / logo_rel), cv2.IMREAD_UNCHANGED)
         wordmark = im is not None and im.shape[1] / max(1, im.shape[0]) > 2.2
 
+    # Story beats (spec 2026-12-21 §1): reference shots are rhythm slots; beats decide what each slot shows.
+    # ponytail: story="reference" keeps the old per-reference-shot loop for the A/B in docs/qa; delete after it.
+    beat_rows: list[dict[str, Any]] = []
+    if story == "beats":
+        beat_rows = allot(len(scaled_shots), len(feats), bool(stats_list))
+        if len(beat_rows) < len(scaled_shots):
+            scaled_shots = merge_slots(scaled_shots, len(beat_rows))
+        n_user = len(clip_pool) + sum(1 for s in shots_img if s.get("user_uploaded") and not s.get("from_clip"))
+        for bs, row in zip(scaled_shots, beat_rows):
+            if row["beat"] == "payoff":
+                bs["archetype"] = "logo_lockup"
+            elif row["beat"] == "turn" and (clip_pool or shots_img):
+                bs["archetype"] = "ui_showcase"
+                n_user -= 1
+            elif row["stage"] == "action" and n_user > 0:
+                bs["archetype"] = "ui_detail"
+                n_user -= 1
+            else:
+                bs["archetype"] = "beat"
+
     out_shots: list[dict[str, Any]] = []
     t_cursor = 0.0
     n_shots = len(scaled_shots)
@@ -704,6 +753,10 @@ def direct(
         tpl = "title"
         params: dict[str, Any] = {}
         shot_asset_path: str | None = None
+        row = beat_rows[i] if beat_rows else {}
+        chain: dict[str, str] | None = None
+        if row.get("use") is not None:   # every shot of a use beat (asset branches included) is about that beat's feature
+            used_feat_idx = row["use"]
 
         # Prevent pure-text slideshows in middle shots: convert excess/consecutive text shots into UX visualizations
         prev_was_pure_text = last_tpl in PURE_TEXT_TEMPLATES
@@ -722,6 +775,39 @@ def direct(
                 "tagline": _first_phrase(sub, 7, 46),
                 "cta": cta_val,
             }
+        elif arch == "beat":
+            style_k = "color" if pol == "accent" or theme_mode == "colorful" else "serif"
+            lines_use: list[str] = []
+            # huge lines stay short (<= 4 words / 32 chars after _first_phrase's slack); the runtime fits them to the width
+            if row["beat"] == "hook":
+                lines_use = [_first_phrase(x, 3, 22) for x in hook_lines[:3]][: 3 if d >= 1.8 else 2]
+            elif row["beat"] == "turn":
+                lines_use = [_first_phrase(name, 3, 22)]
+            elif row["beat"] == "proof":   # one giant number from the product's own text, not a dashboard
+                st = stats_list[0]
+                tpl = "stat"
+                params = {"value": st["value"], "suffix": st.get("suffix", ""), "label": _first_phrase(st["label"], 5, 28)}
+            elif row["stage"] == "action":
+                f = feats[row["use"] % len(feats)]
+                tpl = "ux_focus"
+                params = build_ux_params("ux_focus", f, feats, product, stats_list, lang=lang, feat_idx=row["use"])
+                if i > 0 and beat_rows[i - 1].get("use") == row["use"]:
+                    # closing action: the result lands as a notification instead of replaying the opening control
+                    params = {k: v for k, v in params.items() if k not in ("query", "metric")}
+                    params["control"] = "toast" if params.get("control") != "toast" else "button"
+                    params["icon"] = "bell" if params["control"] == "toast" else params.get("icon")
+                    params["after"] = _first_phrase(f.get("body") or f["title"], 3, 18)
+                chain = {"in": params.get("label", ""), "out": params.get("after", "")}
+            else:   # statement: the use case's outcome as giant type; its accent icon carries the object
+                f = feats[row["use"] % len(feats)]
+                lines_use = [_first_phrase(f.get("body") or f["title"], 3, 22)]
+            if lines_use:
+                tpl = "kinetic_sentence"
+                params = {"lines": lines_use, "emphasis": _emphasis_for_lines(lines_use, lang), "style": style_k,
+                          "size": "huge"}
+                if row["beat"] != "hook":
+                    params["chain"] = True
+                    chain = {"in": "", "out": ""}
         elif arch == "kinetic_hook" and i == 0:
             size_k = "huge" if float(comp.get("max_text_h_frac") or 0) >= 0.16 else "big"
             lines_use = [_first_phrase(x, 3 if size_k == "huge" else 6, 22 if size_k == "huge" else 44) for x in hook_lines[:3]]
@@ -988,6 +1074,8 @@ def direct(
             "archetype": arch,
             "polarity": pol,
             "ref_paced": True,
+            **({k: row[k] for k in ("beat", "use", "stage") if row.get(k) is not None}),
+            **({"chain": chain} if chain is not None else {}),
             **({"asset_path": shot_asset_path} if shot_asset_path else {}),
             "start": round(t_cursor, 4),
             "dur": round(d, 4),
@@ -1006,7 +1094,7 @@ def direct(
         t_cursor += d
 
     # Pass 2: Build gaze-guided continuity graph & persistent protagonist cursor arc
-    plan_continuity(out_shots, size=size)
+    plan_continuity(out_shots, size=size, beat_s=60.0 / eff_bpm if story == "beats" else None)
 
     board_theme = {
         "bg": base_theme["bg"],
@@ -1043,6 +1131,7 @@ def direct(
         "duration": round(t_cursor, 4),
         "bpm": eff_bpm,
         "beat": round(60.0 / eff_bpm, 4),
+        **({"story": "beats"} if story == "beats" else {}),
         "actor_enabled": True,
         "theme": board_theme,
         "read": read,

@@ -163,7 +163,7 @@ def test_director_eliminates_static_screenshot_monotony_and_builds_continuity_gr
         "screenshots": [],
     }
     product = ingest_user_assets(product, prod_dir, assets=[ui_path])
-    board = direct(product, _multi_shot_blueprint(10), size=(1920, 1080), fps=30, root=prod_dir)
+    board = direct(product, _multi_shot_blueprint(10), size=(1920, 1080), fps=30, root=prod_dir, story="reference")
 
     shots = board["shots"]
     assert board["actor_enabled"] is True
@@ -386,3 +386,166 @@ def test_stitch_scenes_continuity_produces_smooth_mp4(tmp_path: Path) -> None:
     finally:
         cap.release()
     assert ok and n >= 36 and mid.std() > 4.0
+
+
+_THEME = {
+    "bg": "#0d0d0f", "fg": "#f5f6f7", "primary": "#10b981", "accent": "#34d399",
+    "muted": "rgba(245,246,247,0.66)", "surface": "rgba(255,255,255,0.07)", "line": "rgba(245,246,247,0.14)",
+    "font_heading": "Pretendard", "font_body": "Pretendard", "heading_weight": 700,
+    "background": "mesh", "grain": 0.0, "drift": 0.8, "lang": "ko",
+}
+
+_FOCUS = [
+    {"control": "button", "label": "롤백 실행", "after": "완료", "caption": "4초 안에 이전 버전으로 복구", "icon": "bolt"},
+    {"control": "search", "label": "분산 로그 탐색", "query": "결제 지연 구간 검색", "after": "지연 구간", "caption": "원하는 로그를 바로 찾기", "icon": "search"},
+    {"control": "toggle", "label": "자동 스케일링과 무중단 배포 활성화", "after": "켜짐", "caption": "트래픽에 맞춰 자동 확장", "icon": "check"},
+    {"control": "metric", "label": "응답 지연", "after": "p99 지연", "metric": {"value": 1.8, "suffix": "ms"}, "caption": "리전별 지연을 실시간 추적", "icon": "chart"},
+    {"control": "toast", "label": "경보 전송", "after": "슬랙에 즉시 알림", "caption": "장애를 팀에 바로 공유", "icon": "bell"},
+]
+
+
+def _focus_board(canvas_size: tuple[int, int], shots: list[dict]) -> dict:
+    t = 0.0
+    for s in shots:
+        s["start"] = t
+        t += s["dur"]
+    return {"size": list(canvas_size), "fps": 30, "duration": round(t, 4), "bpm": 120, "beat": 0.5,
+            "actor_enabled": True, "product": {"name": "클라우드펄스", "language": "ko"}, "theme": _THEME, "shots": shots}
+
+
+@pytest.mark.browser
+@pytest.mark.parametrize("canvas_size", [(960, 540), (540, 540), (540, 960)])
+def test_ux_focus_controls_render_qc_clean(tmp_path: Path, canvas_size: tuple[int, int]) -> None:
+    from playwright.sync_api import sync_playwright
+    from keepframe.launch.render import _open
+
+    shots = [{"id": f"s{i + 1}", "template": "ux_focus", "dur": 2.0, "in": "cut", "td": 0.0,
+              "actor": {"active": True, "enter": i == 0, "persist_in": i > 0, "persist_out": i < 4, "retire": i == 4},
+              "params": p} for i, p in enumerate(_FOCUS)]
+    board = _focus_board(canvas_size, shots)
+    tag = f"{canvas_size[0]}x{canvas_size[1]}"
+    html_path = compose(board, tmp_path / f"focus_{tag}.html")
+    issues = qc.layout(html_path, canvas_size, 30, board["duration"])
+    bad = [d for d in issues if d["code"] in ("unknown_template", "shot_failed", "unsafe", "overlap", "small")]
+    assert not bad, f"QC defects on {tag}: {bad}"
+
+    with sync_playwright() as pw:
+        browser, page = _open(pw, html_path, canvas_size, True)
+        try:
+            widths = []
+            for s in shots:
+                page.evaluate("f => window.__seek(f)", (s["start"] + s["dur"] * 0.7) * 30)
+                widths.append(page.evaluate("""id => {
+                    const st = document.getElementById('stage').getBoundingClientRect();
+                    const n = document.querySelector('#' + id + ' .fx-control');
+                    if (!n) return 0;
+                    const r = n.getBoundingClientRect();
+                    return r.width / Math.min(st.width, st.height);
+                }""", s["id"]))
+            msgs = page.evaluate("() => window.__messages")
+        finally:
+            browser.close()
+    assert not msgs, f"runtime messages on {tag}: {msgs}"
+    assert all(w >= 0.40 for w in widths), f"controls too small on {tag}: {widths}"
+
+
+@pytest.mark.browser
+@pytest.mark.parametrize("canvas_size", [(960, 540), (540, 540), (540, 960)])
+def test_object_morph_bridges_exit_to_entry_with_label(tmp_path: Path, canvas_size: tuple[int, int]) -> None:
+    from playwright.sync_api import sync_playwright
+    from keepframe.launch.render import _open
+
+    morph = lambda frm, to: {"mode": "object_morph", "anchor": [0.5, 0.5], "cursor_handoff": False, "bridge_s": 0.5,
+                             "object": {"from_label": frm, "to_label": to}}
+    shots = [
+        {"id": "s1", "template": "kinetic_sentence", "dur": 2.0, "in": "cut", "td": 0.0,
+         "params": {"lines": ["Search dense vectors"], "size": "huge", "chain": True}},
+        {"id": "s2", "template": "ux_focus", "dur": 2.0, "in": "cut", "td": 0.0, "continuity": morph("", "롤백 실행"),
+         "actor": {"active": True, "enter": True, "persist_out": True}, "params": dict(_FOCUS[0])},
+        {"id": "s3", "template": "ux_focus", "dur": 2.0, "in": "cut", "td": 0.0, "continuity": morph("완료", "경보 전송"),
+         "actor": {"active": True, "persist_in": True, "retire": True}, "params": dict(_FOCUS[4])},
+    ]
+    board = _focus_board(canvas_size, shots)
+    tag = f"{canvas_size[0]}x{canvas_size[1]}"
+    html_path = compose(board, tmp_path / f"morph_{tag}.html")
+    issues = qc.layout(html_path, canvas_size, 30, board["duration"])
+    bad = [d for d in issues if d["code"] in ("unknown_template", "shot_failed", "cursor_jump", "unsafe", "overlap", "small")]
+    assert not bad, f"QC defects on {tag}: {bad}"
+
+    js_box = """sel => { const st = document.getElementById('stage').getBoundingClientRect();
+        const n = document.querySelector(sel); if (!n) return null; const r = n.getBoundingClientRect();
+        const cs = getComputedStyle(n);
+        return {cx: r.left - st.left + r.width / 2, cy: r.top - st.top + r.height / 2,
+                vis: cs.visibility !== 'hidden' ? +cs.opacity : 0, text: n.textContent}; }"""
+    with sync_playwright() as pw:
+        browser, page = _open(pw, html_path, canvas_size, True)
+        try:
+            # huge type + accent icon stays on the canvas while it pans
+            for fr in (0.2, 0.5, 0.74):
+                page.evaluate("f => window.__seek(f)", shots[0]["dur"] * fr * 30)
+                x0, x1 = page.evaluate("""() => { const st = document.getElementById('stage').getBoundingClientRect();
+                    const r = document.querySelector('#s1 .k-sentence').getBoundingClientRect();
+                    return [r.left - st.left, r.right - st.left]; }""")
+                assert x0 >= -1 and x1 <= canvas_size[0] + 1, f"{tag}: huge line off canvas at {fr}: {x0:.0f}..{x1:.0f}"
+            for prev, cur in ((shots[0], shots[1]), (shots[1], shots[2])):
+                t0, lab = cur["start"] - 0.5, cur["continuity"]["object"]["to_label"]
+                seek = lambda t: page.evaluate("f => window.__seek(f)", t * 30)
+                seek(t0)
+                src = page.evaluate(js_box, f"#{prev['id']} " + (".k-accent" if prev["template"] == "kinetic_sentence" else ".fx-chip, #" + prev["id"] + " .fx-control"))
+                seek(t0 + 0.5)
+                dst = page.evaluate(js_box, f"#{cur['id']} .fx-control")
+                seek(t0 + 0.25)
+                fits = page.evaluate("""() => [...document.querySelectorAll('.bridge-obj')].filter(c =>
+                    getComputedStyle(c).visibility !== 'hidden').every(c => [...c.querySelectorAll('i')].every(i =>
+                    i.getBoundingClientRect().width <= c.getBoundingClientRect().width + 1))""")
+                assert fits, f"{tag} {cur['id']}: bridge label wider than the object"
+                mid = page.evaluate("""() => { const st = document.getElementById('stage').getBoundingClientRect();
+                    for (const n of document.querySelectorAll('.bridge-obj')) { const cs = getComputedStyle(n);
+                      if (cs.visibility === 'hidden' || +cs.opacity < 0.05) continue; const r = n.getBoundingClientRect();
+                      return {cx: r.left - st.left + r.width / 2, cy: r.top - st.top + r.height / 2, vis: +cs.opacity}; }
+                    return null; }""")
+                assert mid and mid["vis"] > 0.5, f"{tag} {cur['id']}: bridge object not visible mid-morph: {mid}"
+                # distance of the mid-morph centre from the src→dst segment
+                ax, ay, bx, by = src["cx"], src["cy"], dst["cx"], dst["cy"]
+                L2 = max(1e-6, (bx - ax) ** 2 + (by - ay) ** 2)
+                u = min(1.0, max(0.0, ((mid["cx"] - ax) * (bx - ax) + (mid["cy"] - ay) * (by - ay)) / L2))
+                off = float(np.hypot(mid["cx"] - (ax + u * (bx - ax)), mid["cy"] - (ay + u * (by - ay))))
+                assert off < canvas_size[0] * 0.12, f"{tag} {cur['id']}: morph off path by {off:.0f}px"
+                seek(t0 + 0.45)
+                labels = page.evaluate("""() => [...document.querySelectorAll('.bridge-obj')].map(c => {
+                    const cs = getComputedStyle(c); if (cs.visibility === 'hidden' || +cs.opacity < 0.05) return null;
+                    const f = c.querySelector('.bo-from'), t = c.querySelector('.bo-to');
+                    return {from: +getComputedStyle(f).opacity, to: +getComputedStyle(t).opacity, text: t.textContent}; }).filter(Boolean)""")
+                assert labels and labels[0]["to"] > labels[0]["from"] and labels[0]["text"] == lab, f"{tag} {cur['id']}: {labels}"
+                seek(t0 + 0.6)
+                assert page.evaluate("""() => [...document.querySelectorAll('.bridge-obj')].every(c => {
+                    const cs = getComputedStyle(c); return cs.visibility === 'hidden' || +cs.opacity < 0.05; })""")
+            msgs = page.evaluate("() => window.__messages")
+        finally:
+            browser.close()
+    assert not msgs, f"runtime messages on {tag}: {msgs}"
+
+
+@pytest.mark.browser
+def test_masked_word_reveal_is_not_an_overlap(tmp_path: Path) -> None:
+    """A wrapped caption whose words rise inside .wm masks never collides on screen; QC must not call it overlap."""
+    from playwright.sync_api import sync_playwright
+    from keepframe.launch.render import _open
+
+    png = tmp_path / "ui.png"
+    cv2.imwrite(str(png), np.full((720, 1280, 3), 40, np.uint8))
+    shots = [{"id": "s1", "template": "ui_plane", "dur": 2.0, "in": "cut", "td": 0.0,
+              "params": {"shot": {"path": png.as_uri(), "w": 1280, "h": 720},
+                         "caption": "Sub-millisecond index updates at scale"}}]
+    board = _focus_board((540, 960), shots)
+    html_path = compose(board, tmp_path / "plane.html")
+    with sync_playwright() as pw:
+        browser, page = _open(pw, html_path, (540, 960), True)
+        try:
+            hits = []
+            for f in range(0, 40, 2):
+                page.evaluate("f => window.__seek(f)", f)
+                hits += [d for d in page.evaluate("() => window.__qc()")["issues"] if d["code"] == "overlap"]
+        finally:
+            browser.close()
+    assert not hits, hits

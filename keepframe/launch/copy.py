@@ -42,6 +42,7 @@ SLOTS = {
     "ux_carousel_3d": {"title": 30},
     "kinetic_sentence": {"lines": 44, "emphasis": 16}, "macro_ui": {"text": 40}, "orbs": {"text": 40},
     "network": {"nodes": 18, "caption": 60},
+    "ux_focus": {"label": 22, "after": 18, "caption": 44, "query": 32},
 }
 
 
@@ -72,6 +73,15 @@ PURPOSE = {
     "ux_exploded_3d": "3D Z-axis exploded UI layer stack: 'title' names the capability, 'trigger' is the action module clicked, 'body' states the outcome",
     "ux_tactile_3d": "macro 3D tactile hardware switch flip between 'lead' and 'tail', with 'sub' supporting promise",
     "ux_carousel_3d": "3D cylindrical spatial screen carousel showcasing capabilities: 'title' frames the workflow",
+    "ux_focus": "one large UI control used once: 'label' is the control's text before the click, 'after' its state after "
+                "(2 words max), 'caption' one line on what that use case achieves, 'query' what the user types",
+}
+
+# Story-beat purposes override the template purpose (spec 2026-12-21 §1): the same template plays different roles.
+BEAT_PURPOSE = {
+    "hook": "the problem the viewer has today, in their words; never the product name; 'lines' build to the pain",
+    "turn": "the turn: the product's name or its promise in 1-4 words",
+    "statement": "the outcome of the use case just shown, as one short line (<= 6 words)",
 }
 
 
@@ -120,7 +130,7 @@ def request(board: dict, product: dict, prompt: str = "") -> list[dict]:
         if s["template"] == "features":
             cur["items"] = [{"title": i.get("title"), "body": i.get("body")} for i in s["params"].get("items", [])]
         # reading time 0.35 s/word (docs/research/.../pro-craft.md rule 1): short shots get fewer words
-        want[s["id"]] = {"template": s["template"], "purpose": PURPOSE.get(s["template"], ""), "limits_chars": slots,
+        want[s["id"]] = {"template": s["template"], "purpose": BEAT_PURPOSE.get(s.get("stage") or s.get("beat")) or PURPOSE.get(s["template"], ""), "limits_chars": slots,
                          "max_words_on_screen": max(2, int(s["dur"] / 0.35)), "slots": sorted(cur)}
         if s["template"] == "kinetic_sentence":   # huge type is read 1-3 words at a time (Codex: "just" / "Your idea")
             want[s["id"]]["max_words_per_line"] = 2 if s["params"].get("size") == "huge" else 6

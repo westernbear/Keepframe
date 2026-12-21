@@ -211,11 +211,12 @@ def prompt_text(product: dict) -> str:
 
 def board(product: dict, style: dict | None = None, *, size=(1920, 1080), fps: int = 30,
           duration: float | None = None, root: Path | None = None, read: dict | None = None,
-          blueprint: dict | None = None, brief: dict | None = None, bpm: float | None = None) -> dict:
+          blueprint: dict | None = None, brief: dict | None = None, bpm: float | None = None,
+          story: str = "beats") -> dict:
     if blueprint and blueprint.get("shots"):
         from .director import direct
         return direct(product, blueprint, size=size, fps=fps, duration=duration, root=root,
-                      read=read, brief=brief, bpm=bpm)
+                      read=read, brief=brief, bpm=bpm, story=story)
     root = Path(root or ".")
     read = read or {}
     motifs = set(read.get("motifs") or [])
