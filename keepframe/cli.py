@@ -38,6 +38,9 @@ def _render_project(a) -> int:
         out_dir.mkdir(parents=True, exist_ok=True)
         scene_rows: list[dict] = []
         clip_paths: list[Path] = []
+        frame_dirs: list[Path] = []
+        loaded_scenes: list = []
+        transitions_out: list[dict | None] = []
         clip_durs: list[float] = []
         all_passed = True
         for ref_item in proj.scenes:
@@ -62,6 +65,10 @@ def _render_project(a) -> int:
             })
             if a.mp4 and res.mp4 is not None:
                 clip_paths.append(res.mp4)
+                fdir = sc_out / "frames" / "frames"
+                frame_dirs.append(fdir if fdir.is_dir() else res.mp4)
+                loaded_scenes.append(sc)
+                transitions_out.append(ref_item.transition_out)
                 clip_durs.append(sc.frames / sc.fps)
         mp4_out = None
         if a.mp4 and clip_paths:
@@ -81,6 +88,16 @@ def _render_project(a) -> int:
                     "-i", str(concat_list), "-c:v", "libx264", "-pix_fmt", "yuv420p", "-crf", "16",
                     "-movflags", "+faststart", str(mp4_out),
                 ], check=True)
+            elif a.transition in ("continuity", "portal", "spatial"):
+                from .render.stitch import stitch_scenes_continuity
+                stitch_scenes_continuity(
+                    loaded_scenes,
+                    frame_dirs,
+                    transitions_out,
+                    mp4_out,
+                    mode_override=a.transition,
+                    transition_s=float(a.transition_s),
+                )
             else:
                 fade_s = min(float(a.transition_s), 0.4 * min(clip_durs))
                 fps_val = float(scene_rows[0]["fps"]) if scene_rows else 30.0
@@ -186,8 +203,8 @@ def _build_parser() -> argparse.ArgumentParser:
     rp.add_argument("--project", required=True)
     rp.add_argument("--out", required=True)
     rp.add_argument("--mp4", action="store_true")
-    rp.add_argument("--transition", choices=["cut", "fade"], default="fade")
-    rp.add_argument("--transition-s", type=float, default=0.25)
+    rp.add_argument("--transition", choices=["cut", "fade", "continuity", "portal", "spatial"], default="continuity")
+    rp.add_argument("--transition-s", type=float, default=0.35)
     po = sub.add_parser("polish", help="deterministic quality checks on a scene")
     po.add_argument("--scene", required=True); po.add_argument("--out", default=None)
     ec = sub.add_parser("eval-create", help="synthetic creation gate")

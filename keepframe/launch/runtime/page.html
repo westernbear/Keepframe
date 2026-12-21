@@ -7,9 +7,23 @@
 html,body{margin:0;padding:0;background:#000;overflow:hidden}
 #stage{position:relative;width:var(--W);height:var(--H);background:var(--bg);overflow:hidden;color:var(--fg);
   font-family:var(--fb);-webkit-font-smoothing:antialiased;isolation:isolate}
-#bg,#shots,#overlay,#fx{position:absolute;inset:0;pointer-events:none}
+#bg,#shots,#bridge,#overlay,#actor,#fx{position:absolute;inset:0;pointer-events:none}
 #bg{overflow:hidden;z-index:0}
-#shots{z-index:1}#overlay{z-index:5}#fx{z-index:9}
+#shots{z-index:1}#bridge{z-index:4}#overlay{z-index:5}#actor{z-index:8}#fx{z-index:9}
+.bridge-card{position:absolute;left:0;top:0;box-sizing:border-box;background:var(--surface);border:1.5px solid color-mix(in srgb,var(--primary) 55%,var(--line));
+  box-shadow:0 calc(36px * var(--U)) calc(96px * var(--U)) rgba(0,0,0,.48),0 0 calc(42px * var(--U)) color-mix(in srgb,var(--primary) 28%,transparent),inset 0 1px 0 rgba(255,255,255,.32);
+  backdrop-filter:blur(calc(14px * var(--U)));opacity:0;visibility:hidden;will-change:transform,width,height,opacity,border-radius}
+.gl-view{position:absolute;inset:0;width:100%;height:100%;display:block;pointer-events:none}
+.anamorphic-flare{position:absolute;left:0;top:0;width:calc(520px * var(--U));height:calc(4px * var(--U));margin:calc(-2px * var(--U)) 0 0 calc(-260px * var(--U));
+  background:linear-gradient(90deg,transparent 0%,color-mix(in srgb,var(--primary) 65%,#fff) 35%,#fff 50%,color-mix(in srgb,var(--accent) 65%,#fff) 65%,transparent 100%);
+  box-shadow:0 0 calc(26px * var(--U)) var(--primary),0 0 calc(8px * var(--U)) #fff;border-radius:999px;mix-blend-mode:screen;opacity:0;pointer-events:none;will-change:transform,opacity}
+.actor-cur{position:absolute;left:0;top:0;width:calc(42px * var(--U));height:calc(42px * var(--U));margin:calc(-3px * var(--U)) 0 0 calc(-5px * var(--U));
+  transform-origin:14% 12%;filter:drop-shadow(0 calc(6px * var(--U)) calc(14px * var(--U)) rgba(0,0,0,.48));opacity:0;visibility:hidden;will-change:transform,opacity}
+.actor-cur svg{position:absolute;inset:0;width:100%;height:100%;display:block}
+.actor-ripple{position:absolute;left:0;top:0;width:calc(48px * var(--U));height:calc(48px * var(--U));margin:calc(-24px * var(--U)) 0 0 calc(-24px * var(--U));
+  border-radius:50%;border:calc(3px * var(--U)) solid var(--primary);box-shadow:0 0 calc(20px * var(--U)) var(--primary);opacity:0;will-change:transform,opacity}
+.actor-trail{position:absolute;left:0;top:0;width:calc(28px * var(--U));height:calc(28px * var(--U));margin:calc(-14px * var(--U)) 0 0 calc(-14px * var(--U));
+  border-radius:50%;background:radial-gradient(circle,color-mix(in srgb,var(--primary) 65%,transparent) 0%,transparent 72%);filter:blur(calc(6px * var(--U)));opacity:0;will-change:transform,opacity}
 .blob{position:absolute;left:25%;top:20%;width:70%;height:90%;opacity:{{BLOB_OPACITY}};filter:blur(calc(60px * var(--U)))}
 .gridlines{position:absolute;inset:-2px;background-image:linear-gradient(var(--line) 1px,transparent 1px),linear-gradient(90deg,var(--line) 1px,transparent 1px);
   background-size:calc(96px * var(--U)) calc(96px * var(--U));mask-image:radial-gradient(ellipse at center,#000 20%,transparent 75%)}
@@ -120,8 +134,9 @@ html,body{margin:0;padding:0;background:#000;overflow:hidden}
 </style>
 <script>{{GSAP_JS}}</script>
 <script>{{CUSTOMEASE_JS}}</script>
+<script>{{THREE_JS}}</script>
 </head><body>
-<div id="stage" class="{{ORIENT}}"><div id="bg"></div><div id="shots"></div><div id="overlay"></div>
+<div id="stage" class="{{ORIENT}}"><div id="bg"></div><div id="shots"></div><div id="bridge"></div><div id="overlay"></div><div id="actor"></div>
 <div id="fx"><div class="vignette"></div><canvas id="grain" width="{{GRAIN_W}}" height="{{GRAIN_H}}"></canvas></div></div>
 <script>window.__messages = []; window.BOARD = {{BOARD_JSON}};</script>
 <script>{{RUNTIME_JS}}</script>

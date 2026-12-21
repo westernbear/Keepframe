@@ -37,8 +37,22 @@
 .m-dof-icon svg{width:55%;height:55%}
 .m-dof-title{font-family:var(--fh);font-weight:var(--hw);font-size:calc(50px*var(--U));letter-spacing:-.02em;color:var(--fg);line-height:1.12}
 .m-dof-body{margin-top:calc(16px*var(--U));font-size:calc(26px*var(--U));line-height:1.5;color:var(--muted)}
-.m-dof-skel{margin-top:calc(36px*var(--U));display:flex;flex-direction:column;gap:calc(13px*var(--U))}
-.m-dof-bar{height:calc(11px*var(--U));border-radius:99px;background:var(--line)}
+.m-dof-skel{margin-top:calc(30px*var(--U));display:flex;flex-direction:column;gap:calc(12px*var(--U))}
+.m-dof-bar{height:calc(10px*var(--U));border-radius:99px;background:var(--line);overflow:hidden}
+.m-dof-fill{height:100%;width:100%;background:linear-gradient(90deg,var(--primary),var(--accent));transform-origin:0 50%}
+.m-grid-wrap{width:min(calc(1280px*var(--U)),86vw);display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:calc(22px*var(--U))}
+#stage.portrait .m-grid-wrap{grid-template-columns:1fr;width:86vw}
+.m-gcard{position:relative;display:flex;align-items:center;gap:calc(18px*var(--U));padding:calc(24px*var(--U)) calc(26px*var(--U));
+  border-radius:calc(18px*var(--U));background:var(--surface);border:1.5px solid var(--line);
+  box-shadow:0 calc(24px*var(--U)) calc(56px*var(--U)) rgba(0,0,0,.3);will-change:transform,opacity}
+.m-gcard.is-pick{border-color:var(--primary);background:color-mix(in srgb,var(--primary) 12%,var(--surface));
+  box-shadow:0 0 calc(36px*var(--U)) color-mix(in srgb,var(--primary) 32%,transparent),0 calc(26px*var(--U)) calc(60px*var(--U)) rgba(0,0,0,.38)}
+.m-gico{width:calc(56px*var(--U));height:calc(56px*var(--U));border-radius:calc(15px*var(--U));background:var(--primary);color:#fff;
+  display:flex;align-items:center;justify-content:center;flex:none}
+.m-gico svg{width:56%;height:56%}
+.m-gtxt{display:flex;flex-direction:column;gap:calc(6px*var(--U));min-width:0;text-align:left}
+.m-gtitle{font-family:var(--fh);font-weight:700;font-size:calc(28px*var(--U));color:var(--fg);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.m-gbody{font-size:calc(23px*var(--U));color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .m-dof-ring{position:absolute;inset:calc(-10px*var(--U));border:calc(3px*var(--U)) solid var(--primary);
   border-radius:calc(var(--radius) + 12px*var(--U));box-shadow:0 0 calc(30px*var(--U)) var(--primary);opacity:0;pointer-events:none}
 .m-type-wrap{position:relative;text-align:left;font-family:var(--fh);font-weight:var(--hw);letter-spacing:-.03em;line-height:1.12;color:var(--fg);white-space:nowrap}
@@ -149,9 +163,17 @@
       if (String(it.title || "").length > 13) title.style.fontSize = KF.px(PORTRAIT ? 40 : 44);
       if (it.body) el("div", "m-dof-body", card, esc(it.body));
       const skel = el("div", "m-dof-skel", card);
-      [82, 58, 70].forEach(w => { const bar = el("div", "m-dof-bar", skel); bar.style.width = w + "%"; });
+      [0.88, 0.64].forEach((wFrac, bi) => {
+        const bar = el("div", "m-dof-bar", skel);
+        const fill = el("div", "m-dof-fill", bar);
+        sub.fromTo(fill, {scaleX: 0.2}, {scaleX: wFrac, duration: 0.75, ease: "kfOut"}, 0.16 + i * 0.08 + bi * 0.10);
+      });
       cards.push(card);
     });
+    if (c.actorActive) {
+      c.way({x: W * 0.5, y: H * 0.5, t: clamp(c.dur * 0.68, 0.55, c.dur - 0.20), action: "click", cursor: "hand",
+        box: {x: (W - cardW) * 0.5, y: (H - cardH) * 0.5, w: cardW, h: cardH, r: 18 * U}});
+    }
     const STEP = 0.65, MOVE = 0.42;
     const startIdx = list.length > 2 ? 1 : 0;
     const focusCount = Math.max(1, Math.min(list.length - startIdx, Math.floor(c.dur / STEP) || 1));
@@ -232,6 +254,47 @@
     blink(sub, caret, 0, c.dur);
     for (let i = 2; i < text.length; i += 3) c.ev(start + i * charDur, "type", -10, 0);
     KF.drift(sub, cam, c.dur, 0.05, 0.25);   // camera glide: studio films move the whole frame (prometrics)
+    return sub;
+  };
+
+  KF.SHOTS.grid_reveal = (root, p, c) => {
+    showAtZero(root, c);
+    const sub = gsap.timeline();
+    const dur = Math.max(0.9, c.dur || 2.0);
+    const cam = el("div", "cam center", root);
+    let head = null;
+    if (p.title) {
+      head = KF.words(cam, p.title, "h2 above");
+    }
+    const wrap = el("div", "m-grid-wrap", cam);
+    const items = (Array.isArray(p.items) && p.items.length ? p.items : [{title: p.title || "", icon: "spark"}]).slice(0, PORTRAIT ? 3 : 4);
+    const cards = items.map(it => {
+      const card = el("div", "m-gcard", wrap);
+      el("div", "m-gico", card, KF.icon(it.icon || "spark"));
+      const tbox = el("div", "m-gtxt", card);
+      el("div", "m-gtitle", tbox, esc(it.title || ""));
+      if (it.body) el("div", "m-gbody", tbox, esc(it.body));
+      return card;
+    });
+    const pickCard = cards[0];
+    const tPick = clamp(dur * 0.62, 0.45, dur - 0.18);
+    c.shell(wrap);
+    if (pickCard && c.actorActive) {
+      c.way({node: pickCard, t: tPick, action: "click", cursor: "hand"});
+    }
+    if (head) KF.revealWords(sub, head, 0.02, {dur: 0.48});
+    cards.forEach((card, i) => {
+      const t = 0.08 + i * 0.08;
+      sub.fromTo(card, {opacity: 0, y: 28 * U, scale: 0.94}, {opacity: 1, y: 0, scale: 1, duration: 0.44, ease: "kfOut"}, t);
+      c.ev(t + 0.04, "pop", -10, (i % 2 ? 0.25 : -0.25));
+    });
+    const st = {on: 0};
+    sub.fromTo(st, {on: 0}, {on: 1, duration: 0.02, ease: "none"}, tPick);
+    if (pickCard) {
+      sub.to(pickCard, {scale: 1.03, duration: 0.24, ease: "back.out(1.7)", immediateRender: false}, tPick);
+      after.push(() => pickCard.classList.toggle("is-pick", st.on >= 0.5));
+    }
+    KF.drift(sub, cam, dur, 0.02, 0.35);
     return sub;
   };
 

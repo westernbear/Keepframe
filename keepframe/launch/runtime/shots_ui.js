@@ -393,7 +393,12 @@
         return [(cx - region[0]) * scale, (cy - region[1]) * scale];
       };
 
-      const wantCursor = doType || !!(focusBox && inter(focusBox, region));
+      const toScreenPt = (x, y) => [
+        W / 2 + camFinal.z * ((wrapL + x) - W / 2) + camFinal.x,
+        H / 2 + camFinal.z * ((wrapT + y) - H / 2) + camFinal.y,
+      ];
+      c.shell({x: wrapL, y: wrapT, w: dispW, h: dispH, cx: wrapL + dispW / 2, cy: wrapT + dispH / 2, r: 16 * U});
+      const wantCursor = !c.actorActive && (doType || !!(focusBox && inter(focusBox, region)));
       let cursor = null, ripple = null;
       if (wantCursor) {
         cursor = el("div", "cursor", wrap, KF.CURSOR);
@@ -424,8 +429,13 @@
         if (doType) {
           const pt = [(inpNode.box[0] - region[0]) * scale + Math.max(16 * U, inpNode.box[2] * scale * 0.07),
                       (inpNode.box[1] + inpNode.box[3] / 2 - region[1]) * scale];
-          moveCursor(pt, S.clickInT - 0.7, 0.48, true);
-          clickAt(S.clickInT, pt);
+          if (c.actorActive) {
+            const spt = toScreenPt(pt[0], pt[1]);
+            c.way({x: spt[0], y: spt[1], t: S.clickInT, action: "click", cursor: "arrow"});
+          } else {
+            moveCursor(pt, S.clickInT - 0.7, 0.48, true);
+            clickAt(S.clickInT, pt);
+          }
           const st = {n: 0};
           sub.fromTo(st, {n: 0}, {n: typeStr.length, duration: typeDur, ease: "none"}, S.typeStart);
           after.push(() => {
@@ -466,10 +476,15 @@
         if (showRows.length) c.ev(S.resStart + 0.05, "tick", -12, 0);
       }
 
-      if (focusBox && inter(focusBox, region) && cursor) {
+      if (focusBox && inter(focusBox, region) && (cursor || c.actorActive)) {
         const pt = specPt(focusBox);
-        moveCursor(pt, S.rowMoveStart, 0.45, !doType);
-        clickAt(S.clickRowT, pt);
+        if (c.actorActive) {
+          const spt = toScreenPt(pt[0], pt[1]);
+          c.way({x: spt[0], y: spt[1], t: S.clickRowT, action: "click", cursor: "hand"});
+        } else {
+          moveCursor(pt, S.rowMoveStart, 0.45, !doType);
+          clickAt(S.clickRowT, pt);
+        }
         if (hlEl) sub.fromTo(hlEl, {opacity: 0}, {opacity: 1, duration: 0.4, ease: "power2.out"}, S.clickRowT);
         if (caretNode && doType) sub.set(caretNode, {opacity: 0}, S.clickRowT);
         if (typeof p.label === "string" && p.label) {
@@ -541,7 +556,7 @@
             {scale: 1, opacity: 1, duration: 0.45, ease: "back.out(2)"}, S.labelT);
           c.ev(S.labelT, "pop", -7, 0.3);
         }
-        sub.to(cursor, {opacity: 0, duration: 0.3, ease: "power1.out", immediateRender: false},
+        if (cursor) sub.to(cursor, {opacity: 0, duration: 0.3, ease: "power1.out", immediateRender: false},
           Math.min(dur - 0.05, S.clickRowT + 0.45));
       } else if (cursor && doType) {
         sub.to(cursor, {opacity: 0, duration: 0.3, ease: "power1.out", immediateRender: false},

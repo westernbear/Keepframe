@@ -30,6 +30,16 @@ SLOTS = {
     "device3d": {"title": 40, "highlight": 16}, "spotlight": {"label": 26, "body": 70}, "layers": {},
     "ui_native": {"label": 26, "type": 40},
     "ui_clip": {"headline": 40, "label": 26, "highlight": 16},
+    "ui_interactive": {"title": 30, "label": 24, "body": 60, "highlight": 16},
+    "grid_reveal": {"title": 28},
+    "ux_workflow": {"title": 30, "body": 64, "trigger": 24, "toast": 48},
+    "ux_search_filter": {"title": 30, "body": 64, "query": 38},
+    "ux_telemetry": {"title": 30, "body": 64},
+    "ux_notify_sync": {"title": 30, "body": 64, "trigger": 24},
+    "ux_toggle_sentence": {"lead": 22, "tail": 24, "sub": 56},
+    "ux_exploded_3d": {"title": 30, "body": 64, "trigger": 24},
+    "ux_tactile_3d": {"lead": 22, "tail": 24, "sub": 56},
+    "ux_carousel_3d": {"title": 30},
     "kinetic_sentence": {"lines": 44, "emphasis": 16}, "macro_ui": {"text": 40}, "orbs": {"text": 40},
     "network": {"nodes": 18, "caption": 60},
 }
@@ -52,6 +62,16 @@ PURPOSE = {
                "tools from the product text, 'caption' one line about them",
     "ui_native": "the real product UI rebuilt and used: 'type' is what the user types into its input, 'label' names the feature", "spotlight": "one UI detail lit up, with a callout label and one line",
     "ui_clip": "live product video clip in a browser frame: 'headline' states what is shown, 'label' names the active workflow",
+    "ui_interactive": "interactive product UI hotspot: 'title' names the capability, 'label' is the clicked control badge, 'body' is one crisp benefit sentence",
+    "grid_reveal": "interactive capability grid where the cursor selects the primary card: 'title' frames the workflow",
+    "ux_workflow": "interactive workflow state change: 'trigger' is the action button clicked, 'title' names the feature, 'body' states the outcome, 'toast' confirms completion",
+    "ux_search_filter": "interactive search and filter workbench: 'query' is typed into search, 'title' names the capability, 'body' explains the result",
+    "ux_telemetry": "live interactive metrics/trace view scrubbed by cursor: 'title' names the metric/trace capability, 'body' states the performance benefit",
+    "ux_notify_sync": "real-time event dispatch to notification channels: 'trigger' names the event, 'title' and 'body' explain the instant sync/alert",
+    "ux_toggle_sentence": "bold statement with an inline interactive UI toggle switch between 'lead' and 'tail', plus 'sub' supporting line",
+    "ux_exploded_3d": "3D Z-axis exploded UI layer stack: 'title' names the capability, 'trigger' is the action module clicked, 'body' states the outcome",
+    "ux_tactile_3d": "macro 3D tactile hardware switch flip between 'lead' and 'tail', with 'sub' supporting promise",
+    "ux_carousel_3d": "3D cylindrical spatial screen carousel showcasing capabilities: 'title' frames the workflow",
 }
 
 
@@ -148,7 +168,9 @@ def apply(board: dict, answer: dict, product: dict | None = None) -> list[dict]:
             if isinstance(s["params"].get(k), list) and not isinstance(v, list):
                 # a list slot never becomes a string (the runtime iterates it); "a ? b ? c" is a list in disguise
                 v = [x.strip() for x in re.split(r"\s[??|;]\s|\s?[??]\s?|;\s", v) if x.strip()] if isinstance(v, str) else None
-            if v and source and k in ("answer", "results", "label", "body") and s["template"] in ("prompt", "stat", "ui_native"):
+            if v and source and k in ("answer", "results", "label", "body", "toast", "query") and s["template"] in (
+                "prompt", "stat", "ui_native", "ui_interactive", "ux_workflow", "ux_search_filter", "ux_telemetry", "ux_notify_sync", "ux_exploded_3d"
+            ):
                 vs = v if isinstance(v, list) else [v]
                 ok = [x for x in vs if _grounded(x, source)]
                 if len(ok) < len(vs):

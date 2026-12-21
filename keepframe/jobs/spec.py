@@ -13,6 +13,9 @@ JOB_ARG_KEYS: dict[str, frozenset[str]] = {
     "export": frozenset({"project_root", "plan_id", "plan_digest", "scene_relative", "snapshot", "stage_manifest",
                          "stage_manifest_sha256", "scene", "html", "out", "mp4", "frames", "package_root",
                          "lottie_plan_id", "execution_id"}),
+    "launch": frozenset({"project_id", "workspace", "out_dir", "ref", "url", "prompt", "brand_color",
+                         "size", "fps", "duration", "samples", "sound", "ocr_ref", "gpu",
+                         "logo", "assets", "music", "board_path", "reuse"}),
 }
 
 
@@ -28,6 +31,8 @@ def validate_job_args(kind: str, args: dict[str, Any]) -> None:
         required = {"video", "out_root", "start", "end"}
     elif kind == "render":
         required = {"scene", "html", "out"}
+    elif kind == "launch":
+        required = {"out_dir"}
     elif args.get("lottie_plan_id"):
         required = {"project_root", "execution_id"}
     else:

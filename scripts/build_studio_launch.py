@@ -833,6 +833,12 @@ def build_launch_project(
 
     _render_html_sprites(specs, css_fonts)
 
+    handoff_specs = [
+        {"mode": "portal_zoom", "anchor": [0.8125, 0.8519], "target_anchor": [0.50, 0.48], "cursor": True},
+        {"mode": "spatial_pan", "dir": "right", "anchor": [0.8677, 0.8389], "target_anchor": [0.1797, 0.5602], "cursor": True},
+        {"mode": "portal_zoom", "anchor": [0.8203, 0.3935], "target_anchor": [0.3802, 0.4120], "cursor": True},
+        {"mode": "portal_zoom", "anchor": [0.7823, 0.8852], "target_anchor": [0.50, 0.3611], "cursor": True},
+    ]
     scenes: list[tuple[Scene, tuple[int, int], dict | None]] = []
     cursor = 0
     ordered = [s1, s2, s3, s4, s5]
@@ -842,6 +848,7 @@ def build_launch_project(
         next_sc = ordered[i + 1] if i + 1 < len(ordered) else None
         tout = None
         if next_sc is not None:
+            hspec = handoff_specs[i] if i < len(handoff_specs) else {}
             tout = {
                 "from": sc.id,
                 "to": next_sc.id,
@@ -850,6 +857,7 @@ def build_launch_project(
                 "transition": "transition",
                 "score": 1.0,
                 "flow_consistency": 1.0,
+                **hspec,
             }
         scenes.append((sc, (start, end), tout))
         cursor = end + 1

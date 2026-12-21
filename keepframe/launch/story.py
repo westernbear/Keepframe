@@ -256,8 +256,10 @@ def board(product: dict, style: dict | None = None, *, size=(1920, 1080), fps: i
     plan: list[tuple[str, dict, float]] = []
     PRIO = {"title": 0, "ui_plane": 0, "logo": 0, "ui_hero": 1, "prompt": 1, "ui_zoom": 2, "features": 2, "stat": 3,
             "split": 3, "words": 4, "mobile": 4, "typewriter_hero": 0, "blur_title": 1, "cards_dof": 2, "flash": 3,
-            "device3d": 1, "layers": 2, "spotlight": 2, "ui_native": 0.5,
-            "kinetic_sentence": 0, "macro_ui": 1.5, "network": 2.5, "orbs": 3}   # rebuilt UI outranks screenshots
+            "device3d": 1, "layers": 2, "spotlight": 2, "ui_native": 0.5, "ui_interactive": 1.2,
+            "ux_exploded_3d": 1.25, "ux_tactile_3d": 1.5, "ux_carousel_3d": 1.8,
+            "ux_workflow": 1.3, "ux_search_filter": 1.3, "ux_telemetry": 1.4, "ux_notify_sync": 1.5, "ux_toggle_sentence": 1.6,
+            "kinetic_sentence": 0, "macro_ui": 1.5, "network": 2.5, "orbs": 3}   # rebuilt UI & interactive UX outrank static cards
     head = product.get("headline") or name
     hl = max(re.findall(r"[A-Za-z0-9가-힣]+", head) or [name], key=len)
     if motifs & {"narrative_text", "mixed_type"}:
@@ -340,6 +342,19 @@ def board(product: dict, style: dict | None = None, *, size=(1920, 1080), fps: i
             ref = shot_ref(shots_img[-1])
             plan.append(("split", {"title": _words(feats[0]["title"], 6), "body": _short(feats[0].get("body", ""), 12),
                                    "shot": ref, "crops": crops(Path(ref["_file"]))}, shot_len + 2 * beat))
+    else:
+        from .brief import detect_language, extract_stats
+        from .uxsim import build_ux_params, classify_feature, synthesize_features
+        lang_s = product.get("language") or detect_language(prompt_text(product))
+        ux_feats = synthesize_features(product, lang=lang_s)
+        ux_stats = list(product.get("stats") or []) or extract_stats(prompt_text(product))
+        used_ux: list[str] = []
+        for idx_u, uf in enumerate(ux_feats[:2]):
+            uk = classify_feature(uf, product, lang=lang_s, used_kinds=used_ux)
+            if uk == "ux_toggle_sentence":
+                uk = "ux_workflow" if "ux_workflow" not in used_ux else "ux_telemetry"
+            used_ux.append(uk)
+            plan.append((uk, build_ux_params(uk, uf, ux_feats, product, ux_stats, lang=lang_s, feat_idx=idx_u), max(shot_len, 6 * beat)))
     if feats and has("depth_of_field", calm) and len(feats) >= 3:   # calm references: one focus moving along a row (Raycast-like)
         plan.append(("cards_dof", {"items": [{"title": _words(f["title"], 3), "icon": _icon(f["title"] + " " + (f.get("body") or ""))}
                                              for f in (product.get("features") or [])[:7]]}, shot_len + 2 * beat))
@@ -403,6 +418,9 @@ def board(product: dict, style: dict | None = None, *, size=(1920, 1080), fps: i
         shots.append({"id": f"s{i + 1}", "template": tpl, "start": round(t, 4), "dur": round(d, 4), "in": tr,
                       "td": round(min(0.35, beat * 0.5), 4), "params": params})
         t += d
+    from .director import plan_continuity
+    plan_continuity(shots, size=size)
     return {"size": list(size), "fps": fps, "duration": round(t, 4), "bpm": bpm, "beat": round(beat, 4),
+            "actor_enabled": True,
             "theme": theme(product, style, read), "read": read, "product": {"name": name, "url": product.get("url"), "logo": product.get("logo")},
             "shots": shots, "style_source": (style or {}).get("video")}

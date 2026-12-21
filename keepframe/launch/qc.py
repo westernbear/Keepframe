@@ -32,8 +32,20 @@ def layout(html: Path, size, fps: float, duration: float, step_s: float = 0.25) 
                 if key not in found:
                     found[key] = {**d, "t": round(float(t), 2), "n": 0}
                 found[key]["n"] += 1
+        # Protagonist cursor continuity check across cursor_handoff transitions (no teleportation across cuts)
+        for shot_id, t_cut in _handoff_cuts(html):
+            if 2.0 / fps < t_cut < duration - 2.0 / fps:
+                page.evaluate("f => window.__seek(f)", float((t_cut - 1.0 / fps) * fps))
+                a0 = page.evaluate("() => window.__actorState ? window.__actorState() : null")
+                page.evaluate("f => window.__seek(f)", float((t_cut + 1.0 / fps) * fps))
+                a1 = page.evaluate("() => window.__actorState ? window.__actorState() : null")
+                if a0 and a1 and a0.get("visible") and a1.get("visible"):
+                    jump = float(np.hypot(float(a1["x"]) - float(a0["x"]), float(a1["y"]) - float(a0["y"])))
+                    if jump > float(size[0]) * 0.35:
+                        key = ("cursor_jump", shot_id, f"{round(jump, 1)}px")
+                        found[key] = {"code": "cursor_jump", "shot": shot_id, "txt": f"{round(jump, 1)}px", "t": round(t_cut, 2), "n": 2}
         browser.close()
-    out = [d for d in found.values() if d["n"] >= 2]
+    out = [d for d in found.values() if d["n"] >= 2 or d["code"] in ("unknown_template", "shot_failed", "cursor_jump")]
     # reading time (pro-craft rule 1): each shot's on-screen copy must be readable for max(1.2 s, 0.35 s/word);
     # measured as the time the shot's copy is fully visible (any text node at >= 90% opacity)
     by_shot: dict[str, float] = {}
@@ -51,6 +63,21 @@ def layout(html: Path, size, fps: float, duration: float, step_s: float = 0.25) 
     return out
 
 
+def _handoff_cuts(html: Path) -> list[tuple[str, float]]:
+    import json
+    import re
+    t = Path(html).read_text(encoding="utf-8")
+    m = re.search(r"window.BOARD = (\{.*?\});</script>", t, re.S)
+    if not m:
+        return []
+    b = json.loads(m.group(1).replace("<\\/", "</"))
+    cuts: list[tuple[str, float]] = []
+    for i, s in enumerate(b.get("shots") or []):
+        if i > 0 and (s.get("continuity") or {}).get("cursor_handoff"):
+            cuts.append((str(s.get("id") or f"s{i+1}"), float(s.get("start") or 0.0)))
+    return cuts
+
+
 def words_needed(html: Path) -> tuple[dict[str, int], set[str]]:
     """Words of copy per shot from the board embedded in the page (title/headline/caption/label/sub texts)."""
     import json
@@ -64,7 +91,10 @@ def words_needed(html: Path) -> tuple[dict[str, int], set[str]]:
     ref_paced = set()
     for s in b["shots"]:
         p = s.get("params", {})
-        txt = " ".join(str(p.get(k, "")) for k in ("text", "headline", "title", "caption", "label", "sub", "body", "tagline"))
+        if str(s.get("template") or "").startswith("ux_"):
+            txt = " ".join(str(p.get(k, "")) for k in ("title", "lead", "tail"))
+        else:
+            txt = " ".join(str(p.get(k, "")) for k in ("text", "headline", "title", "caption", "label", "sub", "body", "tagline"))
         out[s["id"]] = len(txt.split())
         if s.get("ref_paced"):
             ref_paced.add(s["id"])

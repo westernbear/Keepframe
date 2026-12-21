@@ -28,7 +28,11 @@ def _collect_strings(obj: Any) -> list[str]:
             out.append(s)
     elif isinstance(obj, dict):
         for k, v in obj.items():
-            if k in ("path", "poster", "frames", "logo", "shot", "clip", "ui", "theme", "motion", "icon", "style", "size", "accent"):
+            if k in (
+                "path", "poster", "frames", "logo", "shot", "clip", "ui", "theme", "motion", "icon",
+                "style", "size", "accent", "continuity", "actor", "focal_in", "focal_out", "control",
+                "chart_mode", "status_before", "status_after", "live_badge",
+            ):
                 continue
             out.extend(_collect_strings(v))
     elif isinstance(obj, list):
@@ -171,11 +175,20 @@ def verify_launch(
             cap.release()
 
     dead_air_ok = decodable and dead_air_frac <= 0.10
-    crit_codes = {"overlap", "unsafe", "small", "short_read"}
-    layout_crit_codes = {"overlap", "unsafe", "small"}
+    crit_codes = {"overlap", "unsafe", "small", "short_read", "unknown_template", "shot_failed", "cursor_jump"}
+    layout_crit_codes = {"overlap", "unsafe", "small", "unknown_template", "shot_failed", "cursor_jump"}
     qc_critical = sum(1 for item in (qc_issues or []) if isinstance(item, dict) and item.get("code") in crit_codes)
     qc_layout_critical = sum(1 for item in (qc_issues or []) if isinstance(item, dict) and item.get("code") in layout_crit_codes)
     layout_ok = qc_layout_critical == 0
+
+    shots_board = (board or {}).get("shots", []) if board else []
+    mid_shots = shots_board[1:-1] if len(shots_board) >= 3 else shots_board
+    pure_text_tpls = {"title", "typewriter_hero", "blur_title", "words", "flash", "kinetic_sentence", "logo"}
+    visual_ux_ratio = round(
+        sum(1 for s in mid_shots if s.get("template") not in pure_text_tpls) / max(1, len(mid_shots)),
+        4,
+    ) if mid_shots else 1.0
+    continuity_handoffs = sum(1 for s in shots_board[1:] if (s.get("continuity") or {}).get("cursor_handoff"))
 
     audio_info = _probe_audio(out_video) if decodable else {"has_audio": False, "lufs": None, "true_peak_dbtp": None}
     audio_ok = True
@@ -196,6 +209,8 @@ def verify_launch(
         "qc_critical": qc_critical,
         "qc_layout_critical": qc_layout_critical,
         "layout_ok": layout_ok,
+        "visual_ux_ratio": visual_ux_ratio,
+        "continuity_handoffs": continuity_handoffs,
         "audio": audio_info,
         "audio_ok": audio_ok,
     }

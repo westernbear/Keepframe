@@ -82,7 +82,12 @@ export function shotSummaryLabel(shot: LaunchShot): string {
   const p = shot.params || {}
   if (typeof p.headline === 'string' && p.headline) return p.headline
   if (typeof p.title === 'string' && p.title) return p.title
+  if (typeof p.lead === 'string' && typeof p.tail === 'string' && (p.lead || p.tail)) {
+    return `${p.lead} → ${p.tail}`.trim()
+  }
   if (typeof p.text === 'string' && p.text) return p.text
+  if (typeof p.trigger === 'string' && p.trigger) return p.trigger
+  if (typeof p.query === 'string' && p.query) return p.query
   if (typeof p.name === 'string' && p.name) return p.name
   if (Array.isArray(p.lines) && p.lines.length) return String(p.lines[0])
   if (Array.isArray(p.words) && p.words.length) return String(p.words.join(' '))

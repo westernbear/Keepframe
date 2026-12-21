@@ -144,8 +144,12 @@ def _publish(path: Path, data: bytes) -> None:
             os.link(name, path)
         except FileExistsError:
             pass
+        except PermissionError:
+            if not path.exists():
+                os.replace(name, path)
     finally:
-        name.unlink()
+        if name.exists():
+            name.unlink()
 
 def _freeze_frames(sd: Path) -> str:
     source = sd / "stages/frames.npy"
@@ -165,8 +169,12 @@ def _freeze_frames(sd: Path) -> str:
                 os.link(name, dst)
             except FileExistsError:
                 pass
+            except PermissionError:
+                if not dst.exists():
+                    os.replace(name, dst)
         finally:
-            name.unlink()
+            if name.exists():
+                name.unlink()
     return rel
 
 def mask_region(mask: np.ndarray, bbox) -> dict | None:

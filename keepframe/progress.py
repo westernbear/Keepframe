@@ -20,6 +20,17 @@ STAGES = (
     "report",
 )
 
+LAUNCH_STAGES = (
+    "ingest",
+    "blueprint",
+    "storyboard",
+    "qc",
+    "render",
+    "sound",
+    "verify",
+)
+VALID_STAGES = frozenset((*STAGES, *LAUNCH_STAGES))
+
 StageFn = Callable[[str, str | None], None]
 _on_stage: contextvars.ContextVar[StageFn | None] = contextvars.ContextVar("keepframe_stage", default=None)
 log = get("keepframe.analyze")
@@ -36,15 +47,16 @@ def reset_stage(token) -> None:
 def remaining_eta(stage: str, total: int | None) -> int | None:
     if not total:
         return total
-    if stage not in STAGES:
+    seq = STAGES if stage in STAGES else (LAUNCH_STAGES if stage in LAUNCH_STAGES else None)
+    if seq is None:
         return total
-    left = len(STAGES) - STAGES.index(stage)
-    return max(1, int(round(total * left / len(STAGES))))
+    left = len(seq) - seq.index(stage)
+    return max(1, int(round(total * left / len(seq))))
 
 
 def report_stage(name: str, detail: str | None = None) -> None:
-    if name not in STAGES:
-        raise ValueError(f"unknown stage {name!r}; stages are {', '.join(STAGES)}")
+    if name not in VALID_STAGES:
+        raise ValueError(f"unknown stage {name!r}; stages are {', '.join((*STAGES, *LAUNCH_STAGES))}")
     extra = f" {detail}" if detail else ""
     log.info("stage=%s%s", name, extra)
     fn = _on_stage.get()

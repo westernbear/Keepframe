@@ -75,6 +75,7 @@ def compose(board: dict, out_html: Path) -> Path:
         "FONTS": _font_faces(fams + extra_fams),   # serif + Hangul emphasis
         "GSAP_JS": (VENDOR / "gsap.min.js").read_text(encoding="utf-8"),
         "CUSTOMEASE_JS": (VENDOR / "CustomEase.min.js").read_text(encoding="utf-8"),
+        "THREE_JS": (VENDOR / "three-0.128.0.min.js").read_text(encoding="utf-8"),
         "RUNTIME_JS": (RUNTIME / "runtime.js").read_text(encoding="utf-8"),
         "EXTRA_JS": "\n".join(f.read_text(encoding="utf-8") for f in sorted(RUNTIME.glob("shots_*.js"))),
         # observed site text is data: the JSON is closed against </script> and rendered through esc() in the runtime

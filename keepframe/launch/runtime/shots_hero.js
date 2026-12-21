@@ -102,6 +102,10 @@
     const base = el("div", "h-base", laptop);
     base.style.height = baseDepth + "px";
     el("i", "h-lap-notch", base);
+    c.shell(scene);
+    if (c.actorActive) {
+      c.way({node: screen, rx: 0.60, ry: 0.44, t: clamp(dur * 0.72, 0.75, dur - 0.22), action: "click", cursor: "hand"});
+    }
     const moveDur = clamp(dur * 0.42, 0.9, 1.5);
     sub.fromTo(laptop, {rotationY: -35, rotationX: 20, scale: 0.74, y: 64 * U, opacity: 0, transformOrigin: "50% 55%"},
       {rotationY: -17, rotationX: 11, scale: 1, y: 0, opacity: 1, duration: moveDur, ease: "kfOut"}, 0.05);
@@ -246,6 +250,10 @@
     const tHole = clamp(dur * 0.22, 0.4, 0.85);
     const tClone = tHole + 0.3;
     const tCard = tClone + 0.28;
+    c.shell(panel);
+    if (c.actorActive) {
+      c.way({node: clone, t: Math.min(dur - 0.22, tClone + 0.12), action: "click", cursor: "hand"});
+    }
     sub.fromTo(panel, {y: 44 * U, opacity: 0, scale: 0.97}, {y: 0, opacity: 1, scale: 1, duration: 0.65, ease: "kfOut"}, 0);
     sub.fromTo(hole, {opacity: 0, scale: 0.985, transformOrigin: "50% 50%"}, {opacity: 1, scale: 1, duration: 0.55, ease: "kfOut"}, tHole);
     c.ev(tHole + 0.12, "blip", -9, 0.15);
@@ -258,6 +266,60 @@
     sub.fromTo(dot, {opacity: 0}, {opacity: 1, duration: 0.25, ease: "power1.out"}, tCard + 0.45);
     c.ev(tCard + 0.05, "swoosh", -7, side === "right" ? 0.3 : -0.3);
     KF.drift(sub, stage, dur, 0.008);
+    return sub;
+  };
+
+  KF.SHOTS.ui_clip = (root, p, c) => {
+    showAtZero(root, c);
+    const sub = gsap.timeline();
+    const dur = Math.max(0.8, c.dur || 3);
+    const cam = el("div", "cam center persp", root);
+    el("div", "glow", cam);
+    let head = null;
+    if (p.headline) {
+      head = KF.words(cam, p.headline, "h2 above", p.highlight);
+    }
+    const clip = p.clip || {};
+    const frames = Array.isArray(clip.frames) && clip.frames.length ? clip.frames : [clip.poster || ""];
+    const cw = clip.w || 1280, ch = clip.h || 720;
+    const ratio = Math.min(ch / Math.max(1, cw), 0.62);
+    const w = Math.min(W * (PORTRAIT ? 0.90 : 0.72), (H * (p.headline ? 0.62 : 0.78)) / ratio);
+    const b = KF.browser(cam, {path: frames[0], w: cw, h: ch}, w);
+    b.img.style.height = "100%";
+    b.img.style.objectFit = "cover";
+    let chip = null;
+    if (p.label) {
+      chip = el("div", "chip", b.view, `<span class="chipdot"></span>${esc(p.label)}`);
+      Object.assign(chip.style, {right: (22 * U) + "px", bottom: (22 * U) + "px", left: "auto"});
+    }
+    c.shell(b.win);
+    if (c.actorActive) {
+      c.way({node: chip || b.view, rx: 0.62, ry: 0.48, t: clamp(dur * 0.72, 0.65, dur - 0.18), action: "click", cursor: "hand"});
+    }
+    if (head) KF.revealWords(sub, head, 0.04, {dur: 0.55});
+    sub.fromTo(b.win, {rotationX: 24, y: H * 0.28, scale: 0.90, opacity: 0},
+      {rotationX: 5, y: 0, scale: 1, opacity: 1, duration: Math.min(0.95, dur * 0.45), ease: "kfOut"}, 0.04);
+    if (dur > 1.05) {
+      sub.to(b.win, {rotationX: 0, duration: dur - 0.95, ease: "power1.inOut", immediateRender: false}, 0.95);
+    }
+    const st = {idx: 0};
+    sub.fromTo(st, {idx: 0}, {idx: Math.max(0, frames.length - 1), duration: dur, ease: "none"}, 0);
+    let lastShown = frames[0];
+    after.push(() => {
+      const k = clamp(Math.round(st.idx), 0, frames.length - 1);
+      const src = frames[k];
+      if (src && src !== lastShown) {
+        lastShown = src;
+        b.img.src = src;
+      }
+    });
+    if (chip) {
+      const tChip = Math.min(dur * 0.32, 0.50);
+      sub.fromTo(chip, {scale: 0.65, opacity: 0}, {scale: 1, opacity: 1, duration: 0.42, ease: "back.out(1.8)"}, tChip);
+      c.ev(tChip, "pop", -7, 0.25);
+    }
+    c.ev(0.06, "whoosh", -5, 0);
+    KF.drift(sub, cam, dur, 0.025);
     return sub;
   };
 

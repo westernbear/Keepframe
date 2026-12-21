@@ -45,7 +45,7 @@ import {
 } from '@/lib/launch'
 import { cn } from '@/lib/utils'
 
-const EDITABLE_TEXT_FIELDS = ['headline', 'title', 'text', 'sub', 'tagline', 'body', 'label', 'cta'] as const
+const EDITABLE_TEXT_FIELDS = ['headline', 'title', 'text', 'lead', 'tail', 'trigger', 'query', 'toast', 'sub', 'tagline', 'body', 'label', 'cta'] as const
 
 function formatBytes(bytes: number): string {
   if (!Number.isFinite(bytes) || bytes <= 0) return '0 B'

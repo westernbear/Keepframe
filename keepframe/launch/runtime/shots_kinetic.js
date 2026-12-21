@@ -279,14 +279,16 @@
       iconWrap.style.color = active && target === "input" ? "var(--primary)" : baseColor;
     });
 
-    // giant cursor (KF.CURSOR scaled ~5x) + ripple
+    c.shell(ctrl);
+    const tClick = clamp(dur * 0.34, 0.65, 1.5);
+    if (c.actorActive) {
+      c.way({x: clickPt[0], y: clickPt[1], t: tClick, action: "click", cursor: target === "input" ? "arrow" : "hand", noSfx: true});
+    }
     const curSize = 158 * U;
-    const cursor = el("div", "k-gcursor", cam, KF.CURSOR);
-    Object.assign(cursor.style, {width: curSize + "px", height: curSize + "px", opacity: "0"});
+    const cursor = c.actorActive ? null : el("div", "k-gcursor", cam, KF.CURSOR);
+    if (cursor) Object.assign(cursor.style, {width: curSize + "px", height: curSize + "px", opacity: "0"});
     const ripple = el("div", "k-ripple", cam);
     Object.assign(ripple.style, {left: clickPt[0] + "px", top: clickPt[1] + "px"});
-
-    const tClick = clamp(dur * 0.34, 0.65, 1.5);
     const tArrive = tClick - 0.22;                    // settle 6-10 frames before the click
     const tGlide = Math.max(0.12, tArrive - 0.7);
     sub.fromTo(ctrl, {scale: 0.92, opacity: 0, y: 26 * U}, {scale: 1, opacity: 1, y: 0, duration: 0.65, ease: "kfOut"}, 0.04);
@@ -296,15 +298,16 @@
     c.ev(0.06, "whoosh", -5, -0.2);
     const tipX = clickPt[0] - curSize * 0.10, tipY = clickPt[1] - curSize * 0.06;
     const startX = W * 0.84, startY = H * 0.82, midX = W * 0.74, midY = H * 0.30;
-    sub.fromTo(cursor, {x: startX, y: startY, opacity: 0}, {opacity: 1, duration: 0.16, ease: "power1.out"}, tGlide);
-    sub.to(cursor, {keyframes: [
-      {x: midX, y: midY, duration: Math.max(0.2, (tArrive - tGlide) * 0.55), ease: "power2.out"},
-      {x: tipX, y: tipY, duration: Math.max(0.2, (tArrive - tGlide) * 0.45), ease: "power3.out"},
-    ], immediateRender: false}, tGlide);
+    if (cursor) {
+      sub.fromTo(cursor, {x: startX, y: startY, opacity: 0}, {opacity: 1, duration: 0.16, ease: "power1.out"}, tGlide);
+      sub.to(cursor, {keyframes: [
+        {x: midX, y: midY, duration: Math.max(0.2, (tArrive - tGlide) * 0.55), ease: "power2.out"},
+        {x: tipX, y: tipY, duration: Math.max(0.2, (tArrive - tGlide) * 0.45), ease: "power3.out"},
+      ], immediateRender: false}, tGlide);
+      sub.set(cursor, {scale: 0.92}, tClick);
+      sub.to(cursor, {scale: 1, duration: 0.16, ease: "power2.out", immediateRender: false}, tClick + 0.09);
+    }
     c.ev(tGlide + 0.03, "swoosh", -9, 0.25);
-    // the click: cursor press, ripple, control reacts on the same frame
-    sub.set(cursor, {scale: 0.92}, tClick);
-    sub.to(cursor, {scale: 1, duration: 0.16, ease: "power2.out", immediateRender: false}, tClick + 0.09);
     sub.fromTo(ripple, {scale: 0.3, opacity: 0.85}, {scale: 3.2, opacity: 0, duration: 0.55, ease: "power2.out"}, tClick);
     sub.to(ctrl, {scale: 0.985, duration: 0.07, yoyo: true, repeat: 1, immediateRender: false}, tClick);
     sub.fromTo(on, {v: 0}, {v: 1, duration: 0.02, ease: "none"}, tClick);
@@ -329,15 +332,14 @@
         const cps = typeText.length / Math.max(0.2, typeDur);
         for (let i = 0; i < typeText.length; i += 3) c.ev(tType + i / cps, "type", -12, 0.1);
         blink(sub, caret, tClick, Math.min(dur - 0.12, tType + typeDur + 0.35));
-        // retreat down-left while typing so the giant cursor never covers the first letters
-        sub.to(cursor, {x: tipX - curSize * 0.5, y: tipY + fontPx * 1.15, duration: 0.45, ease: "power2.out", immediateRender: false}, tClick + 0.22);
+        if (cursor) sub.to(cursor, {x: tipX - curSize * 0.5, y: tipY + fontPx * 1.15, duration: 0.45, ease: "power2.out", immediateRender: false}, tClick + 0.22);
         tFadeCursor = tType + typeDur + 0.3;
       } else {
         blink(sub, caret, tClick, dur - 0.1);
         tFadeCursor = Math.min(dur - 0.35, tClick + 1.1);
       }
     }
-    if (tFadeCursor < dur - 0.2) sub.to(cursor, {opacity: 0, duration: 0.3, ease: "power1.out", immediateRender: false}, tFadeCursor);
+    if (cursor && tFadeCursor < dur - 0.2) sub.to(cursor, {opacity: 0, duration: 0.3, ease: "power1.out", immediateRender: false}, tFadeCursor);
     return sub;
   };
 })();
