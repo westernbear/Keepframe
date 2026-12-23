@@ -1,5 +1,5 @@
 from __future__ import annotations
-import hashlib, json, shutil, subprocess
+import hashlib, json, os, shutil, subprocess
 from dataclasses import dataclass, asdict
 from pathlib import Path
 import cv2, numpy as np
@@ -42,8 +42,27 @@ def write_mp4(frames_dir: Path, fps: float, out: Path) -> Path:
     return out
 
 
-def render(html: Path, scene: Scene, out_dir: Path, frames: list[int] | None = None,
-           mp4: bool = False, probe: bool = True) -> RenderResult:
+def effective_backend(backend: str | None = None, aes_bin: Path | str | None = None) -> str:
+    """Resolve `--backend`, then KEEPFRAME_RENDER_BACKEND, then "browser"; "auto" probes for `aes`."""
+    backend = backend or os.environ.get("KEEPFRAME_RENDER_BACKEND", "browser")
+    if backend == "auto":
+        from .aes import is_aes_available
+        backend = "aes" if is_aes_available(aes_bin) else "browser"
+    return backend
+
+
+def render(html: Path | None, scene: Scene, out_dir: Path, frames: list[int] | None = None,
+           mp4: bool = False, probe: bool = True, *, backend: str | None = None, scene_dir: Path | None = None,
+           project_root: Path | None = None, font_dirs: list[Path] | None = None, spp: int | None = None,
+           nvenc: bool = False, aes_bin: Path | str | None = None) -> RenderResult:
+    backend = effective_backend(backend, aes_bin)
+    if backend == "aes":
+        from .aes import render_aes
+        if scene_dir is None and html is None:
+            raise RenderError("aes_failed: scene_dir or html path is required")
+        return render_aes(scene, Path(scene_dir) if scene_dir is not None else Path(html).parent, out_dir, frames,
+                          mp4=mp4, probe=probe, project_root=project_root, font_dirs=font_dirs,
+                          spp=spp, nvenc=nvenc, aes_bin=aes_bin)
     out_dir = Path(out_dir)
     frames_dir = out_dir / "frames"
     if frames_dir.exists():

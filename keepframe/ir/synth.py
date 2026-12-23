@@ -377,12 +377,22 @@ def make_reference_scene(root: Path, seed: int, *, plate: Literal["flat", "gradi
     return Scene(id=f"ref{seed}", size=size, fps=fps, frames=frames, background=background, elements=elements)
 
 
-def render_frames(scene: Scene, root: Path, frames: Sequence[int], *, renderer: Literal["numpy", "browser"] = "numpy") -> list[np.ndarray]:
-    """RGB float32 0..255 per frame: the numpy compositor (unrounded) or Chromium screenshots."""
+def render_frames(scene: Scene, root: Path, frames: Sequence[int], *,
+                  renderer: Literal["numpy", "browser", "aes"] = "numpy",
+                  aes_bin: Path | str | None = None) -> list[np.ndarray]:
+    """RGB float32 0..255 per frame: the numpy compositor (unrounded), Chromium screenshots,
+    or the `aes` binary."""
     if renderer == "numpy":
         from ..analyze.composite import composite_scene
         cache: dict = {}
         return [composite_scene(scene, root, f, cache) * np.float32(255) for f in frames]
+    if renderer == "aes":
+        import tempfile
+        from ..render.aes import render_aes
+        from ..render.renderer import load_frame
+        with tempfile.TemporaryDirectory(prefix="keepframe-aes-") as td:
+            res = render_aes(scene, Path(root), Path(td) / "render", frames=list(frames), probe=False, aes_bin=aes_bin)
+            return [load_frame(res.frames_dir / f"f_{i:05d}.png") * np.float32(255) for i in range(len(res.frames))]
     if renderer != "browser":
         raise ValueError(f"unknown renderer {renderer!r}")
     import tempfile
@@ -393,7 +403,7 @@ def render_frames(scene: Scene, root: Path, frames: Sequence[int], *, renderer: 
         return [load_frame(res.frames_dir / f"f_{i:05d}.png") * np.float32(255) for i in range(len(res.frames))]
 
 
-def render_reference(scene: Scene, root: Path, out: Path, *, renderer: Literal["numpy", "browser"] = "numpy") -> Path:
+def render_reference(scene: Scene, root: Path, out: Path, *, renderer: Literal["numpy", "browser", "aes"] = "numpy") -> Path:
     """The reference clip (H.264 yuv444p crf 8) as the analysis will see it."""
     from ..analyze.video import render_scene_video, write_video
     if renderer == "numpy":
@@ -406,7 +416,7 @@ def _alone(scene: Scene, el: Element | None, colour: str) -> Scene:
     return scene.model_copy(update={"elements": [el] if el is not None else [], "background": Background(kind="color", value=colour)})
 
 
-def layers(scene: Scene, root: Path, frames: Sequence[int], *, renderer: Literal["numpy", "browser"] = "numpy"):
+def layers(scene: Scene, root: Path, frames: Sequence[int], *, renderer: Literal["numpy", "browser", "aes"] = "numpy"):
     """Yield (element id, frame, α, F) from a black/white double render of each element on its own:
     α = 1 − mean_c(I_w − I_b)/255, F = I_b/α where α > 0.02 (F in 0..255, 0 elsewhere)."""
     for el in scene.elements:
@@ -418,7 +428,7 @@ def layers(scene: Scene, root: Path, frames: Sequence[int], *, renderer: Literal
             yield el.id, f, a, fg
 
 
-def ground_truth(scene: Scene, root: Path, frames: Sequence[int], *, renderer: Literal["numpy", "browser"] = "numpy"
+def ground_truth(scene: Scene, root: Path, frames: Sequence[int], *, renderer: Literal["numpy", "browser", "aes"] = "numpy"
                  ) -> dict[str, dict[int, tuple[np.ndarray, np.ndarray]]]:
     out: dict[str, dict[int, tuple[np.ndarray, np.ndarray]]] = {e.id: {} for e in scene.elements}
     for eid, f, a, fg in layers(scene, root, frames, renderer=renderer):
@@ -426,6 +436,6 @@ def ground_truth(scene: Scene, root: Path, frames: Sequence[int], *, renderer: L
     return out
 
 
-def true_plate(scene: Scene, root: Path, f: int, *, renderer: Literal["numpy", "browser"] = "numpy") -> np.ndarray:
+def true_plate(scene: Scene, root: Path, f: int, *, renderer: Literal["numpy", "browser", "aes"] = "numpy") -> np.ndarray:
     """The background alone at frame f (RGB float32 0..255)."""
     return render_frames(scene.model_copy(update={"elements": []}), root, [f], renderer=renderer)[0]

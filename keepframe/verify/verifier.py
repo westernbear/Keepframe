@@ -1,10 +1,13 @@
 from __future__ import annotations
+import os
 from pathlib import Path
+from typing import Literal
 import numpy as np
 from pydantic import BaseModel, Field
 from ..ir.schema import Scene
 from ..ir.tracks import element_bbox
-from ..render.renderer import RenderResult
+from ..render.aes import inspect_bboxes
+from ..render.renderer import RenderError, RenderResult
 from ..analyze.composite import load_texture
 from .predicates import build_context, eval_pred
 from .similarity import appearance_similarity, centroid_tracks, temporal_by_id_detail
@@ -38,9 +41,18 @@ class VerifyReport(BaseModel):
 
 
 def verify(scene: Scene, scene_dir: Path, render_result: RenderResult | None = None,
-           reference: Scene | None = None, reference_dir: Path | None = None, tol_px: float = LAYER_TOLERANCE_PX) -> VerifyReport:
+           reference: Scene | None = None, reference_dir: Path | None = None, tol_px: float = LAYER_TOLERANCE_PX, *,
+           probe_backend: Literal["none", "aes"] | None = None,
+           aes_bin: Path | str | None = None) -> VerifyReport:
     scene_dir = Path(scene_dir)
     rep = VerifyReport(schema_ok=True, layer_probe_complete=not scene.elements)
+    if render_result is None and scene.elements and \
+            (probe_backend or os.environ.get("KEEPFRAME_VERIFY_PROBE")) == "aes":
+        try:   # a browser-free probe: every frame's bbox from the aes binary, then the same check below
+            render_result = RenderResult(frames_dir=scene_dir, frames=list(range(scene.frames)), hashes=[],
+                                         bboxes=inspect_bboxes(scene, scene_dir, aes_bin=aes_bin))
+        except RenderError as e:
+            rep.messages.append(f"layer probe failed: {e.code}")
     try:
         Scene.model_validate(scene.model_dump(by_alias=True))
     except Exception as e:  # pydantic ValidationError; ponytail: the text echoes the agent's own input, no paths: code it if scenes ever carry host data

@@ -5,7 +5,7 @@ from .compose.composer import compose
 from .ir.store import load_scene, save_scene
 from .ir.synth import make_synthetic_scene
 from .log import configure, get
-from .render.renderer import render, render_result_from_json
+from .render.renderer import effective_backend, render, render_result_from_json
 from .review.corrections import CORRECTION_OPS
 from .verify.verifier import verify
 
@@ -140,10 +140,16 @@ def _build_parser() -> argparse.ArgumentParser:
     kf = sub.add_parser("kfscript", help="emit a kf-script page (and the agent view) for a scene; --check renders it vs the source")
     kf.add_argument("--scene", required=True); kf.add_argument("--out", required=True); kf.add_argument("--view", default=None)
     kf.add_argument("--check", action="store_true"); kf.add_argument("--every", type=int, default=4)
-    r = sub.add_parser("render"); r.add_argument("--scene", required=True); r.add_argument("--html", required=True)
+    r = sub.add_parser("render"); r.add_argument("--scene", required=True); r.add_argument("--html", default=None)
     r.add_argument("--out", required=True); r.add_argument("--frames", default=None); r.add_argument("--mp4", action="store_true")
+    r.add_argument("--backend", choices=["browser", "aes", "auto"], default=None,
+                   help="renderer: browser (default), aes, or auto; KEEPFRAME_RENDER_BACKEND overrides the default")
+    r.add_argument("--aes-bin", default=None, help="path to the aes binary (default: KEEPFRAME_AES_BIN, then PATH)")
     v = sub.add_parser("verify"); v.add_argument("--scene", required=True); v.add_argument("--render-json", default=None)
     v.add_argument("--reference", default=None)
+    v.add_argument("--probe-backend", choices=["none", "aes"], default=None,
+                   help="probe layer geometry without a render (aes); KEEPFRAME_VERIFY_PROBE=aes does the same")
+    v.add_argument("--aes-bin", default=None)
     g = sub.add_parser("gate-m1"); g.add_argument("--out", required=True); g.add_argument("--n", type=int, default=20)
     an = sub.add_parser("analyze"); an.add_argument("--video", required=True); an.add_argument("--start", type=int, default=0)
     an.add_argument("--end", type=int, required=True); an.add_argument("--out", required=True); an.add_argument("--copy", default=None)
@@ -295,14 +301,19 @@ def main(argv: list[str] | None = None) -> int:
         print(json.dumps(out)); return 0
     if a.cmd == "render":
         sp = Path(a.scene); frames = [int(x) for x in a.frames.split(",")] if a.frames else None
-        res = render(Path(a.html), load_scene(sp), Path(a.out), frames=frames, mp4=a.mp4)
+        scene = load_scene(sp)
+        backend = effective_backend(a.backend, a.aes_bin)   # resolved first: aes needs no composition.html
+        html = Path(a.html) if a.html else (None if backend == "aes" else compose(scene, sp.parent, Path(a.out) / "composition.html"))
+        res = render(html, scene, Path(a.out), frames=frames, mp4=a.mp4, backend=backend, aes_bin=a.aes_bin,
+                     scene_dir=sp.parent)
         print(json.dumps({"frames": len(res.frames), "mp4": str(res.mp4) if res.mp4 else None})); return 0
     if a.cmd == "verify":
         sp = Path(a.scene); scene = load_scene(sp)
         rr = render_result_from_json(Path(a.render_json)) if a.render_json else None
         ref = load_scene(Path(a.reference)) if a.reference else None
         ref_dir = Path(a.reference).parent if a.reference else None
-        rep = verify(scene, sp.parent, render_result=rr, reference=ref, reference_dir=ref_dir)
+        rep = verify(scene, sp.parent, render_result=rr, reference=ref, reference_dir=ref_dir,
+                     probe_backend=a.probe_backend, aes_bin=a.aes_bin)
         print(rep.model_dump_json(indent=2)); return 0 if rep.passed else 1
     if a.cmd == "gate-m1":
         from .gates import m1_gate
