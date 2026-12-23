@@ -59,6 +59,14 @@ See the [installation guide](docs/installation.md) for Docker builds, optional G
 keepframe launch --ref ref.mp4 --url https://example.com --prompt "Product features & metrics..." --logo logo.svg --asset ui.png --out ./launch
 ```
 
+### Optional native `aes` backend
+
+Keepframe can use the optional native Rust compositor **`aesthetic-plusplus`** (`aes`) alongside Headless Chromium. Keepframe finds the binary through `--aes-bin`, `KEEPFRAME_AES_BIN`, then `PATH`, and falls back to Chromium when it is not installed.
+
+- **Render (`keepframe render`)**: `--backend {browser,aes,auto}` or `KEEPFRAME_RENDER_BACKEND` (default `browser`; `auto` selects `aes` when available). With `aes`, `--html` is optional: Keepframe sends `scene.json` directly to `aes render`. Select the binary with `--aes-bin PATH` or `KEEPFRAME_AES_BIN=PATH`.
+- **Verify (`keepframe verify`)**: `--probe-backend aes` or `KEEPFRAME_VERIFY_PROBE=aes` measures layer geometry without a browser through `aes inspect`; the default probe uses Chromium.
+- **Launch (`keepframe launch`)**: `--engine {auto,aes,browser}` or `KEEPFRAME_LAUNCH_ENGINE` (default `auto`: uses `aes` when available and otherwise falls back to Chromium). The `aes` engine lowers all 25 launch templates and 7 transitions to `keepframe.scene/2` with native SVG, post grain/vignette, adaptive motion blur, and `aes inspect` QC. Site capture in `ingest` and `brand` still uses Playwright to browse target URLs.
+
 ### Reference-to-Launch Demo Gallery
 
 > Note: GitHub strips inline HTML `<video>` tags referencing repository `.mp4` paths, so clicking any animated preview below opens Keepframe's HTML5 `<video controls>` browser player directly instead of downloading a raw file.
