@@ -198,7 +198,7 @@ def test_edit_tool_background_needs_confirm_then_creates_version(tmp_path, monke
     root = tmp_path / "proj"
     scene = _scene_with_element()
     init_project(root, {"file": "ref.mp4", "fps": scene.fps, "size": list(scene.size), "mode": "range", "range": [0, 4]}, scene)
-    monkeypatch.setattr("keepframe.edit.agent.render", lambda html, scene, out_dir: RenderResult(
+    monkeypatch.setattr("keepframe.edit.agent.render", lambda html, scene, out_dir, **kw: RenderResult(
         frames_dir=out_dir / "frames", frames=list(range(scene.frames)), hashes=[],
         bboxes={"e1": [[5 * f, -5, 20 + 5 * f, 5] for f in range(scene.frames)]}))
     ctx = SessionContext(root, "s1")

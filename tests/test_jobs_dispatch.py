@@ -33,8 +33,8 @@ def test_run_job_render_calls_renderer(tmp_path, monkeypatch):
         called["scene"] = Path(path)
         return object()
 
-    def fake_render(html, scene, out, frames=None, mp4=False):
-        called["html"] = Path(html)
+    def fake_render(html, scene, out, frames=None, mp4=False, **_):
+        called["html"] = html
         called["out"] = Path(out)
         called["mp4"] = mp4
         return FakeRes()
@@ -47,6 +47,7 @@ def test_run_job_render_calls_renderer(tmp_path, monkeypatch):
     )
     assert run_job(spec) == {"frames": 2, "mp4": str(tmp_path / "out.mp4")}
     assert called["scene"] == Path("/tmp/scene.json")
+    assert called["html"] is None                       # aes renders the scene; the staged html names the snapshot dir
     assert called["mp4"] is True
 
 

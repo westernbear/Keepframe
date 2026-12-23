@@ -290,11 +290,11 @@ def test_layout_report_engine_aes_delegate(tmp_path, monkeypatch):
     assert len(fake.calls) == 2
 
 
-def test_engine_defaults_are_browser_and_keyword_only():
+def test_engine_defaults_are_aes_and_keyword_only():
     from keepframe.launch import pipeline
     for fn in (qc.layout, qc.preview, qc.report):
         p = pyinspect.signature(fn).parameters["engine"]
-        assert p.default == "browser", fn
+        assert p.default == "aes", fn
         assert p.kind is pyinspect.Parameter.KEYWORD_ONLY, fn
     p = pyinspect.signature(pipeline.run).parameters["engine"]
     assert p.default == "auto"
@@ -401,7 +401,7 @@ def test_preview_aes_and_repair_loop(tmp_path, monkeypatch):
     render_calls = [c for c in fake.calls if c[1] == "render"]
     assert render_calls
     assert all(Path(c[2]).parent == out / "qc_scene" for c in render_calls)
-    assert len(list((out / "qc_render" / "frames").glob("f_*.png"))) == 5   # every-2nd frame of 10
+    assert len(list((out / "qc_render" / "frames").glob("f_*.png"))) == 10   # every frame of 10 in one aes run
     inspect_calls = [c for c in fake.calls if c[1] == "inspect"]
     assert len(inspect_calls) == 1 and inspect_calls[0][4] == "0..9"
 
@@ -431,7 +431,7 @@ def test_pipeline_run_aes_wiring_audio_and_cleanup(tmp_path, monkeypatch):
     (out / "product" / "product.json").write_text(json.dumps(product), encoding="utf-8")
 
     import keepframe.launch.pipeline as pipeline
-    from keepframe.launch import audio as audio_mod, beats as beats_mod, compose as compose_mod
+    from keepframe.launch import audio as audio_mod, beats as beats_mod
     from keepframe.launch import evaluate as eval_mod, lower as lower_mod, render as lrender
     from keepframe.launch import sounds as sounds_mod
 
@@ -445,14 +445,6 @@ def test_pipeline_run_aes_wiring_audio_and_cleanup(tmp_path, monkeypatch):
         return res
 
     monkeypatch.setattr(lower_mod, "lower", lower_spy)
-
-    compose_calls: list = []
-
-    def compose_spy(*a, **k):
-        compose_calls.append((a, k))
-        raise AssertionError("compose must not be called on the aes path")
-
-    monkeypatch.setattr(compose_mod, "compose", compose_spy)
 
     encode_calls: list = []
 
@@ -510,8 +502,7 @@ def test_pipeline_run_aes_wiring_audio_and_cleanup(tmp_path, monkeypatch):
                           run_verify=False, qc_pass=True, gpu=False, samples=4,
                           engine="aes", aes_bin="aes-sentinel")
 
-    # compose skipped; lower ran once for QC preview (half size) and once for the final render
-    assert compose_calls == []
+    # lower ran once for QC preview (half size) and once for the final render
     assert not (out / "page.html").exists()
     assert len(lower_calls) == 2
     final_low = next(c for c in lower_calls if c["dir"] == out / "scene")
@@ -559,6 +550,7 @@ def test_pipeline_run_aes_wiring_audio_and_cleanup(tmp_path, monkeypatch):
 # ---- real binary smoke ------------------------------------------------------------------------
 def _real_aes_bin() -> Path | None:
     for c in (os.environ.get("KEEPFRAME_AES_BIN"),
+              r"E:\ProjectStorage\Rust\aesthetic-plusplus\target\release\aes.exe",
               r"E:\ProjectStorage\Rust\aesthetic-plusplus\target\debug\aes.exe",
               shutil.which("aes")):
         if c and Path(c).is_file():

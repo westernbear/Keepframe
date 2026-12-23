@@ -31,9 +31,9 @@ def run(out_dir: Path, *, ref: Path | None = None, url: str | None = None, promp
         logo: Path | None = None, assets: Sequence[Path] = (), brand_color: str | None = None,
         blueprint_only: bool = False, run_verify: bool = True, ocr_ref: bool = False,
         progress_cb: Callable[[str, str | None], None] | None = None,
-        engine: Literal["auto", "browser", "aes"] = "auto", aes_bin: str | Path | None = None) -> dict:
+        engine: Literal["auto", "aes"] = "auto", aes_bin: str | Path | None = None) -> dict:
     from .render import effective_launch_engine
-    resolved_engine: Literal["browser", "aes"] = effective_launch_engine(engine, aes_bin)
+    resolved_engine: Literal["aes"] = effective_launch_engine(engine, aes_bin)
     out_dir = Path(out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
     msgs: list[dict] = []
@@ -187,7 +187,6 @@ def run(out_dir: Path, *, ref: Path | None = None, url: str | None = None, promp
                 "blueprint": str(out_dir / "blueprint.json") if bp else None, "messages": msgs,
                 "engine": resolved_engine}
 
-    from .compose import compose
     from .render import encode, render
     try:
         _notify(progress_cb, "qc", None)
@@ -204,24 +203,16 @@ def run(out_dir: Path, *, ref: Path | None = None, url: str | None = None, promp
                 if not fixed:
                     break
             shutil.rmtree(out_dir / "qc_render", ignore_errors=True)
-            if resolved_engine == "aes":
-                shutil.rmtree(out_dir / "qc_scene", ignore_errors=True)
+            shutil.rmtree(out_dir / "qc_scene", ignore_errors=True)
             (out_dir / "qc.json").write_text(json.dumps(qc_log, indent=1, ensure_ascii=False), encoding="utf-8")
             (out_dir / "storyboard.json").write_text(json.dumps(board, indent=1, ensure_ascii=False), encoding="utf-8")
             timing["qc"] = round(time.time() - t, 1); t = time.time()
         _notify(progress_cb, "render", None)
-        html = None
-        scene_dir = None
-        if resolved_engine == "aes":
-            from .lower import lower
-            low = lower(board, out_dir / "scene", samples=samples, shutter=0.5)
-            scene_dir = low.scene_dir
-            msgs += low.messages
-        else:
-            html = compose(board, out_dir / "page.html")
-        render_kw = {"engine": resolved_engine, "scene_dir": scene_dir, "aes_bin": aes_bin} if resolved_engine == "aes" else {}
-        r = render(html, board["size"], board["fps"], board["duration"], out_dir / "render", samples=samples,
-                   gpu=gpu, **render_kw)
+        from .lower import lower
+        low = lower(board, out_dir / "scene", samples=samples, shutter=0.5)
+        msgs += low.messages
+        r = render(None, board["size"], board["fps"], board["duration"], out_dir / "render", samples=samples,
+                   gpu=gpu, engine=resolved_engine, scene_dir=low.scene_dir, aes_bin=aes_bin)
         msgs += r["messages"]
         silent = encode(Path(r["frames_dir"]), board["fps"], out_dir / "video_silent.mp4")
         timing["render"] = round(time.time() - t, 1); t = time.time()

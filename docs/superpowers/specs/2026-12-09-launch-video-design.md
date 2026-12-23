@@ -21,16 +21,16 @@ style instead of retexting the reconstruction.
 | 1 product ingest | `ingest.py` | `product.json` + `assets/` (screenshots, logo) |
 | 2 reference style | `style.py` | `style.json`: measured cuts, shot lengths, motion energy, palette, luminance, aspect |
 | 3 storyboard | `story.py` | `storyboard.json`: shots (template, copy, params, duration), transitions, beat grid |
-| 4 compose | `compose.py` + `runtime/` | one HTML page, one paused GSAP timeline, `__seek(f)` (fractional f allowed) |
-| 5 render + VFX | `render.py` | frames with sub-frame motion blur, grain; GPU Chromium; NVENC when present |
-| 6 sound | `audio.py` | SFX spotted from the composition's own event list, music bed, ducking, −14 LUFS |
+| 4 lower | `lower.py` (+ `lower_tier2.py`, `lower_tier3.py`) | `storyboard.json` → `keepframe.scene/2` folder (`scene.json`, `events.json`, `launch_qc.json`, assets) |
+| 5 render + VFX | `render.py` → `aes` binary | frames with adaptive sub-frame motion blur, grain, vignette (scene/2 `post`); NVENC when present |
+| 6 sound | `audio.py` | SFX spotted from the lowerer's event list, music bed, ducking, −14 LUFS |
 | 7 evaluate | `evaluate.py` | style distance output↔reference, contact sheets, the read |
 
-Render engine: `pipeline.run(..., engine="auto" | "aes" | "browser")` (CLI `keepframe launch --engine ... --aes-bin ...`).
-`auto` is the default and resolves via `KEEPFRAME_LAUNCH_ENGINE`, then picks `aes` (the launch lowerer compiles
-`storyboard.json` to `keepframe.scene/2` and renders it with the browser-free `aes` binary) when that binary is
-installed, falling back to Chromium otherwise. `engine="browser"` keeps the Chromium/GSAP path for regression;
-`result.json` records the resolved `engine`. See `docs/superpowers/specs/2026-12-22-aesthetic-plusplus-launch-migration.md`.
+Render engine: `aes` (aesthetic-plusplus) is the only launch render engine (`pipeline.run(..., engine="aes")`;
+CLI `keepframe launch --engine aes --aes-bin ...`; `auto`/unset also resolve to `aes`). The lowerer compiles
+`storyboard.json` to `keepframe.scene/2` and `aes render` draws it browser-free; `aes inspect` supplies QC boxes;
+`result.json` records `engine: "aes"`. The former Chromium/GSAP path (`compose.py` + `runtime/`) and the Lottie
+render-plan backend were removed. See `docs/superpowers/specs/2026-12-22-aesthetic-plusplus-launch-migration.md`.
 
 Numbers that describe the reference (timing, colours, sizes) come from `style.py` measurement; meaning (shot roles,
 transition type, type treatment) from the read. LLMs write copy and pick templates; they never supply timing.

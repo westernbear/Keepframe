@@ -287,7 +287,7 @@ def make_ttf(family="Brand Wide", *, factor=1.3, flavor=None, source="Varela Rou
 def fake_render(monkeypatch):
     from keepframe.ir.tracks import element_bbox
     from keepframe.render.renderer import RenderResult
-    monkeypatch.setattr("keepframe.edit.agent.render", lambda html, scene, out_dir: RenderResult(
+    monkeypatch.setattr("keepframe.edit.agent.render", lambda html, scene, out_dir, **kw: RenderResult(
         frames_dir=out_dir / "frames", frames=list(range(scene.frames)), hashes=[],
         bboxes={e.id: [list(element_bbox(e, f, scene.size)) for f in range(scene.frames)] for e in scene.elements}))
 
@@ -505,7 +505,7 @@ def background_project(tmp_path, kind, monkeypatch):
                  tracks={"x": Track(keys=[Keyframe(t=0, v=40)]), "y": Track(keys=[Keyframe(t=0, v=40)])})
     scene = Scene(id="s1", size=(160, 90), fps=30, frames=5, background=background_for_kind(kind, sd), elements=[el])
     init_project(root, {"file": "ref.mp4", "fps": 30, "size": [160, 90]}, scene)
-    monkeypatch.setattr("keepframe.edit.agent.render", lambda html, scene, out_dir: RenderResult(
+    monkeypatch.setattr("keepframe.edit.agent.render", lambda html, scene, out_dir, **kw: RenderResult(
         frames_dir=out_dir / "frames", frames=list(range(scene.frames)), hashes=[], bboxes={"e1": [[30, 35, 50, 45]] * scene.frames}))
     monkeypatch.setattr("keepframe.edit.agent.verify", lambda *_a, **_k: VerifyReport(
         schema_ok=True, keep_pass_rate=1, temporal=1, layer_probe_complete=True, passed=True))

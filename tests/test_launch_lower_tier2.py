@@ -223,7 +223,7 @@ def _z_bands(board: dict, res) -> list[tuple[int, int]]:
 def test_tier2_constants_and_registry():
     assert TIER2_TEMPLATES == ("blur_title", "kinetic_sentence", "prompt", "ui_hero", "ui_zoom", "ui_clip",
                                "split", "mobile", "spotlight", "orbit", "network", "cards_dof",
-                               "macro_ui", "orbs")
+                               "macro_ui", "orbs", "ux_focus")
     assert TIER1_TEMPLATES == ("title", "words", "stat", "features", "flash", "typewriter_hero",
                                "logo", "grid_reveal")
     assert SUPPORTED_TEMPLATES == TIER1_TEMPLATES + TIER2_TEMPLATES + TIER3_TEMPLATES
@@ -448,91 +448,46 @@ def test_tier3_and_unknown_still_fail_soft(tmp_path):
     for sid in ("un", "d3", "ly", "xx"):
         assert any(e["id"] == f"{sid}-h1-w0" for e in res.scene["elements"]), sid
 
-
-# ---- Chromium event parity -------------------------------------------------------------------------
-@pytest.mark.browser
-def test_tier2_event_parity_with_chromium(tmp_path):
-    from keepframe.launch.compose import compose
-    from keepframe.launch.render import probe
-
-    board = _tier2_board(tmp_path)
-    html = compose(board, tmp_path / "page.html")
-    chrome = probe(html, board["size"], gpu=False)
-    ours = lower(board, tmp_path / "scene")
-    a, c = ours.events, chrome["events"]
-    assert len(a) == len(c), f"{len(a)} lowered vs {len(c)} chromium events"
-    worst_t = worst_g = worst_p = 0.0
-    for x, y in zip(a, c):
-        assert x["kind"] == y["kind"], (x, y)
-        assert x.get("shot") == y.get("shot"), (x, y)
-        worst_t = max(worst_t, abs(x["t"] - y["t"]))
-        worst_g = max(worst_g, abs(float(x["gain_db"]) - float(y["gain_db"])))
-        worst_p = max(worst_p, abs(float(x["pan"]) - float(y["pan"])))
-    assert worst_t <= 0.002, f"worst t diff {worst_t}"
-    assert worst_g <= 1e-6, f"worst gain_db diff {worst_g}"
-    assert worst_p <= 1e-4, f"worst pan diff {worst_p}"
-    print(f"\ntier2 event parity: n={len(a)}, worst t={worst_t:.6f}s, gain={worst_g}, pan={worst_p}")
-
-
-def _real_aes_bin() -> Path | None:
-    for c in (os.environ.get("KEEPFRAME_AES_BIN"),
-              r"E:\ProjectStorage\Rust\aesthetic-plusplus\target\debug\aes.exe",
-              shutil.which("aes")):
-        if c and Path(c).is_file():
-            return Path(c)
-    return None
-
-
-REAL_AES_BIN = _real_aes_bin()
-
-
-@pytest.mark.browser
-@pytest.mark.skipif(REAL_AES_BIN is None, reason="real aes binary not available")
-def test_tier2_real_aes_pixel_parity(tmp_path):
-    """One settled mid-shot frame per Tier-2 template (+ mid-iris) through Chromium and real aes."""
-    from keepframe.launch.compose import compose
-    from keepframe.launch.render import render
-
-    board = _tier2_board(tmp_path)
-    fps = float(board["fps"])
-    shots = board["shots"]
-    samples: list[tuple[str, int]] = []
-    for i, s in enumerate(shots):
-        nxt = shots[i + 1] if i + 1 < len(shots) else None
-        end = (nxt["start"] - (0.0 if (nxt.get("in") or "cut") == "cut" else nxt.get("td", 0.3))
-               if nxt is not None else board["duration"])
-        t = min(s["start"] + 0.82 * s["dur"], end - 0.08)
-        samples.append((s["id"], int(round(t * fps))))
-    ks = next(s for s in shots if s["id"] == "ks")
-    samples.append(("iris", int(round(ks["start"] * fps))))     # mid-iris transition (start - td .. start + td)
-    assert len({f for _, f in samples}) == len(samples)
-    frames = [f for _, f in samples]
-
-    html = compose(board, tmp_path / "page.html")
-    out_b = tmp_path / "browser"
-    out_a = tmp_path / "aes"
-    render(html, board["size"], fps, board["duration"], out_b, engine="browser",
-           workers=1, samples=1, frames=frames, gpu=False, webgl=False)
-    r_a = render(None, board["size"], fps, board["duration"], out_a, engine="aes",
-                 board=board, samples=1, frames=frames, aes_bin=REAL_AES_BIN)
-    errors = [m for m in r_a["messages"] if m.get("severity") == "error"]
-    assert not errors, errors
-
-    W, H = board["size"]
-    labels = {s["id"]: s["template"] for s in shots}
-    rows = []
-    for i, (label, f) in enumerate(samples):
-        b = cv2.imread(str(out_b / "frames" / f"f_{f:05d}.png"), cv2.IMREAD_COLOR)
-        a = cv2.imread(str(out_a / "frames" / f"f_{i:05d}.png"), cv2.IMREAD_COLOR)
-        assert b is not None and a is not None and a.shape == b.shape == (H, W, 3)
-        assert float(a.std()) > 1.0, f"{label} frame {f}: aes drew a blank frame"
-        l1 = float(np.abs(a.astype(np.float32) - b.astype(np.float32)).mean())
-        rows.append((label, labels.get(label, "transition"), f, l1))
-    print("\ntier2 real aes vs Chromium pixel parity (samples=1, mean L1 0-255):")
-    for label, tmpl, f, l1 in rows:
-        print(f"  {label:4s} {tmpl:17s} frame {f:3d}  mean L1 {l1:6.3f}")
-    mean_l1 = float(np.mean([l1 for _, _, _, l1 in rows]))
-    worst_label, worst_tmpl, worst_frame, worst_l1 = max(rows, key=lambda r: r[3])
-    print(f"  overall mean L1 {mean_l1:.3f}; worst {worst_label} ({worst_tmpl}) frame {worst_frame}: {worst_l1:.3f}")
-    assert mean_l1 < 15.0, f"overall mean L1 {mean_l1:.3f}"
-    assert worst_l1 < 40.0, f"worst frame {worst_label} ({worst_tmpl}) {worst_frame}: {worst_l1:.3f}"
+def test_ux_focus_lowers_all_controls_states_and_events(tmp_path):
+    """shots_focus.js port: one large control per shot; click changes state, outcome chip and caption."""
+    def shot(i, params):
+        return {"id": f"u{i}", "template": "ux_focus", "start": i * 2.0, "dur": 2.0, "in": "cut", "td": 0.0,
+                "params": params}
+    board = {
+        "size": [960, 540], "fps": 30, "duration": 10.0, "bpm": 120, "beat": 0.5,
+        "product": {"name": "Acme", "url": "https://acme.test"},
+        "theme": {"bg": "#0b0b0c", "fg": "#f5f6f7", "primary": "#6366f1", "accent": "#818cf8",
+                  "font_heading": "Inter", "font_body": "Inter", "heading_weight": 700,
+                  "case": "none", "background": "solid", "grain": 0.0, "drift": 0.0,
+                  "radius": 16, "vignette": 0.0},
+        "shots": [
+            shot(0, {"control": "button", "label": "릴스 업로드와 측정", "caption": "모든 움직임을 측정",
+                     "icon": "bolt", "after": "완료"}),
+            shot(1, {"control": "toast", "label": "레이어와 타이포 복원", "caption": "레이어를 자동 복원",
+                     "icon": "bell", "after": "레이어를 자동 복원"}),
+            shot(2, {"control": "search", "label": "검색", "query": "지연 구간", "caption": "찾기",
+                     "icon": "search", "after": "지연 구간"}),
+            shot(3, {"control": "toggle", "label": "자동 복원", "caption": "켜짐", "icon": "check", "after": "켜짐"}),
+            shot(4, {"control": "metric", "label": "복구 시간", "caption": "초 단위", "icon": "chart",
+                     "metric": {"value": 4, "suffix": "초"}, "after": "복구"}),
+        ],
+    }
+    res = lower(board, tmp_path / "scene", samples=1, shutter=0.0)
+    assert not [m for m in res.messages if m["code"] == "shot_unlowered"], res.messages
+    by_id = {e["id"]: e for e in res.scene["elements"]}
+    for i in range(5):
+        assert {f"u{i}-ctrl", f"u{i}-cursor", f"u{i}-cap"} <= set(by_id)
+    assert {"u1-chip", "u1-chip-t", "u0-ctrl-on", "u0-ic-on", "u2-hint", "u2-typed",
+            "u3-sw", "u3-knob", "u4-num", "u4-lbl"} <= set(by_id)
+    # events: swoosh at entry + pop on click (+ pop on the outcome chip for every non-button control)
+    kinds = [e["kind"] for e in res.events]
+    assert kinds.count("swoosh") == 5 and kinds.count("pop") == 9
+    steps = by_id["u0-lbl"]["canonical"]["text_steps"]
+    assert steps[0]["text"] == "릴스 업로드와 측정" and steps[-1]["text"] == "완료"
+    num_steps = by_id["u4-num"]["canonical"]["text_steps"]
+    assert num_steps[0]["text"] == "0초" and num_steps[-1]["text"] == "4초"
+    typed = by_id["u2-typed"]["canonical"]["text_steps"]
+    assert typed[0]["text"] == "" and typed[-1]["text"] == "지연 구간"
+    knob_x = by_id["u3-knob"]["tracks"]["x"]["keys"]
+    assert knob_x[-1]["v"] > knob_x[0]["v"] + 5
+    assert any(q["id"] == "u0-lbl" and q["copy"] == "릴스 업로드와 측정" for q in res.qc)

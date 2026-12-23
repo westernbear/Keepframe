@@ -6,7 +6,7 @@ from pathlib import Path
 
 
 def read_manifest(root: Path, analysis_file: str) -> dict:
-    return json.loads((root / analysis_file).read_text())
+    return json.loads((root / analysis_file).read_text(encoding="utf-8"))
 
 
 def frame_overlay(root: Path, scene, version, frame: int) -> dict:
@@ -18,5 +18,5 @@ def frame_overlay(root: Path, scene, version, frame: int) -> dict:
         return result
     manifest = read_manifest(root, version.analysis_file)
     result.update(size=manifest["size"], snapshot=manifest["snapshot"])
-    result["objects"] = json.loads((root / version.analysis_file).with_name(f"{frame}.json").read_text())
+    result["objects"] = json.loads((root / version.analysis_file).with_name(f"{frame}.json").read_text(encoding="utf-8"))
     return result

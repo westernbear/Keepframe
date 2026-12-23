@@ -2861,6 +2861,261 @@ def _tpl_orbs(b, p):
 
 
 # --------------------------------------------------------------------------------------------------
+# 15. ux_focus (shots_focus.js): one large control that changes state under a click
+# --------------------------------------------------------------------------------------------------
+_UX_ARROW_PATH = "M4.5 2.5L22.5 13.2l-7.8 1.8 4.4 8.2-3.4 1.8-4.4-8.3-6.8 5.3z"
+
+
+def _frame_at(b, t: float, frames: list[int]) -> int:
+    return next((k for k in frames if b.local_at(k) >= t - 1e-9), frames[-1])
+
+
+def _tpl_ux_focus(b, p):
+    low, W, H, U = b.low, b.low.W, b.low.H, b.low.U
+    fh, fb, hw = low.theme["font_heading"], low.theme["font_body"], low.theme["heading_weight"]
+    pal = b.pal()
+    motion = low.theme["motion"]
+    dur = max(1.2, b.dur or 2.4)
+    kind = p.get("control") if p.get("control") in ("button", "search", "toggle", "metric", "toast") else "button"
+    m = min(W, H)
+    fs = (54 if low.portrait else 72) * U
+    pad_x, pad_y, gap_in, radius = 44 * U, 30 * U, 22 * U, 30 * U
+    primary = pal["primary"] or low.theme["primary"]
+    fg = pal["fg"] or low.theme["fg"]
+    muted = pal["muted"] or low.theme["muted"]
+    surface = pal["surface"] or low.theme["surface"]
+    line = pal["line"] or low.theme["line"]
+    label = str(p.get("label") or "")
+    after = str(p.get("after") or "")
+    caption = str(p.get("caption") or "")
+    icon_name = p.get("icon") or ("search" if kind == "search" else "bolt")
+    metric = p.get("metric") if isinstance(p.get("metric"), dict) else {}
+    raw_val = metric.get("value")
+    val = float(raw_val) if isinstance(raw_val, (int, float)) else 0.0
+    dec = 0 if float(val).is_integer() else len(str(val).split(".")[1])
+    suffix = str(metric.get("suffix") or "")
+    query = str(p.get("query") or label)
+    track = -0.02
+    is_btn = kind in ("button", "toast")
+
+    def adv(text, size, weight=hw, tr=track):
+        return L.adv(text, fh, weight, size, tr)
+
+    a, bb = b.span_frames()
+    frames = list(range(a, bb + 1))
+    t_click = _clamp(dur * 0.36, 0.45, dur - 0.7)
+    t_out = t_click + 0.12
+    if kind == "search":
+        t_out = t_click + 0.05 + min(0.9, dur * 0.28) + 0.08
+    elif kind == "toggle":
+        t_out = t_click + 0.22
+    elif kind == "metric":
+        t_out = t_click + 0.6
+    t_out = min(t_out, dur - 0.25)
+
+    # ---- measure the flex column (fx-stage: centred, gap 30U, padding 7%) ---------------------------
+    show_icon = kind not in ("metric", "toggle")
+    icon_sz = 1.05 * fs
+    lh = fs * 1.12
+    label_w = max(1.0, adv(label, fs))
+    if kind == "button" and after:
+        label_w = max(label_w, adv(after, fs))
+    if kind == "search":
+        label_w = max(label_w, adv(query, fs))
+    num_fs = 2.1 * fs
+    if kind == "metric":
+        num_text0 = f"{0:.{dec}f}{suffix}"
+        num_w = max(1.0, adv(f"{val:.{dec}f}{suffix}", num_fs), adv(num_text0, num_fs))
+        inner_w = max(num_w, label_w)
+        ctrl_h = num_fs + 8 * U + lh + 2 * pad_y
+    elif kind == "toggle":
+        sw_w, sw_h = 2.3 * fs, 1.3 * fs
+        inner_w = label_w + gap_in + sw_w
+        ctrl_h = max(sw_h, lh) + 2 * pad_y
+    else:
+        inner_w = (icon_sz + gap_in if show_icon else 0.0) + label_w
+        ctrl_h = max(icon_sz if show_icon else 0.0, lh) + 2 * pad_y
+    ctrl_w = _clamp(inner_w + 2 * pad_x, 0.56 * m, W * (0.86 if low.portrait else 0.8))
+
+    chip = None
+    chip_fs = 44 * U
+    if kind != "button" and after:
+        chip_icon_w = 1.05 * chip_fs
+        chip_gap = 14 * U
+        cpad_x, cpad_y = (34 * U, 22 * U) if kind == "toast" else (30 * U, 16 * U)
+        chip_text_w = max(1.0, L.adv(after, fh, 600, chip_fs, 0.0))
+        chip = {"w": chip_icon_w + chip_gap + chip_text_w + 2 * cpad_x,
+                "h": max(chip_icon_w, chip_fs * 1.12) + 2 * cpad_y,
+                "pad_x": cpad_x, "icon_w": chip_icon_w, "gap": chip_gap, "text_w": chip_text_w,
+                "fs": chip_fs}
+    cap_fs = 32 * U
+    cap_lines = L.wrap(caption, 0.86 * W, lambda t: L.adv(t, fb, 400, cap_fs, 0.0)) if caption else []
+    cap_h = len(cap_lines) * cap_fs * 1.3 if cap_lines else 0.0
+    stack_gap = 30 * U
+    total_h = ctrl_h + (stack_gap + chip["h"] if chip else 0.0) + (stack_gap + cap_h if cap_lines else 0.0)
+    y = (H - total_h) / 2
+    ctrl_cy = y + ctrl_h / 2
+    y += ctrl_h
+    chip_cy = cap_cy = 0.0
+    if chip:
+        y += stack_gap
+        chip_cy = y + chip["h"] / 2
+        y += chip["h"]
+    if cap_lines:
+        y += stack_gap
+        cap_cy = y + cap_h / 2
+
+    # ---- control: entrance, click pulse, state change ---------------------------------------------
+    cont = b.s.get("continuity") or {}
+    g_ctrl = L.Group(W / 2, ctrl_cy, motion)
+    if cont.get("mode") == "object_morph":
+        g_ctrl.kf("opacity", max(0.0, b.beat0 - 0.001), 0.001, 0.0, 1.0, "none")
+    else:
+        g_ctrl.kf("opacity", 0.02, 0.5, 0.0, 1.0, "power2.out")
+        g_ctrl.kf("scale", 0.02, 0.5, 0.86, 1.0, "back.out(1.5)")
+        g_ctrl.kf("y", 0.02, 0.5, 24 * U, 0.0, "back.out(1.5)")
+    g_ctrl.kf("scale", t_click, 0.08, 1.0, 0.94, "power2.inOut", immediate=False)
+    g_ctrl.kf("scale", t_click + 0.08, 0.08, 0.94, 1.0, "power2.inOut", immediate=False)
+
+    fill = primary if is_btn else surface
+    border = None if is_btn else L.color_mix_srgb(primary, 45, line)
+    ctrl = b.el(f"{b.sid}-ctrl", "sprite", W / 2, ctrl_cy, ctrl_w, ctrl_h, anchor=(0.5, 0.5), group=g_ctrl)
+    ctrl.texture = _plate(low, ctrl_w, ctrl_h, radius, fill, border, 2.0 if border else 1.0)
+    ctrl.shadow = [{"dx": 0.0, "dy": round(30 * U, 2), "blur": round((70 if is_btn else 80) * U, 2), "spread": 0.0,
+                    "color": _rgb6(primary) if is_btn else "#000000", "inset": False,
+                    "opacity": 0.4 if is_btn else 0.35}]
+    if kind == "button":
+        on = b.el(f"{b.sid}-ctrl-on", "sprite", W / 2, ctrl_cy, ctrl_w, ctrl_h, anchor=(0.5, 0.5), group=g_ctrl)
+        on.texture = _plate(low, ctrl_w, ctrl_h, radius, L.color_mix_srgb(primary, 78, "#000000"))
+        _hidden(on)
+        on.set("opacity", t_click, 1.0)
+
+    left = W / 2 - inner_w / 2
+    if show_icon:
+        ic_x = left + icon_sz / 2
+        ic_col = "#ffffff" if is_btn else (muted if kind == "search" else fg)
+        ic = L._make_icon(b, f"{b.sid}-ic", icon_name, ic_x, ctrl_cy, icon_sz, icon_sz, ic_col, group=g_ctrl)
+        if kind == "button" and after:
+            chk = L._make_icon(b, f"{b.sid}-ic-on", "check", ic_x, ctrl_cy, icon_sz, icon_sz, "#ffffff", group=g_ctrl)
+            _hidden(chk)
+            chk.set("opacity", t_click, 1.0)
+            ic.set("opacity", t_click, 0.0)
+
+    if kind == "metric":
+        num_y = ctrl_cy - ctrl_h / 2 + pad_y + num_fs / 2
+        num = b.text_el(f"{b.sid}-num", W / 2, num_y, max(1.0, num_w), num_fs, num_text0, fh, hw, num_fs,
+                        primary, anchor=(0.5, 0.5), tracking=track, group=g_ctrl)
+        steps, prev = [], None
+        for k in frames:
+            u = _clamp((b.local_at(k) - t_click) / 0.7, 0.0, 1.0)
+            txt = f"{val * _pow3out(u):.{dec}f}{suffix}"
+            if txt != prev:
+                steps.append({"t": float(k), "text": txt})
+                prev = txt
+        num.text_steps = steps or [{"t": float(a), "text": num_text0}]
+        lbl_y = ctrl_cy + ctrl_h / 2 - pad_y - lh / 2
+        b.text_el(f"{b.sid}-lbl", W / 2, lbl_y, max(1.0, label_w), lh, label, fh, hw, fs, fg,
+                  anchor=(0.5, 0.5), tracking=track, group=g_ctrl)
+    elif kind == "toggle":
+        b.text_el(f"{b.sid}-lbl", left, ctrl_cy, max(1.0, label_w), lh, label, fh, hw, fs, fg,
+                  anchor=(0.0, 0.5), tracking=track, group=g_ctrl)
+        sw_cx = left + label_w + gap_in + sw_w / 2
+        sw = b.el(f"{b.sid}-sw", "sprite", sw_cx, ctrl_cy, sw_w, sw_h, anchor=(0.5, 0.5), group=g_ctrl)
+        sw.texture = _plate(low, sw_w, sw_h, sw_h / 2, line)
+        sw_on = b.el(f"{b.sid}-sw-on", "sprite", sw_cx, ctrl_cy, sw_w, sw_h, anchor=(0.5, 0.5), group=g_ctrl)
+        sw_on.texture = _plate(low, sw_w, sw_h, sw_h / 2, primary)
+        _hidden(sw_on)
+        sw_on.set("opacity", t_click, 1.0)
+        knob = b.el(f"{b.sid}-knob", "sprite", sw_cx - sw_w / 2 + 0.15 * fs + 0.5 * fs, ctrl_cy, fs, fs,
+                    anchor=(0.5, 0.5), group=g_ctrl)
+        knob.texture = _plate(low, fs, fs, fs / 2, "#ffffff")
+        knob.shadow = [{"dx": 0.0, "dy": round(0.08 * fs, 2), "blur": round(0.2 * fs, 2), "spread": 0.0,
+                        "color": "#000000", "inset": False, "opacity": 0.35}]
+        knob.kf("x", t_click, 0.3, 0.0, 1.0 * fs, "back.out(1.8)", immediate=False)
+    else:
+        tx = left + (icon_sz + gap_in if show_icon else 0.0)
+        if kind == "search":
+            hint = b.text_el(f"{b.sid}-hint", tx, ctrl_cy, max(1.0, label_w), lh, label, fh, hw, fs, muted,
+                             anchor=(0.0, 0.5), tracking=track, group=g_ctrl)
+            hint.set("opacity", t_click + 0.05, 0.0)
+            typed = b.text_el(f"{b.sid}-typed", tx, ctrl_cy, max(1.0, label_w), lh, query, fh, hw, fs, fg,
+                              anchor=(0.0, 0.5), tracking=track, group=g_ctrl)
+            _hidden(typed)
+            typed.set("opacity", t_click + 0.05, 1.0)
+            typed.text_steps = _typing_steps(query, frames, b.local_at, t_click + 0.05, min(0.9, dur * 0.28))
+        else:
+            lbl = b.text_el(f"{b.sid}-lbl", tx, ctrl_cy, max(1.0, label_w), lh, label, fh, hw, fs,
+                            "#ffffff" if is_btn else fg, anchor=(0.0, 0.5), tracking=track, group=g_ctrl)
+            if kind == "button" and after:
+                lbl.text_steps = [{"t": float(a), "text": label},
+                                  {"t": float(_frame_at(b, t_click, frames)), "text": after}]
+
+    # ---- chip (outcome) and caption ----------------------------------------------------------------
+    if chip:
+        g_chip = L.Group(W / 2, chip_cy, motion)
+        c_fill = surface if kind == "toast" else primary
+        c_border = L.color_mix_srgb(primary, 50, line) if kind == "toast" else None
+        c_rad = 22 * U if kind == "toast" else chip["h"] / 2
+        cp = b.el(f"{b.sid}-chip", "sprite", W / 2, chip_cy, chip["w"], chip["h"], anchor=(0.5, 0.5), group=g_chip)
+        cp.texture = _plate(low, chip["w"], chip["h"], c_rad, c_fill, c_border, 1.5 if c_border else 1.0)
+        if kind == "toast":
+            cp.shadow = [{"dx": 0.0, "dy": round(30 * U, 2), "blur": round(70 * U, 2), "spread": 0.0,
+                          "color": _rgb6(primary), "inset": False, "opacity": 0.4}]
+        c_ic_name = (p.get("icon") or "bell") if kind == "toast" else "check"
+        c_ic_x = W / 2 - chip["w"] / 2 + chip["pad_x"] + chip["icon_w"] / 2
+        L._make_icon(b, f"{b.sid}-chip-ic", c_ic_name, c_ic_x, chip_cy, chip["icon_w"], chip["icon_w"],
+                   primary if kind == "toast" else "#ffffff", group=g_chip)
+        c_tx = W / 2 - chip["w"] / 2 + chip["pad_x"] + chip["icon_w"] + chip["gap"]
+        b.text_el(f"{b.sid}-chip-t", c_tx, chip_cy, max(1.0, chip["text_w"]), chip["fs"] * 1.12, after,
+                  fh, 600, chip["fs"], fg if kind == "toast" else "#ffffff", anchor=(0.0, 0.5), tracking=0.0,
+                  group=g_chip)
+        g_chip.kf("opacity", t_out, 0.36, 0.0, 1.0, "power2.out")
+        g_chip.kf("scale", t_out, 0.36, 0.9, 1.0, "back.out(1.7)")
+        g_chip.kf("y", t_out, 0.36, 22 * U, 0.0, "back.out(1.7)")
+
+    if cap_lines:
+        cap = b.text_el(f"{b.sid}-cap", W / 2, cap_cy, 0.86 * W, cap_h, "\n".join(cap_lines), fb, 400, cap_fs,
+                        muted, anchor=(0.5, 0.5), tracking=0.0)
+        cap.kf("opacity", 0.22, 0.45, 0.0, 1.0, "kfOut")
+        cap.kf("y", 0.22, 0.45, 14 * U, 0.0, "kfOut")
+
+    # ponytail: a per-shot pointer glide stands in for the runtime's global protagonist actor timeline
+    # (hand cursor, ripple pool, cross-shot handoffs); upgrade by lowering buildActorTimeline.
+    cur_sz = 42 * U
+    tip_x, tip_y = W / 2, ctrl_cy
+    arrow = [{"d": _UX_ARROW_PATH, "fill": "#111216", "stroke": "#ffffff", "stroke_width": 2.1,
+              "line_cap": "butt", "line_join": "round"}]
+    cursor = _make_svg(b, f"{b.sid}-cursor", tip_x, tip_y, cur_sz, cur_sz, [0, 0, 28, 28], arrow,
+                       anchor=(4.5 / 28, 2.5 / 28))
+    t_glide = max(0.10, t_click - 0.55)
+    sx = _clamp(tip_x + 0.12 * W, 0.06 * W, 0.94 * W)
+    sy = _clamp(tip_y + 0.16 * H, 0.08 * H, 0.92 * H)
+    cursor.kf("x", t_glide, 0.5, sx, tip_x, "power3.out")
+    cursor.kf("y", t_glide, 0.5, sy, tip_y, "power3.out")
+    cursor.kf("opacity", t_glide, 0.15, 0.0, 1.0, "power1.out")
+    cursor.kf("sx", t_click, 0.065, 1.0, 0.84, "power2.in", immediate=False)
+    cursor.kf("sy", t_click, 0.065, 1.0, 0.84, "power2.in", immediate=False)
+    cursor.kf("sx", t_click + 0.065, 0.15, 0.84, 1.0, "back.out(2.1)", immediate=False)
+    cursor.kf("sy", t_click + 0.065, 0.15, 0.84, 1.0, "back.out(2.1)", immediate=False)
+    t_fade = min(dur - 0.2, t_click + 0.85)
+    if t_fade > t_click:
+        cursor.to("opacity", t_fade, 0.3, 0.0, "power1.out")
+    rip_sz = 48 * U
+    ripple = _make_svg(b, f"{b.sid}-ripple", tip_x, tip_y, rip_sz, rip_sz, [0, 0, rip_sz, rip_sz],
+                       [{"d": _circle_path(rip_sz / 2, rip_sz / 2, rip_sz / 2 - 2 * U),
+                         "stroke": "#ffffff", "stroke_width": 2 * U, "fill": "none"}], anchor=(0.5, 0.5))
+    ripple.kf("opacity", t_click, 0.45, 0.6, 0.0, "power2.out")
+    ripple.kf("sx", t_click, 0.45, 0.4, 1.8, "power2.out")
+    ripple.kf("sy", t_click, 0.45, 0.4, 1.8, "power2.out")
+
+    b.ev(0.04, "swoosh", -8)
+    b.ev(t_click, "pop", -6)
+    if chip:
+        b.ev(t_out, "pop", -8)
+    b.drift(0.012, 0.25, dur)
+
+
+# --------------------------------------------------------------------------------------------------
 # registry
 # --------------------------------------------------------------------------------------------------
 TEMPLATES = {
@@ -2878,4 +3133,5 @@ TEMPLATES = {
     "cards_dof": _tpl_cards_dof,
     "macro_ui": _tpl_macro_ui,
     "orbs": _tpl_orbs,
+    "ux_focus": _tpl_ux_focus,
 }

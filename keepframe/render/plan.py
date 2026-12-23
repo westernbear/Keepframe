@@ -18,37 +18,13 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 from ..ir.schema import Scene, load_scene_json
 from ..ir.store import load_project, load_scene
 
-RenderBackend = Literal["native", "lottie"]
+RenderBackend = Literal["native"]
 RenderMode = Literal["preview", "final"]
 RenderPlanStatus = Literal["awaiting_approval", "approved", "running", "paused", "done", "failed"]
 
 
 class PlanConflict(RuntimeError):
     """Raised when an immutable plan or its approval state no longer matches."""
-
-
-def preflight_lottie(scene: Scene) -> None:
-    bg = scene.background
-    if bg.kind not in {"color", "image", "gradient", "video"}:
-        raise PlanConflict(f"Lottie does not support background kind {bg.kind}")
-    if bg.kind == "video" or (bg.kind == "gradient" and len(bg.gradient_keys) > 1):
-        raise PlanConflict(f"Lottie does not animate a {bg.kind} background; export HTML or After Effects")
-    for element in scene.elements:
-        if element.canonical.video:
-            raise PlanConflict(f"Lottie does not animate video sprite {element.id}; export HTML or After Effects")
-        if element.kind == "3d" and not element.canonical.texture:
-            raise PlanConflict(f"Lottie 3D element {element.id} requires a canonical texture fallback")
-        if element.kind != "3d" and element.canonical.model and not element.canonical.texture:
-            raise PlanConflict(f"Lottie does not support 3D element {element.id}")
-        if any(abs(key.v) > 1e-9 for prop in ("skx", "sky") for key in (element.tracks[prop].keys if prop in element.tracks else ())):
-            raise PlanConflict(f"Lottie does not support skew on element {element.id}")
-        if (element.pending_asset or element.kind) != "3d" and any(
-                abs(key.v) > 1e-6 for prop in ("rx", "ry") for key in (element.tracks[prop].keys if prop in element.tracks else ())):
-            raise PlanConflict(f"Lottie does not support rx/ry tilt on element {element.id}; export HTML or After Effects")
-        if len({key.v for key in element.z.keys}) > 1:
-            raise PlanConflict(f"Lottie does not support dynamic z on element {element.id}")
-        if element.canonical.glyphs is not None:
-            raise PlanConflict(f"Lottie does not support per-glyph reveal on element {element.id}; export HTML or After Effects")
 
 
 _PROCESS_LOCKS: dict[str, threading.RLock] = {}
@@ -581,12 +557,10 @@ def create_render_plan(
     artifact_contract: Mapping[str, Any] | None = None,
 ) -> RenderPlan:
     """Resolve authoritative project data, pin assets, and publish one plan."""
-    if backend not in ("native", "lottie"):
-        raise ValueError(f"unknown render backend {backend!r}")
+    if backend != "native":
+        raise ValueError(f"unknown render backend {backend!r} (native is the only render backend)")
     if mode not in ("preview", "final"):
         raise ValueError(f"unknown render mode {mode!r}")
-    if backend == "lottie" and mode != "final":
-        raise PlanConflict("Lottie is a final-only render backend")
     if direction is not None and not isinstance(direction, str):
         raise TypeError("direction must be a string or None")
     substitutions = _normalize_substitutions(
@@ -607,8 +581,6 @@ def create_render_plan(
         raise PlanConflict("scene file is invalid") from exc
     if scene.id != scene_id:
         raise PlanConflict("scene id does not match the authoritative version")
-    if backend == "lottie":
-        preflight_lottie(scene)
 
     locked_targets = _normalize_locked_targets(
         locked_targets,
@@ -690,7 +662,7 @@ def create_render_plan(
         try:
             artifact = dict(artifact_contract) if artifact_contract is not None else {
                 "mode": mode,
-                "outputs": ["animation", "report"] if backend == "lottie" else (["frames", "mp4"] if mode == "preview" else ["mp4", "project"]),
+                "outputs": ["frames", "mp4"] if mode == "preview" else ["mp4", "project"],
             }
             plan_without_digest = {
                 "id": plan_id,
@@ -778,8 +750,8 @@ def load_render_plan(root: Path, plan_id: str) -> RenderPlan:
     _ensure_project_path(Path(root), path, "render plan file", kind="file")
     try:
         data = json.loads(path.read_bytes())
-        if data.get("backend") not in ("native", "lottie"):
-            raise FileNotFoundError(plan_id)
+        if data.get("backend") != "native":
+            raise FileNotFoundError(plan_id)   # retired backends (after_effects, lottie) read as absent
         # Existing local plans included empty metadata for the retired backend.
         # Verify the complete stored contract before discarding those defaults.
         stored_digest = _plan_digest(data)

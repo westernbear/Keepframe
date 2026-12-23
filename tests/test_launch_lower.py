@@ -17,7 +17,6 @@ import numpy as np
 import pytest
 
 import keepframe.render.aes as A
-from keepframe.launch.compose import compose
 from keepframe.launch.lower import (TIER1_TEMPLATES, TIER1_TRANSITIONS, _back_out, _kf, _pow_in,
                                     adv, color_mix_srgb, lower, wrap)
 from keepframe.launch.render import render
@@ -776,111 +775,10 @@ def test_render_aes_requires_board_or_scene_dir(tmp_path):
         render(None, (960, 540), 30.0, 13.4, tmp_path / "o", engine="aes")
 
 
-def test_render_browser_engine_requires_html(tmp_path):
-    with pytest.raises(ValueError, match="html is required"):
-        render(None, (960, 540), 30.0, 1.0, tmp_path / "o")
-
-
-def test_render_browser_signature_unchanged():
+def test_render_default_engine_is_aes():
     import inspect
     sig = inspect.signature(render)
-    assert sig.parameters["engine"].default == "browser"
+    assert sig.parameters["engine"].default == "aes"
     for name in ("workers", "samples", "shutter", "gpu", "frames"):
         assert name in sig.parameters
     assert list(sig.parameters)[:5] == ["html", "size", "fps", "duration", "out_dir"]
-
-
-# ---- Chromium event parity (the PR-K1 acceptance gate) --------------------------------------------
-@pytest.mark.browser
-def test_event_parity_with_chromium(tmp_path):
-    from keepframe.launch.render import probe
-
-    board = _board(tmp_path)
-    html = compose(board, tmp_path / "page.html")
-    chrome = probe(html, board["size"], gpu=False)
-    ours = lower(board, tmp_path / "scene")
-    a, c = ours.events, chrome["events"]
-    assert len(a) == len(c), f"{len(a)} lowered vs {len(c)} chromium events"
-    worst_t = worst_g = worst_p = 0.0
-    for x, y in zip(a, c):
-        assert x["kind"] == y["kind"], (x, y)
-        assert x.get("shot") == y.get("shot"), (x, y)
-        worst_t = max(worst_t, abs(x["t"] - y["t"]))
-        worst_g = max(worst_g, abs(float(x["gain_db"]) - float(y["gain_db"])))
-        worst_p = max(worst_p, abs(float(x["pan"]) - float(y["pan"])))
-    assert worst_t <= 0.002, f"worst t diff {worst_t}"
-    assert worst_g <= 1e-6, f"worst gain_db diff {worst_g}"
-    assert worst_p <= 1e-4, f"worst pan diff {worst_p}"
-    print(f"\nevent parity: n={len(a)}, worst t={worst_t:.6f}s, gain={worst_g}, pan={worst_p}")
-
-
-def _real_aes_bin() -> Path | None:
-    for c in (os.environ.get("KEEPFRAME_AES_BIN"),
-              r"E:\ProjectStorage\Rust\aesthetic-plusplus\target\debug\aes.exe",
-              shutil.which("aes")):
-        if c and Path(c).is_file():
-            return Path(c)
-    return None
-
-
-REAL_AES_BIN = _real_aes_bin()
-
-
-@pytest.mark.browser
-@pytest.mark.skipif(REAL_AES_BIN is None, reason="real aes binary not available")
-def test_real_aes_pixel_parity_sampled_frames(tmp_path):
-    board = _board(tmp_path)
-    board["theme"]["grain"] = 0.0
-    board["theme"]["vignette"] = 0.0
-    scale = 1.4                                   # room for every entrance to settle inside its shot
-    for s in board["shots"]:
-        s["start"] = round(s["start"] * scale, 3)
-        s["dur"] = round(s["dur"] * scale, 3)
-    board["duration"] = round(board["duration"] * scale, 3)
-    fps = float(board["fps"])
-    shots = board["shots"]
-    samples: list[tuple[str, int]] = []
-    for i, s in enumerate(shots):
-        nxt = shots[i + 1] if i + 1 < len(shots) else None
-        end = (nxt["start"] - (0.0 if (nxt.get("in") or "cut") == "cut" else nxt.get("td", 0.3))
-               if nxt is not None else board["duration"])
-        t = min(s["start"] + 0.85 * s["dur"], end - 0.08)
-        samples.append((s["id"], int(round(t * fps))))
-    tw = next(s for s in shots if s["id"] == "tw1")
-    samples.append(("panel", int(round(tw["start"] * fps))))     # panel sweep at full width
-    assert len({f for _, f in samples}) == len(samples)
-    frames = [f for _, f in samples]
-
-    html = compose(board, tmp_path / "page.html")
-    out_b = tmp_path / "browser"
-    out_a = tmp_path / "aes"
-    render(html, board["size"], fps, board["duration"], out_b, engine="browser",
-           workers=1, samples=1, frames=frames, gpu=False)
-    render(None, board["size"], fps, board["duration"], out_a, engine="aes",
-           board=board, samples=1, frames=frames, aes_bin=REAL_AES_BIN)
-
-    W, H = board["size"]
-    primary_bgr = np.array([0xf1, 0x66, 0x63], np.float32)       # #6366f1
-    rows = []
-    for i, (label, f) in enumerate(samples):
-        b = cv2.imread(str(out_b / "frames" / f"f_{f:05d}.png"), cv2.IMREAD_COLOR)
-        a = cv2.imread(str(out_a / "frames" / f"f_{i:05d}.png"), cv2.IMREAD_COLOR)
-        assert b is not None and a is not None and a.shape == b.shape == (H, W, 3)
-        l1 = float(np.abs(a.astype(np.float32) - b.astype(np.float32)).mean())
-        rows.append((label, f, l1))
-        if label == "panel":
-            for img, who in ((a, "aes"), (b, "chromium")):
-                for y in (100, H - 100):
-                    px = img[y, W // 2].astype(np.float32)
-                    assert np.abs(px - primary_bgr).max() <= 8.0, (who, y, px, primary_bgr)
-        else:
-            assert float(a.std()) > 1.0, f"{label} frame {f}: aes drew a blank frame"
-    print("\nreal aes vs Chromium pixel parity (samples=1, mean L1 0-255):")
-    for label, f, l1 in rows:
-        print(f"  {label:4s} frame {f:3d}  mean L1 {l1:6.3f}")
-    shot_l1 = [l1 for label, _, l1 in rows if label != "panel"]
-    mean_l1 = float(np.mean(shot_l1))
-    worst_label, worst_frame, worst_l1 = max(rows, key=lambda r: r[2])
-    print(f"  overall mean L1 {mean_l1:.3f}; worst {worst_label} frame {worst_frame}: {worst_l1:.3f}")
-    assert mean_l1 < 15.0, f"overall mean L1 {mean_l1:.3f}"
-    assert worst_l1 < 30.0, f"worst frame {worst_label} {worst_frame}: {worst_l1:.3f}"

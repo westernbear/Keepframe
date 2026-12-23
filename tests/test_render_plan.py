@@ -262,11 +262,10 @@ def test_approval_fails_closed_without_platform_file_lock(tmp_path, monkeypatch)
         approve_render_plan(root, plan.id, digest=plan.digest, revision=0)
 
 
-@pytest.mark.parametrize("backend", ["native", "lottie"])
-def test_stored_local_plan_with_retired_empty_metadata_keeps_approval(tmp_path, backend):
+def test_stored_local_plan_with_retired_empty_metadata_keeps_approval(tmp_path):
     root, _ = _project(tmp_path, approved=True)
     plan = create_render_plan(root, project_id="p1", scene_id="s1", version_id="v1",
-                              backend=backend, mode="final")
+                              backend="native", mode="final")
     plan_path = root / "renders" / plan.id / "plan.json"
     payload = json.loads(plan_path.read_text())
     payload.update(effect_schemas=[], capability_hash=None, capability_manifest=None,
@@ -280,7 +279,7 @@ def test_stored_local_plan_with_retired_empty_metadata_keeps_approval(tmp_path, 
     state_path.write_text(json.dumps(state))
 
     loaded = load_render_plan(root, plan.id)
-    assert loaded.backend == backend
+    assert loaded.backend == "native"
     assert loaded.digest == payload["digest"]
     approved = approve_render_plan(root, plan.id, digest=loaded.digest, revision=0)
     assert approved.status == "approved"

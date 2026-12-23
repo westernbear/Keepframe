@@ -30,7 +30,8 @@ def test_truth_levels():
 @pytest.mark.browser
 def test_every_kind_renders(tmp_path):
     from keepframe.ir.schema import Background, Canonical, Element, Scene
-    from keepframe.render.renderer import load_frame, render
+    from keepframe.render.page import render_page
+    from keepframe.render.renderer import load_frame
     for k in KINDS:
         t = make_template(k, 1)
         page = tmp_path / f"{k}.html"
@@ -38,7 +39,7 @@ def test_every_kind_renders(tmp_path):
         ids = [e["id"] for e in t.truth["elements"]]
         stub = Scene(id=k, size=t.size, fps=t.fps, frames=t.frames, background=Background(kind="color", value="#000000"),
                      elements=[Element(id=i, kind="sprite", visible=(0, t.frames - 1), canonical=Canonical(width=1, height=1)) for i in ids])
-        res = render(page, stub, tmp_path / k, frames=[t.frames // 2])
+        res = render_page(page, stub, tmp_path / k, frames=[t.frames // 2])
         assert load_frame(res.frames_dir / "f_00000.png").std() > 0.02, k   # the middle frame is not blank
         assert all(len(res.bboxes[i]) == 1 for i in ids), k
 
@@ -62,10 +63,12 @@ def test_render_template_mp4_and_boxes(tmp_path):
 
 def test_template_id_ignores_the_checkout(monkeypatch):
     """A worktree links the same fonts and GSAP from another path; the page is the same."""
+    import os
     from pathlib import Path
     from keepframe.kfscript import synth
     a = synth.template_id(synth.make_template("counter", 1))
-    monkeypatch.setattr(synth, "FONT_DIR", Path("/elsewhere/fonts/files"))
-    monkeypatch.setattr(synth, "VENDOR", Path("/elsewhere/compose/vendor"))
+    elsewhere = Path("C:/elsewhere") if os.name == "nt" else Path("/elsewhere")
+    monkeypatch.setattr(synth, "FONT_DIR", elsewhere / "fonts/files")
+    monkeypatch.setattr(synth, "VENDOR", elsewhere / "compose/vendor")
     t = synth.make_template("counter", 1)
-    assert "/elsewhere/" in t.doc and synth.template_id(t) == a
+    assert "elsewhere/" in t.doc and synth.template_id(t) == a

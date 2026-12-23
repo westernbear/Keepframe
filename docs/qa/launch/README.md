@@ -208,3 +208,34 @@ Remaining QC issues, accepted for this round: `unsafe` text in the two rebuilt-U
 "Type" overlap after the zoom; home headline crop cuts "Pick" at the left edge for 13 frames) and 0.4 s dead air
 before the logo shot. Output: `docs/assets/keepframe-launch.mp4` (720p, 1.8 MB, embedded in the README) with
 `docs/assets/keepframe-launch-poster.jpg`; full-res master and credits stay in the eval workspace.
+
+## Round 7: aes-only backend + Keepframe launch video on aesthetic++ (2026-12-23)
+
+References found in the project (downloaded to `eval/clips/`, not committed):
+`ig1` = Instagram reel `DdZPXX6tQgH` (Researchly, 90 s 16:9), `ig2` = `Dd1aHaXz1_5`, `ig3` = `Dd2qxQYvPcp` (Codex, 21 s),
+`autoinvoice` = `DdypTtRsFSm` (AutoInvoice, 9:16 post); `docs/assets/example/reference.mp4` is the tiny doc example.
+The Chromium/GSAP launch runtime (`compose.py` + `runtime/`, 37 templates) was removed; `aes` is the only engine and
+the Lottie render-plan backend is gone (see `docs/qa/backend-aes-only.md`).
+
+Gap found while producing the video: the story-beat director picks `ux_focus` for every action beat, but the
+lowerer had no `ux_focus` port (all 6-7 action shots fell back to title cards with `shot_unlowered`). Ported
+`ux_focus` from `shots_focus.js` to `lower_tier2.py` (button/search/toggle/metric/toast, state change, outcome chip,
+caption, pointer + ripple; `TIER2_TEMPLATES` 15, `SUPPORTED_TEMPLATES` 26). 10 other `f897b18` templates
+(`ux_toggle_sentence`, `ux_workflow`, `ux_search_filter`, `ux_telemetry`, `ux_notify_sync`, `ux_exploded_3d`,
+`ux_tactile_3d`, `ux_carousel_3d`, `ui_interactive`, `ui_plane`) are still unported and fall back with
+`shot_unlowered`. `qc.preview` now renders the preview as one contiguous `aes` run (326 s → 26 s on this board).
+
+Run: `keepframe launch` on Keepframe itself, reference `ig1` (Researchly), product ingested from
+`https://westernbear.github.io/Keepframe/`, Korean brief (hook: "클립을 올리세요. / 모든 움직임을 측정합니다. /
+중요한 모션만 남기세요."; features: 릴스 업로드와 측정 / 레이어와 타이포 복원 / 프레임 단위 리뷰; stat 100% 로컬 렌더),
+1920x1080, 30 fps, 35 s target, `--engine aes`, `samples=16` (aes adaptive motion blur).
+
+| Metric | Value |
+| --- | --- |
+| Engine / shots | `aes`, 13 shots, all lowered (`shot_unlowered` 0) |
+| Output | `eval/launch-keepframe/launch.mp4`, 1920x1080, 30 fps, 1157 frames, 38.57 s |
+| aes render | 33.7 s, 5840 samples, 527 blurred frames (adaptive motion blur), `gpu_renderer: aes-cpu` |
+| Wall clock | 143 s total (QC 25.6 s, render 39.3 s, sound 11.4 s, verify 66.2 s) |
+| QC | 3 repairs (2 short_read, 1 dead_air lead); final issues: 1 `dead_air` 26.20–26.43 s (0.23 s) |
+| Verification | `passed: true`, style_fidelity 0.789, polarity arc 0.75, cadence gap 0.042, camera share gap 0.012, originality 1.0, audio -14.0 LUFS / -1.1 dBTP, visual_ux_ratio 0.727, handoffs 3 |
+| Copy | heuristic (no LLM credentials; `copy_heuristic`); sound: CC music (Incompetech) + web SFX (`freesound_no_key`, `sfx_dropped_dense` notices) |

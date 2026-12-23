@@ -321,8 +321,7 @@ def test_render_prepares_immutable_plan_without_submitting_job(tmp_path):
     assert submitted == []
 
 
-@pytest.mark.parametrize("backend", ["native", "lottie"])
-def test_export_prepares_final_plan_and_requires_explicit_backend(tmp_path, backend):
+def test_export_prepares_final_plan_and_requires_explicit_backend(tmp_path):
     prepared = []
     ctx = SessionContext(
         root=tmp_path,
@@ -332,9 +331,10 @@ def test_export_prepares_final_plan_and_requires_explicit_backend(tmp_path, back
     )
 
     missing = run_tool("export", ctx, {})
-    final = run_tool("export", ctx, {"backend": backend})
+    final = run_tool("export", ctx, {"backend": "native"})
 
     assert missing["ok"] is False
+    assert run_tool("export", ctx, {"backend": "lottie"})["ok"] is False
     assert final["needs_confirm"] is True
     assert final["payload"]["render_plan"]["mode"] == "final"
-    assert prepared == [("final", backend, None)]
+    assert prepared == [("final", "native", None)]

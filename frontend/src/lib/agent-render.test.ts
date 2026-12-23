@@ -1,6 +1,6 @@
 import { afterEach, expect, it } from 'vitest'
 import {
-  isCurrentPlan, modeForBackend, planOptionLabel, renderArtifactLinks, renderCardView, renderControls, renderPlanId,
+  isCurrentPlan, planOptionLabel, renderArtifactLinks, renderCardView, renderControls, renderPlanId,
   renderWarningLines, shouldPollRender, upsertRenderPlan,
 } from './agent-render'
 
@@ -48,16 +48,13 @@ it('derives the render card and its controls', () => {
   expect(renderCardView({ plan, status: 'running' }).tone).toBe('active')
   expect(renderCardView(null)).toMatchObject({ hasPlan: false, status: '', statusText: '', showOutputs: false, awaitsApproval: false })
 
-  const base = { payload: awaiting, plans: [awaiting], busy: false, mode: 'preview', backend: 'native', reviewStatus: 'review' }
+  const base = { payload: awaiting, plans: [awaiting], busy: false, mode: 'preview', reviewStatus: 'review' }
   expect(renderControls(base)).toEqual({ selectorDisabled: false, createDisabled: false, approveDisabled: false })
   expect(renderControls({ ...base, busy: true })).toEqual({ selectorDisabled: true, createDisabled: true, approveDisabled: true })
   expect(renderControls({ ...base, mode: 'final' }).createDisabled).toBe(true) // final needs an approved scene
   expect(renderControls({ ...base, mode: 'final', reviewStatus: 'approved' }).createDisabled).toBe(false)
-  expect(renderControls({ ...base, backend: 'lottie' }).createDisabled).toBe(true) // Lottie renders only final
   expect(renderControls({ ...base, payload: { plan, state: { status: 'approved' } } }).approveDisabled).toBe(true)
   expect(renderControls({ ...base, plans: [] }).selectorDisabled).toBe(true)
-  expect(modeForBackend('lottie', 'preview')).toBe('final')
-  expect(modeForBackend('native', 'preview')).toBe('preview')
 })
 
 it('lists artifacts and known warnings only', () => {
@@ -66,8 +63,6 @@ it('lists artifacts and known warnings only', () => {
     { href: '/api/native/artifacts/abcdef0123456789/mp4?project=p+1', label: 'Download MP4' },
     { href: '/api/native/artifacts/abcdef0123456789/zip?project=p+1', label: 'Project' },
   ])
-  expect(renderArtifactLinks({ ...plan, backend: 'lottie' }, { artifacts: [{ kind: 'json' }] }, 'p')[0].href)
-    .toBe('/api/lottie/artifacts/abcdef0123456789/animation?project=p')
   expect(renderArtifactLinks(null, { artifacts: [{ kind: 'mp4' }] }, 'p')).toEqual([])
   expect(renderWarningLines([{ kind: 'font_file_missing', family: '<b>X</b>' }, { kind: 'other' }, null])).toHaveLength(1)
   expect(renderWarningLines('nope')).toEqual([])

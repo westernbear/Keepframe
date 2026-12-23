@@ -259,8 +259,8 @@ def _verify(ctx: SessionContext, args: dict[str, Any]) -> dict[str, Any]:
 
 def _export(ctx: SessionContext, args: dict[str, Any]) -> dict[str, Any]:
     backend = args.get("backend")
-    if backend not in ("native", "lottie"):
-        return _fail("export에는 backend가 필요합니다(native 또는 lottie).")
+    if backend != "native":
+        return _fail("export에는 backend가 필요합니다(native만 지원합니다).")
     direction = args.get("direction")
     if direction is not None and not isinstance(direction, str):
         return _fail("direction은 문자열이어야 합니다.")
@@ -415,7 +415,7 @@ TOOL_SCHEMAS: list[dict[str, Any]] = [
         "export",
         "backend를 지정해 최종 내보내기 계획만 준비한다. 실행은 사용자가 브라우저에서 승인할 때만 일어난다.",
         {
-            "backend": {"type": "string", "enum": ["native", "lottie"]},
+            "backend": {"type": "string", "enum": ["native"]},
             "direction": {"type": "string"},
             "confirm": {"type": "boolean", "description": "무시되는 값이며 실행 권한을 주지 않는다."},
         },

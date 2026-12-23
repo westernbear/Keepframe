@@ -91,7 +91,7 @@ def _project(tmp_path, kind, monkeypatch=None):
     scene = _scene(_background(kind, sd))
     init_project(root, {"file": "ref.mp4", "fps": 30, "size": [W, H]}, scene)
     if monkeypatch is not None:
-        monkeypatch.setattr("keepframe.edit.agent.render", lambda html, scene, out_dir: RenderResult(
+        monkeypatch.setattr("keepframe.edit.agent.render", lambda html, scene, out_dir, **kw: RenderResult(
             frames_dir=out_dir / "frames", frames=list(range(scene.frames)), hashes=[],
             bboxes={"e1": [[30, 35, 50, 45]] * scene.frames}))
         monkeypatch.setattr("keepframe.edit.agent.verify", lambda *_a, **_k: VerifyReport(

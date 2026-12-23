@@ -7,7 +7,8 @@ import pytest
 from keepframe.compose.composer import compose
 from keepframe.ir.synth import make_reference_scene, make_synthetic_scene
 from keepframe.kfscript import emit_page
-from keepframe.render.renderer import load_frame, render
+from keepframe.render.page import render_page
+from keepframe.render.renderer import load_frame
 
 pytestmark = pytest.mark.browser
 FRAME_MAX, MEAN_MAX = 0.002, 0.0005
@@ -19,8 +20,8 @@ def _frames(scene):
 
 
 def _l1s(scene, root, frames):
-    a = render(compose(scene, root, root / "c.html"), scene, root / "rc", frames=frames, probe=False)
-    b = render(emit_page(scene, root, root / "k.html"), scene, root / "rk", frames=frames, probe=False)
+    a = render_page(compose(scene, root, root / "c.html"), scene, root / "rc", frames=frames, probe=False)
+    b = render_page(emit_page(scene, root, root / "k.html"), scene, root / "rk", frames=frames, probe=False)
     return [float(np.abs(load_frame(a.frames_dir / f"f_{i:05d}.png") - load_frame(b.frames_dir / f"f_{i:05d}.png")).mean())
             for i in range(len(frames))]
 
@@ -56,8 +57,8 @@ def test_seek_order_independent(tmp_scene_dir):
     frames = _frames(scene)
     shuffled = frames[:]
     random.Random(7).shuffle(shuffled)
-    fwd = dict(zip(frames, render(page, scene, tmp_scene_dir / "a", frames=frames, probe=False).hashes))
-    mix = dict(zip(shuffled, render(page, scene, tmp_scene_dir / "b", frames=shuffled, probe=False).hashes))
+    fwd = dict(zip(frames, render_page(page, scene, tmp_scene_dir / "a", frames=frames, probe=False).hashes))
+    mix = dict(zip(shuffled, render_page(page, scene, tmp_scene_dir / "b", frames=shuffled, probe=False).hashes))
     assert fwd == mix
 
 

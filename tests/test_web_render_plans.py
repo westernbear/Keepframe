@@ -171,38 +171,6 @@ def test_native_approval_includes_outputs_when_runner_finishes_inline(tmp_path, 
     ]
 
 
-def test_lottie_final_approval_exposes_single_json_artifact(tmp_path, monkeypatch):
-    workspace = tmp_path / "ws"
-    plan = _plan(workspace, backend="lottie", mode="final")
-
-    class CompleteRunner:
-        def enqueue(self, job, *, spec=None, fn=None):
-            output = workspace / "p1" / "renders" / plan.id / "lottie" / "animation.json"
-            output.parent.mkdir(parents=True, exist_ok=True)
-            output.write_bytes(b'{"v":"5.12.2"}')
-            job.result = {"animation": str(output)}
-            job.status = "done"
-
-    server = start(workspace, jobs=JobStore(runner=CompleteRunner()))
-    try:
-        code, approved = _post(
-            server,
-            f"/api/render-plans/{plan.id}/approve",
-            {"project": "p1", "digest": plan.digest, "revision": 0},
-        )
-        request = Request(f"http://127.0.0.1:{server.server_address[1]}/api/lottie/artifacts/{plan.id}/animation?project=p1")
-        with urlopen(request) as response:
-            downloaded = response.read()
-            disposition = response.headers["Content-Disposition"]
-    finally:
-        server.shutdown()
-
-    assert code == 202 and approved["status"] == "done"
-    assert approved["artifacts"] == [{"kind": "animation", "label": "Lottie JSON"}]
-    assert downloaded == b'{"v":"5.12.2"}'
-    assert disposition == 'attachment; filename="animation.json"'
-
-
 def test_retired_stored_plan_is_absent_without_hiding_native_plan(tmp_path):
     workspace = tmp_path / "ws"
     native = _plan(workspace)
@@ -228,7 +196,7 @@ def test_retired_stored_plan_is_absent_without_hiding_native_plan(tmp_path):
     assert json.loads(missing_body) == {"error": "not found"}
 
 
-@pytest.mark.parametrize("backend, mode", [("native", "preview"), ("native", "final"), ("lottie", "final")])
+@pytest.mark.parametrize("backend, mode", [("native", "preview"), ("native", "final")])
 def test_create_local_render_plan_route(tmp_path, backend, mode):
     workspace = tmp_path / "ws"
     _plan(workspace)

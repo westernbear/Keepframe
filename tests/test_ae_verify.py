@@ -24,13 +24,8 @@ def _png(path, image):
 def _stub_render(monkeypatch, images, bboxes=None):
     work_paths = []
 
-    def compose(scene, scene_dir, out_html, **_):
-        out_html.write_text("synthetic composition")
-        work_paths.append(out_html)
-        return out_html
-
-    def render(html, scene, out_dir, *, frames, probe):
-        assert html.is_file()
+    def render(html, scene, out_dir, *, frames, probe, **_):
+        assert html is None                       # aes renders the scene; no HTML page is composed
         assert frames == sorted(images)
         assert probe is True
         frames_dir = out_dir / "frames"
@@ -42,7 +37,6 @@ def _stub_render(monkeypatch, images, bboxes=None):
         return RenderResult(frames_dir=frames_dir, frames=frames, hashes=hashes,
                             bboxes=bboxes or {el.id: [] for el in scene.elements})
 
-    monkeypatch.setattr(verifier, "compose", compose)
     monkeypatch.setattr(verifier, "render", render)
     return work_paths
 
@@ -312,16 +306,28 @@ def test_failed_report_image_write_is_visible_error(tmp_path, monkeypatch):
         verifier.verify(_scene(), tmp_path, {0: ae}, out)
 
 
-@pytest.mark.browser
-def test_browser_own_render_passes_and_missing_sprite_fails(tmp_path):
+def _real_aes_bin():
+    import os
+    import shutil as _sh
+    for c in (os.environ.get("KEEPFRAME_AES_BIN"),
+              r"E:\ProjectStorage\Rust\aesthetic-plusplus\target\release\aes.exe",
+              r"E:\ProjectStorage\Rust\aesthetic-plusplus\target\debug\aes.exe",
+              _sh.which("aes")):
+        if c and Path(c).is_file():
+            return Path(c)
+    return None
+
+
+@pytest.mark.skipif(_real_aes_bin() is None, reason="real aes binary not available")
+def test_own_render_passes_and_missing_sprite_fails(tmp_path):
     sprite = Element(id="sprite", kind="sprite", visible=(0, 9),
                      canonical=Canonical(width=24, height=16, texture="assets/sprite.png"),
                      tracks={"x": Track(keys=[Keyframe(t=0, v=20), Keyframe(t=9, v=44)]),
                              "y": Track(keys=[Keyframe(t=0, v=18)])})
     scene = _scene(sprite, size=(64, 36), frames=10)
     _png(tmp_path / "assets/sprite.png", np.full((16, 24, 3), 255, np.uint8))
-    html = verifier.compose(scene, tmp_path, tmp_path / "composition.html")
-    reference = verifier.render(html, scene, tmp_path / "reference", frames=list(range(10)), probe=True)
+    reference = verifier.render(None, scene, tmp_path / "reference", frames=list(range(10)), probe=True,
+                                scene_dir=tmp_path, aes_bin=_real_aes_bin())
     ae_frames = {frame: reference.frames_dir / f"f_{i:05d}.png" for i, frame in enumerate(reference.frames)}
     report = verifier.verify(scene, tmp_path, ae_frames, tmp_path / "same")
     assert report["passed"] and report["mean"] == report["max"] == 0.0

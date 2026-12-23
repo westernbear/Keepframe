@@ -46,9 +46,9 @@ def verify(scene: Scene, scene_dir: Path, render_result: RenderResult | None = N
            aes_bin: Path | str | None = None) -> VerifyReport:
     scene_dir = Path(scene_dir)
     rep = VerifyReport(schema_ok=True, layer_probe_complete=not scene.elements)
-    if render_result is None and scene.elements and \
-            (probe_backend or os.environ.get("KEEPFRAME_VERIFY_PROBE")) == "aes":
-        try:   # a browser-free probe: every frame's bbox from the aes binary, then the same check below
+    probe = probe_backend if probe_backend is not None else (os.environ.get("KEEPFRAME_VERIFY_PROBE") or "aes")
+    if render_result is None and scene.elements and probe == "aes":
+        try:   # the default layer probe: every frame's bbox from the aes binary, then the same check below
             render_result = RenderResult(frames_dir=scene_dir, frames=list(range(scene.frames)), hashes=[],
                                          bboxes=inspect_bboxes(scene, scene_dir, aes_bin=aes_bin))
         except RenderError as e:

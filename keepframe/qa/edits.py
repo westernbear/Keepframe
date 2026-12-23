@@ -23,7 +23,7 @@ from .metrics import (_grow, alpha_errors, bg_leak_fraction, foreground_errors, 
 from .sheets import comparison_sheet
 
 log = get("keepframe.qa")
-Renderer = Literal["numpy", "browser"]
+Renderer = Literal["numpy", "aes"]
 TITLE_TEXT = "Fall Drop Sale"
 # Tint is not measured here: since 2026-10-09 it is an explicit mode the LLM agent chooses (mode "tint"), not a choice
 # Keepframe makes.
@@ -541,7 +541,7 @@ def _baseline(baseline, stem: str) -> dict:
 
 def _render_l1(root: Path, clip: Path, renderer: Renderer, max_frames: int) -> float:
     """Same sampling as gate-m2-real's render check (every 10th frame from 0)."""
-    if renderer == "browser":
+    if renderer == "aes":
         from ..gates import render_fidelity
         return render_fidelity(root, "s1", clip, max_frames=max_frames)["render_l1"]
     scene, _ = current_scene(root, "s1")
@@ -566,7 +566,7 @@ def _clip_leak(scene: Scene, sd: Path, frames: Sequence[int]) -> dict:
     return {"bg_leak_fraction": leak_px / opaque_px if opaque_px else None, "leak_correlation": _mean(corr), "against": "analysed plate"}
 
 
-def eval_clip(clip, gold, out, *, max_frames=150, baseline=None, reuse=False, renderer: Renderer = "browser",
+def eval_clip(clip, gold, out, *, max_frames=150, baseline=None, reuse=False, renderer: Renderer = "aes",
               options: AnalyzeOptions | None = None) -> dict:
     clip = Path(clip)
     titles = (json.loads(Path(gold).read_text()) if not isinstance(gold, dict) else gold)["titles"]
@@ -681,7 +681,7 @@ def summary_markdown(m: dict) -> str:
 
 
 def eval_edits(clips_dir, gold_dir, out, *, max_frames=150, baseline=None, synthetic=6, reuse=False,
-               renderer: Renderer = "browser", strict=False, only=None, refine: bool | None = None,
+               renderer: Renderer = "aes", strict=False, only=None, refine: bool | None = None,
                font_samples: int = FONT_SAMPLES) -> dict:
     """Synthetic set (refine off unless asked) and/or every clip in `clips_dir` with gold titles in `gold_dir`
     (default analysis options, matching the baseline). Writes metrics.json, summary.md and sheets/ under `out`.
@@ -712,5 +712,5 @@ def eval_edits(clips_dir, gold_dir, out, *, max_frames=150, baseline=None, synth
     m["vlm_calls"] = sum(r["vlm_calls"] for g in ("synthetic", "clips") for r in m.get(g, {}).get("rows", []))
     m["passed"] = overall_passed(m["gates"], strict)
     (out / "metrics.json").write_text(json.dumps(m, indent=2, default=float))
-    (out / "summary.md").write_text(summary_markdown(m))
+    (out / "summary.md").write_text(summary_markdown(m), encoding="utf-8")
     return m

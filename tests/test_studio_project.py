@@ -9,7 +9,7 @@ from keepframe.compose.composer import compose
 from scripts.build_studio_launch import build_launch_project
 from keepframe.ir.store import current_scene, load_project
 from keepframe.polish.check import check_scene
-from keepframe.render.renderer import render
+from keepframe.render.page import render_page
 from keepframe.verify.verifier import verify
 
 
@@ -57,7 +57,7 @@ def test_studio_scene1_browser_render_and_layer_probe(tmp_path: Path):
     scene, ver = current_scene(proj_dir, "s1")
     sdir = (proj_dir / ver.scene_file).parent
     html_out = compose(scene, sdir, tmp_path / "comp.html")
-    res = render(html_out, scene, tmp_path / "frames", frames=[0, 15, 45, 85], mp4=False, probe=True)
+    res = render_page(html_out, scene, tmp_path / "frames", frames=[0, 15, 45, 85], mp4=False, probe=True)
     rep = verify(scene, sdir, render_result=res)
     assert rep.passed is True
     assert rep.layer_max_err_px <= 2.0

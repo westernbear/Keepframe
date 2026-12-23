@@ -3,7 +3,7 @@ import { Button } from '@/components/app/button'
 import { useI18n } from '@/i18n'
 import { approveRenderPlan, fetchRenderPlans, fetchRenderState, postRenderPlan } from '@/lib/api'
 import {
-  RENDER_POLL_MS, isCurrentPlan, modeForBackend, planOptionLabel, renderArtifactLinks, renderCardView, renderControls,
+  RENDER_POLL_MS, isCurrentPlan, planOptionLabel, renderArtifactLinks, renderCardView, renderControls,
   renderPlanId, renderWarningLines, shouldPollRender, upsertRenderPlan,
 } from '@/lib/agent-render'
 import { cn } from '@/lib/utils'
@@ -75,7 +75,7 @@ export function useRenderCard({ projectId, sceneId, getVersion, setBanner }: { p
 
   return {
     payload, plans, busy, mode, backend, load, select,
-    setMode, setBackend: (b: string) => { setBackend(b); setMode((m) => modeForBackend(b, m)) },
+    setMode, setBackend,
     choose: (planId: string) => {
       const picked = plans.find((p) => p.plan && p.plan.id === planId)
       if (!picked) { current.current = null; setPayloadState(null); schedule(null); return }
@@ -94,7 +94,7 @@ export function RenderCard({ r, projectId, reviewStatus, ae }: { r: RenderCardSt
   ae?: { send: () => void; disabled: boolean } | null }) {
   const { T } = useI18n()
   const v = renderCardView(r.payload)
-  const controls = renderControls({ payload: r.payload, plans: r.plans, busy: r.busy, mode: r.mode, backend: r.backend, reviewStatus })
+  const controls = renderControls({ payload: r.payload, plans: r.plans, busy: r.busy, mode: r.mode, reviewStatus })
   const links = renderArtifactLinks(r.payload?.plan, r.payload, projectId || '')
   const warnings = renderWarningLines(r.payload?.warnings)
   const toAe = r.backend === 'ae'   // not a render plan: the AE card's send, offered here too
@@ -118,7 +118,6 @@ export function RenderCard({ r, projectId, reviewStatus, ae }: { r: RenderCardSt
           <label className="flex flex-col gap-1 text-caption text-ink-muted">{T('agent.renderBackend')}
             <select id="render-backend" className={select} value={r.backend} onChange={(e) => r.setBackend(e.target.value)}>
               <option value="native">{T('agent.renderNative')}</option>
-              <option value="lottie">Lottie</option>
               <option value="ae">After Effects</option>
             </select>
           </label>

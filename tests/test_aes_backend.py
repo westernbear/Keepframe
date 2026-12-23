@@ -18,7 +18,11 @@ from keepframe.ir.synth import make_texture
 from keepframe.render.renderer import RenderError, RenderResult, frame_hash, render
 from keepframe.verify.verifier import verify
 
-REAL_BIN = os.environ.get("KEEPFRAME_AES_BIN") or "/home/singlerr/aesthetic++/target/debug/aes"
+REAL_BIN = (os.environ.get("KEEPFRAME_AES_BIN")
+            or next((c for c in (r"E:\ProjectStorage\Rust\aesthetic-plusplus\target\release\aes.exe",
+                                 r"E:\ProjectStorage\Rust\aesthetic-plusplus\target\debug\aes.exe",
+                                 "/home/singlerr/aesthetic++/target/debug/aes") if Path(c).is_file()),
+                    "/home/singlerr/aesthetic++/target/debug/aes"))
 real_only = pytest.mark.skipif(not (Path(REAL_BIN).is_file() and os.access(REAL_BIN, os.X_OK)),
                                reason="aes binary not available")
 
@@ -358,36 +362,32 @@ def test_verify_probe_backend_env_and_fail_soft(tmp_path, monkeypatch):
     rep = verify(scene, tmp_path / "s", probe_backend="none")                      # explicit none beats the env var
     assert not rep.layer_probe_complete
     monkeypatch.delenv("KEEPFRAME_VERIFY_PROBE")
-    rep = verify(scene, tmp_path / "s")                                             # default: unchanged behaviour
-    assert not rep.layer_probe_complete and any("render probes required" in m for m in rep.messages)
+    rep = verify(scene, tmp_path / "s")                                             # default: the aes probe runs
+    assert rep.passed and rep.layer_probe_complete
 
 
 # --- renderer + synth wiring ---------------------------------------------------------------------
 
 
-def test_render_backend_aes_and_auto_routing(tmp_path, monkeypatch):
+def test_render_backend_is_aes_only(tmp_path, monkeypatch):
     scene = tiny_scene(tmp_path / "s")
     sentinel = RenderResult(frames_dir=tmp_path, frames=[], hashes=[], bboxes={})
     seen = []
     monkeypatch.setattr(A, "render_aes",
                         lambda sc, sd, out, frames, **kw: seen.append((sc, sd, out, frames, kw)) or sentinel)
-    monkeypatch.setattr(A, "is_aes_available", lambda bin=None: True)
     got = render(tmp_path / "h.html", scene, tmp_path / "o", frames=[1], backend="aes", scene_dir=tmp_path / "s")
     assert got is sentinel and seen[0][:4] == (scene, tmp_path / "s", tmp_path / "o", [1])
     render(None, scene, tmp_path / "o", backend="aes", scene_dir=tmp_path / "s")     # no HTML needed for aes
+    render(tmp_path / "h.html", scene, tmp_path / "o", backend="auto", scene_dir=tmp_path / "s")   # auto -> aes
     monkeypatch.setenv("KEEPFRAME_RENDER_BACKEND", "aes")
     render(tmp_path / "h.html", scene, tmp_path / "o", scene_dir=tmp_path / "s")     # env var routes
-    assert len(seen) == 3
-    class NoBrowser(RuntimeError): pass
+    assert len(seen) == 4
     monkeypatch.delenv("KEEPFRAME_RENDER_BACKEND")
-    monkeypatch.setattr(A, "is_aes_available", lambda bin=None: False)
-
-    def fail(*a, **k):
-        raise NoBrowser()
-    import keepframe.render.renderer as R
-    monkeypatch.setattr(R, "sync_playwright", fail)
-    with pytest.raises(NoBrowser):                                                  # auto without aes falls back to browser
-        render(tmp_path / "h.html", scene, tmp_path / "o", backend="auto")
+    with pytest.raises(RenderError, match="render_backend_unsupported"):
+        render(tmp_path / "h.html", scene, tmp_path / "o", backend="browser")
+    monkeypatch.setenv("KEEPFRAME_RENDER_BACKEND", "browser")
+    with pytest.raises(RenderError, match="render_backend_unsupported"):
+        render(tmp_path / "h.html", scene, tmp_path / "o")
 
 
 def test_render_backend_aes_without_scene_dir_or_html_raises(tmp_path):
@@ -490,10 +490,11 @@ def test_real_render_aes_deterministic(tmp_path):
 @real_only
 def test_real_chromium_vs_aes_parity(tmp_path):
     from keepframe.compose.composer import compose
+    from keepframe.render.page import render_page
     from keepframe.render.renderer import load_frame
     scene = motion_scene(tmp_path)
     frames = [0, 2, 4]
-    rb = render(compose(scene, tmp_path, tmp_path / "c.html"), scene, tmp_path / "rb", frames=frames, probe=True)
+    rb = render_page(compose(scene, tmp_path, tmp_path / "c.html"), scene, tmp_path / "rb", frames=frames, probe=True)
     ra = A.render_aes(scene, tmp_path, tmp_path / "ra", frames=frames, probe=True, aes_bin=REAL_BIN)
     l1s, worst = [], 0.0
     for i, f in enumerate(frames):

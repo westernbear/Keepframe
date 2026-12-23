@@ -47,7 +47,7 @@ def test_eval_edits_cli_writes_metrics_and_sheet(tmp_path, monkeypatch):
     out = tmp_path / "out"
     assert main(["eval-edits", "--clips", str(clips), "--gold", str(gold), "--out", str(out), "--synthetic", "1",
                  "--renderer", "numpy", "--no-refine", "--max-frames", "40", "--font-samples", "2"]) == 0
-    m = json.loads((out / "metrics.json").read_text())
+    m = json.loads((out / "metrics.json").read_text(encoding="utf-8"))
     assert m["vlm_calls"] == 0 and m["renderer"] == "numpy"
     assert m["options"]["synthetic"]["refine"] is False and m["options"]["clips"]["refine"] is False
     row = m["synthetic"]["rows"][0]
@@ -65,7 +65,7 @@ def test_eval_edits_cli_writes_metrics_and_sheet(tmp_path, monkeypatch):
     fs = m["synthetic"]["font_set"]   # Task 10: the matcher on make_font_sample (the eval runs 60 by default)
     assert fs["n"] == 2 and len(fs["rows"]) == 2 and gates["font_set_top3"]["samples"] == 2
     assert {"family", "hit", "weight_err", "size_err", "tracking_err", "seconds"} <= set(fs["rows"][0])
-    assert "font set" in (out / "summary.md").read_text()
+    assert "font set" in (out / "summary.md").read_text(encoding="utf-8")
     assert gates["hide_truth_de"]["limits"] and all(lim >= 2.0 for lim in gates["hide_truth_de"]["limits"])
     assert all({"value", "threshold", "passed"} <= set(g) for g in gates.values())
     clip = m["clips"]["rows"][0]
@@ -82,7 +82,7 @@ def test_eval_edits_cli_writes_metrics_and_sheet(tmp_path, monkeypatch):
     assert [p.stem for p in sheets] == ["clip-standin", "synthetic-seed1"]
     sheet = cv2.imread(str(sheets[1]))
     assert sheet.shape[1] >= 5 * 480 and sheet.shape[0] > 3 * 270
-    summary = (out / "summary.md").read_text()
+    summary = (out / "summary.md").read_text(encoding="utf-8")
     assert "hide_plate_de" in summary and "refine" in summary
 
 

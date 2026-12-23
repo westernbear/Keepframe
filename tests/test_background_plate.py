@@ -178,7 +178,7 @@ def test_image_background_is_composed_and_composited(tmp_path):
     (tmp_path / "assets").mkdir()
     cv2.imwrite(str(tmp_path / PLATE_PATH), cv2.cvtColor(plate, cv2.COLOR_RGB2BGR))
     scene = Scene(id="s1", size=(120, 60), fps=30, frames=1, background=Background(kind="image", value=PLATE_PATH), elements=[])
-    html = compose(scene, tmp_path, tmp_path / "c.html").read_text()
+    html = compose(scene, tmp_path, tmp_path / "c.html").read_text(encoding="utf-8")
     assert 'url("data:image/png;base64,' in html
     canvas = composite_scene(scene, tmp_path, 0)
     assert abs(canvas[30, 10] - plate[30, 10] / 255.0).max() < 0.02
@@ -309,17 +309,17 @@ def test_edit_preserves_plate_and_promotes_only_element_assets(analyzed_plate, m
     assets = {p.name for p in (sd / "assets").iterdir()}
     composed = []
 
-    def candidate_compose(edited, directory, out, **kw):
+    def candidate_render(html, edited, out_dir, **kw):
+        directory = kw.get("scene_dir") or out_dir.parent
         assert edited.background == scene.background
         assert (directory / edited.background.value).read_bytes() == before
         assert all(el.canonical.texture != edited.background.value for el in edited.elements)
-        result = compose(edited, directory, out, **kw)
-        assert 'url("data:image/png;base64,' in result.read_text()
+        result = compose(edited, directory, directory / "candidate.html")
+        assert 'url("data:image/png;base64,' in result.read_text(encoding="utf-8")
         composed.append(result)
-        return result
+        return None
 
-    monkeypatch.setattr("keepframe.edit.agent.compose", candidate_compose)
-    monkeypatch.setattr("keepframe.edit.agent.render", lambda *_args, **_kwargs: None)
+    monkeypatch.setattr("keepframe.edit.agent.render", candidate_render)
     monkeypatch.setattr("keepframe.edit.agent.verify", lambda *_args, **_kwargs: VerifyReport(schema_ok=True, passed=True))
     attachment = cv2.imencode(".png", np.full((16, 16, 4), 255, np.uint8))[1].tobytes()
     result = edit(root, "s1", "이미지 교체", confirm=True, attachment=attachment,

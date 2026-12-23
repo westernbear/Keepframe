@@ -212,8 +212,7 @@ def test_timing_cap_applies_across_versions(tmp_path, monkeypatch):
     scene.frames = 1800
     init_project(tmp_path, {"file": "ref.mp4", "fps": scene.fps, "size": list(scene.size)}, scene)
     rendered = []
-    monkeypatch.setattr("keepframe.edit.agent.compose", lambda *a, **k: None)
-    monkeypatch.setattr("keepframe.edit.agent.render", lambda html, scene, dest: rendered.append(scene.frames))
+    monkeypatch.setattr("keepframe.edit.agent.render", lambda html, scene, dest, **kw: rendered.append(scene.frames))
     monkeypatch.setattr("keepframe.edit.agent.verify", lambda *a, **k: VerifyReport(schema_ok=True, passed=True, temporal=1))
     intent = {"targets": [{"property": "timing", "speed": 0.5}]}
     first = edit(tmp_path, "s1", "slow down", confirm=True, intent=intent)
@@ -374,7 +373,7 @@ def test_describe_timing(element, speed, delay, phrase):
 
 
 def test_extend_scene_choice_has_exact_korean_and_english_copy():
-    copy = {lang: json.loads(Path(f"frontend/src/i18n/{lang}.json").read_text()) for lang in ("ko", "en")}
+    copy = {lang: json.loads(Path(f"frontend/src/i18n/{lang}.json").read_text(encoding="utf-8")) for lang in ("ko", "en")}
     assert copy["ko"]["review.editChoice.extend_scene"] == "장면 길이 늘리기"
     assert copy["en"]["review.editChoice.extend_scene"] == "Extend the scene"
 

@@ -34,10 +34,11 @@ def _write_texture(scene, d):
 
 
 def _both(scene, d, margin=0):
-    from keepframe.render.renderer import load_frame, render
+    from keepframe.render.page import render_page
+    from keepframe.render.renderer import load_frame
     c = scene.elements[0].canonical
     a = composite_scene(scene, d, 0)
-    r = render(compose(scene, d, d / "c.html"), scene, d / "r", frames=[0], probe=False)
+    r = render_page(compose(scene, d, d / "c.html"), scene, d / "r", frames=[0], probe=False)
     b = load_frame(r.frames_dir / "f_00000.png")
     x0, y0 = int(X - margin), int(Y - margin)
     x1, y1 = int(X + c.width + margin), int(Y + c.height + margin)
@@ -176,7 +177,8 @@ def test_css_matches_raster_effects_past_the_box(tmp_path, effect, fade):
     """R41: a glow or shadow reaching past the (tight, R27) text box is drawn there by both sides — the CSS effect
     canvas (its fade mask clamped past the box) and the padded raster the numpy compositor places by `texture_pad`."""
     from keepframe.fonts.raster import natural_box, render_styled, resolve_fonts
-    from keepframe.render.renderer import load_frame, render
+    from keepframe.render.page import render_page
+    from keepframe.render.renderer import load_frame
     font, style = _font(weight=800, size=56.0), TextStyle(effects=[effect], dx=4, fade=fade)
     box = natural_box(["Glow 42"], 56.0, resolve_fonts(font, "Glow 42", REG), dx=4)
     scene = _scene("Glow 42", font, style, box, color="#f0f0f0", bg="#5a6a7a")
@@ -188,7 +190,7 @@ def test_css_matches_raster_effects_past_the_box(tmp_path, effect, fade):
     cv2.imwrite(str(tmp_path / el.canonical.texture), rgba[..., [2, 1, 0, 3]])
     el.canonical.texture_pad = float(pad)
     a = composite_scene(scene, tmp_path, 0)
-    r = render(compose(scene, tmp_path, tmp_path / "c.html"), scene, tmp_path / "r", frames=[0], probe=False)
+    r = render_page(compose(scene, tmp_path, tmp_path / "c.html"), scene, tmp_path / "r", frames=[0], probe=False)
     b = load_frame(r.frames_dir / "f_00000.png")
     region = (slice(y - pad, y + box[1] + pad), slice(x - pad, x + box[0] + pad))
     a, b = a[region], b[region]

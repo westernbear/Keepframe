@@ -193,7 +193,7 @@ def test_font_missing_waits_for_explicit_fallback_then_creates_version(tmp_path,
     scene = _scene()
     init_project(root, {"file": "ref.mp4", "fps": scene.fps, "size": list(scene.size)}, scene)
     monkeypatch.setattr("keepframe.edit.intent.resolve_families", lambda _: ("DejaVu Sans",))
-    monkeypatch.setattr("keepframe.edit.agent.render", lambda html, scene, out_dir: RenderResult(
+    monkeypatch.setattr("keepframe.edit.agent.render", lambda html, scene, out_dir, **kw: RenderResult(
         frames_dir=out_dir / "frames", frames=list(range(scene.frames)), hashes=[],
         bboxes={"e1": [[-100, -20, 100, 20]] * scene.frames}))
     ctx = SessionContext(root, "s1")
@@ -217,6 +217,6 @@ def test_font_missing_waits_for_explicit_fallback_then_creates_version(tmp_path,
 
 
 def test_fallback_choice_has_exact_korean_and_english_copy():
-    copy = {lang: json.loads(Path(f"frontend/src/i18n/{lang}.json").read_text()) for lang in ("ko", "en")}
+    copy = {lang: json.loads(Path(f"frontend/src/i18n/{lang}.json").read_text(encoding="utf-8")) for lang in ("ko", "en")}
     assert copy["ko"]["review.editChoice.use_fallback"] == "대체 폰트로 진행"
     assert copy["en"]["review.editChoice.use_fallback"] == "Use the fallback font"

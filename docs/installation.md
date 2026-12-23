@@ -2,9 +2,9 @@
 
 ## Python
 
-The base package requires Python 3.11+. Use Python 3.12 for the OCR extra. For clip analysis and MP4 output, install [FFmpeg](https://ffmpeg.org/) and put `ffmpeg` and `ffprobe` on your `PATH`. Install Chromium for browser rendering.
+The base package requires Python 3.11+. Use Python 3.12 for the OCR extra. For clip analysis and MP4 output, install [FFmpeg](https://ffmpeg.org/) and put `ffmpeg` and `ffprobe` on your `PATH`. Install Chromium for product/site capture (`ingest`, `brand`); rendering itself uses the [`aesthetic-plusplus`](https://github.com/westernbear/aesthetic-plusplus) `aes` binary — build it (`cargo build --release` in that repo) and expose it via `KEEPFRAME_AES_BIN` or `PATH`.
 
-Use the [source checkout](#from-a-source-checkout-linux) for a fresh install. After a PyPI release is available, you can use `uvx keepframe serve --workspace ./data/workspace --no-admin` to open the built-in sample. For rendering, install Keepframe and Chromium in the same virtual environment.
+Use the [source checkout](#from-a-source-checkout-linux) for a fresh install. After a PyPI release is available, you can use `uvx keepframe serve --workspace ./data/workspace --no-admin` to open the built-in sample. For capture, install Keepframe and Chromium in the same virtual environment.
 
 ```bash
 python -m pip install "keepframe[ocr]"

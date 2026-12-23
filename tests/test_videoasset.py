@@ -92,8 +92,9 @@ def test_compositor_falls_back_to_poster_and_texture(tmp_path):
 
 def _chromium(scene, root, frames, out):
     from keepframe.compose.composer import compose
-    from keepframe.render.renderer import load_frame, render
-    res = render(compose(scene, root, root / "c.html"), scene, out, frames=frames, probe=False)
+    from keepframe.render.page import render_page
+    from keepframe.render.renderer import load_frame
+    res = render_page(compose(scene, root, root / "c.html"), scene, out, frames=frames, probe=False)
     return res, [load_frame(res.frames_dir / f"f_{i:05d}.png") * 255 for i in range(len(frames))]
 
 
@@ -163,7 +164,7 @@ def test_video_seek_that_never_lands_fails_with_a_code(tmp_path):
             " Object.defineProperty(v, 'currentTime', {get() { return 0; }, set(t) {}});</script></body>")
     html.write_text(html.read_text().replace("</body>", stub))
     with pytest.raises(RenderError) as e:
-        render(html, scene, tmp_path / "r", frames=[3], probe=False)
+        render_page(html, scene, tmp_path / "r", frames=[3], probe=False)
     assert e.value.code == "video_seek_failed" and str(e.value) == "video_seek_failed"
 
 

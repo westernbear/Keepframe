@@ -118,7 +118,6 @@ export const postRenderPlan = (body: unknown) => post('/api/render-plans', body)
 export const approveRenderPlan = (planId: string, body: unknown) => post(`/api/render-plans/${enc(planId)}/approve`, body)
 export const nativeArtifactUrl = (planId: string, kind: string, project: string) =>
   withQuery(`/api/native/artifacts/${enc(planId)}/${enc(kind)}`, { project })
-export const lottieArtifactUrl = (planId: string, project: string) => withQuery(`/api/lottie/artifacts/${enc(planId)}/animation`, { project })
 export const postCorrect = (project: string, scene: string, op: string, args: unknown) =>
   post('/api/correct', { project, scene, op, args })
 export const reviewFrameUrl = (kind: string, frame: number, project: string, scene: string, v?: string | null) =>

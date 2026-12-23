@@ -162,7 +162,7 @@ def test_video_assets_are_pinned_staged_and_exported(tmp_path, monkeypatch):
     assert kinds["scenes/s1/assets/background.webm"] == "video/webm"
     assert kinds[f"scenes/s1/assets/{sprite.id}.video.webm"] == "video/webm"
     spec = prepare_native_job(root, plan.id)
-    html = Path(spec.args["html"]).read_text()
+    html = Path(spec.args["html"]).read_text(encoding="utf-8")
     assert html.count('src="data:video/webm;base64,') == 2
 
     class Result:

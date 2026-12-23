@@ -2,9 +2,10 @@
 folder (``scene.json``, ``events.json``, ``launch_qc.json``, copied/baked ``assets/``) that ``aes
 render`` / ``aes inspect`` consume browser-free.
 
-Timing — spans, transition windows, sound cues — is a faithful port of ``runtime/runtime.js`` and
-``runtime/shots_more.js`` (same expressions, same float order), so ``events.json`` matches the
-Chromium ``__events`` probe exactly.  Geometry follows each template's CSS arithmetic; motion is
+Timing — spans, transition windows, sound cues — is a faithful port of the retired GSAP runtime
+(``runtime/runtime.js``, ``runtime/shots_more.js``; same expressions, same float order), so
+``events.json`` matches the former Chromium ``__events`` probe exactly.  Geometry follows each
+template's CSS arithmetic; motion is
 baked per frame (section ∘ camera ∘ group ∘ element transforms composed in Python) and simplified
 with sub-pixel Douglas–Peucker tolerance, because GSAP eases that are not exact cubic-Béziers
 (``back.out``, ``expo.out``, ``sine.inOut``, ``power1..4`` composed with camera drift) are baked as
@@ -25,11 +26,25 @@ from urllib.parse import unquote, urlparse
 from ..fonts.raster import natural_box, resolve_fonts
 from ..ir.schema import FontGuess
 from ..ir.tracks import bezier_y
-from .compose import _resolve_family
+
+
+def _norm_font(name: str) -> str:
+    return "".join(ch for ch in (name or "").lower() if ch.isalnum())
+
+
+def _resolve_family(name: str) -> str:
+    """Resolve a theme font name to the bundled family that will draw it (first normalized match)."""
+    manifest = json.loads((Path(__file__).parents[1] / "fonts" / "manifest.json").read_text(encoding="utf-8"))
+    norm = _norm_font(name)
+    for fam in manifest["families"]:
+        if _norm_font(fam["family"]) == norm:
+            return fam["family"]
+    return name
 
 TIER1_TEMPLATES = ("title", "words", "stat", "features", "flash", "typewriter_hero", "logo", "grid_reveal")
 TIER2_TEMPLATES = ("blur_title", "kinetic_sentence", "prompt", "ui_hero", "ui_zoom", "ui_clip",
-                   "split", "mobile", "spotlight", "orbit", "network", "cards_dof", "macro_ui", "orbs")
+                   "split", "mobile", "spotlight", "orbit", "network", "cards_dof", "macro_ui", "orbs",
+                   "ux_focus")
 TIER3_TEMPLATES = ("ui_native", "device3d", "layers")
 SUPPORTED_TEMPLATES = TIER1_TEMPLATES + TIER2_TEMPLATES + TIER3_TEMPLATES
 TIER1_TRANSITIONS = ("cut", "fade", "whip", "zoom", "slide", "panel")

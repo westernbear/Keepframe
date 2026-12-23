@@ -151,7 +151,7 @@ def _project(tmp_path, monkeypatch, keep=False):
         scene.constraints = apply_keep_preset(extract_constraints(scene), "content_only")
     init_project(root, {"file": "ref.mp4", "fps": 30, "size": [400, 200]}, scene)
 
-    def probes(_html, edited, out_dir):
+    def probes(_html, edited, out_dir, **kw):
         frames = list(range(edited.frames))
         return RenderResult(frames_dir=out_dir / "frames", frames=frames, hashes=[],
                             bboxes={el.id: [list(element_bbox(el, f)) for f in frames] for el in edited.elements})

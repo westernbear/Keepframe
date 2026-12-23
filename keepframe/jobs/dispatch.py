@@ -174,7 +174,8 @@ def _run_render(args: dict[str, Any]) -> dict[str, Any]:
     frames = args.get("frames")
     if frames is not None:
         frames = [int(x) for x in frames]
-    res = render(Path(args["html"]), scene, Path(args["out"]), frames=frames, mp4=bool(args.get("mp4")))
+    res = render(None, scene, Path(args["out"]), frames=frames, mp4=bool(args.get("mp4")),
+                 scene_dir=scene_path.parent)
     log.info("render done frames=%s mp4=%s", len(res.frames), res.mp4)
     return {"frames": len(res.frames), "mp4": str(res.mp4) if res.mp4 else None}
 
@@ -216,10 +217,6 @@ def project_zip(root: Path, zip_path: Path) -> None:
 
 
 def _run_export(args: dict[str, Any]) -> dict[str, Any]:
-    if args.get("lottie_plan_id"):
-        from keepframe.render.lottie import export_lottie_plan
-
-        return export_lottie_plan(Path(args["project_root"]), args["lottie_plan_id"], args["execution_id"])
     if args.get("stage_manifest"):
         from keepframe.render.native import verify_native_stage
         from keepframe.render.plan import PlanConflict
@@ -227,9 +224,6 @@ def _run_export(args: dict[str, Any]) -> dict[str, Any]:
         verify_native_stage(args)
         if not args.get("package_root"):
             raise PlanConflict("native final stage package root is missing")
-    from keepframe.compose.composer import compose
-    from keepframe.fonts.css import FINAL_WAIT_S
-    from keepframe.fonts.registry import FontRegistry
     from keepframe.ir.store import load_scene
     from keepframe.render.renderer import render
 
@@ -238,14 +232,11 @@ def _run_export(args: dict[str, Any]) -> dict[str, Any]:
     log.info("export start scene=%s out=%s", scene_path, out)
     scene = load_scene(scene_path)
     sd = scene_path.parent
-    html_arg = args.get("html")
-    html = Path(html_arg) if html_arg else sd / "composition.export.html"
-    if not html_arg:   # an export is a final render: the project's fonts, waited for, never a fallback (R39)
-        compose(scene, sd, html, fonts=FontRegistry.for_project(sd.parent.parent if sd.parent.name == "scenes" else None),
-                font_wait=FINAL_WAIT_S)
-    res = render(html, scene, out, mp4=True)
     package_root_arg = args.get("package_root")
     root = Path(package_root_arg) if package_root_arg else sd.parent.parent
+    # an export is a final render: the project's fonts, never a fallback (R39)
+    project_root = Path(args["project_root"]) if args.get("project_root") else (root if sd.parent.name == "scenes" else None)
+    res = render(None, scene, out, mp4=True, scene_dir=sd, project_root=project_root)
     out.mkdir(parents=True, exist_ok=True)
     zip_path = out / "project.zip"
     try:

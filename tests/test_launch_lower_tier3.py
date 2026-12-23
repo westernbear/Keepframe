@@ -248,9 +248,9 @@ def test_tier3_constants_and_registry():
     assert TIER3_TEMPLATES == ("ui_native", "device3d", "layers")
     assert TIER1_TEMPLATES == ("title", "words", "stat", "features", "flash", "typewriter_hero",
                                "logo", "grid_reveal")
-    assert len(TIER2_TEMPLATES) == 14
+    assert len(TIER2_TEMPLATES) == 15
     assert SUPPORTED_TEMPLATES == TIER1_TEMPLATES + TIER2_TEMPLATES + TIER3_TEMPLATES
-    assert len(SUPPORTED_TEMPLATES) == 25
+    assert len(SUPPORTED_TEMPLATES) == 26
 
 
 def test_all_tier3_templates_lower_valid_scene(tmp_path):
@@ -481,92 +481,3 @@ def test_qc_manifest_tier3(tmp_path):
     assert {q["id"] for q in qc} <= text_ids
     assert any(q["id"] == "un-inp-txt" for q in qc)
     assert any(q["id"] == "un-uin-chipt" and q["size_px"] >= 12.0 for q in qc)
-
-
-# ---- Chromium event parity -------------------------------------------------------------------------
-@pytest.mark.browser
-def test_tier3_event_parity_with_chromium(tmp_path):
-    from keepframe.launch.compose import compose
-    from keepframe.launch.render import probe
-
-    board = _tier3_board(tmp_path)
-    html = compose(board, tmp_path / "page.html")
-    chrome = probe(html, board["size"], gpu=False)
-    ours = lower(board, tmp_path / "scene")
-    a, c = ours.events, chrome["events"]
-    assert len(a) == len(c), f"{len(a)} lowered vs {len(c)} chromium events:\n{json.dumps(a, indent=1)}\n---\n{json.dumps(c, indent=1)}"
-    worst_t = worst_g = worst_p = 0.0
-    for x, y in zip(a, c):
-        assert x["kind"] == y["kind"], (x, y)
-        assert x.get("shot") == y.get("shot"), (x, y)
-        worst_t = max(worst_t, abs(x["t"] - y["t"]))
-        worst_g = max(worst_g, abs(float(x["gain_db"]) - float(y["gain_db"])))
-        worst_p = max(worst_p, abs(float(x["pan"]) - float(y["pan"])))
-    assert worst_t <= 0.002, f"worst t diff {worst_t}"
-    assert worst_g <= 1e-6, f"worst gain_db diff {worst_g}"
-    assert worst_p <= 1e-4, f"worst pan diff {worst_p}"
-    print(f"\ntier3 event parity: n={len(a)}, worst t={worst_t:.6f}s, gain={worst_g}, pan={worst_p}")
-
-
-def _real_aes_bin() -> Path | None:
-    for c in (os.environ.get("KEEPFRAME_AES_BIN"),
-              r"E:\ProjectStorage\Rust\aesthetic-plusplus\target\debug\aes.exe",
-              shutil.which("aes")):
-        if c and Path(c).is_file():
-            return Path(c)
-    return None
-
-
-REAL_AES_BIN = _real_aes_bin()
-
-
-@pytest.mark.browser
-@pytest.mark.skipif(REAL_AES_BIN is None, reason="real aes binary not available")
-def test_tier3_real_aes_pixel_parity(tmp_path):
-    """One settled mid-shot frame per Tier-3 template through Chromium and real aes."""
-    from keepframe.launch.compose import compose
-    from keepframe.launch.render import render
-
-    board = _tier3_board(tmp_path)
-    fps = float(board["fps"])
-    shots = board["shots"]
-    samples: list[tuple[str, int]] = []
-    for i, s in enumerate(shots):
-        nxt = shots[i + 1] if i + 1 < len(shots) else None
-        end = (nxt["start"] - (0.0 if (nxt.get("in") or "cut") == "cut" else nxt.get("td", 0.3))
-               if nxt is not None else board["duration"])
-        t = min(s["start"] + 0.82 * s["dur"], end - 0.08)
-        samples.append((s["id"], int(round(t * fps))))
-    assert len({f for _, f in samples}) == len(samples)
-    frames = [f for _, f in samples]
-
-    html = compose(board, tmp_path / "page.html")
-    out_b = tmp_path / "browser"
-    out_a = tmp_path / "aes"
-    # aes is a 2D compositor: device3d is lowered from master's 2D fallback template, so compare
-    # against Chromium with WebGL off (WebGL on would draw the Three.js enhancement instead).
-    render(html, board["size"], fps, board["duration"], out_b, engine="browser",
-           workers=1, samples=1, frames=frames, gpu=False, webgl=False)
-    r_a = render(None, board["size"], fps, board["duration"], out_a, engine="aes",
-                 board=board, samples=1, frames=frames, aes_bin=REAL_AES_BIN)
-    errors = [m for m in r_a["messages"] if m.get("severity") == "error"]
-    assert not errors, errors
-
-    W, H = board["size"]
-    labels = {s["id"]: s["template"] for s in shots}
-    rows = []
-    for i, (label, f) in enumerate(samples):
-        b = cv2.imread(str(out_b / "frames" / f"f_{f:05d}.png"), cv2.IMREAD_COLOR)
-        a = cv2.imread(str(out_a / "frames" / f"f_{i:05d}.png"), cv2.IMREAD_COLOR)
-        assert b is not None and a is not None and a.shape == b.shape == (H, W, 3)
-        assert float(a.std()) > 1.0, f"{label} frame {f}: aes drew a blank frame"
-        l1 = float(np.abs(a.astype(np.float32) - b.astype(np.float32)).mean())
-        rows.append((label, labels.get(label, "transition"), f, l1))
-    print("\ntier3 real aes vs Chromium pixel parity (samples=1, mean L1 0-255):")
-    for label, tmpl, f, l1 in rows:
-        print(f"  {label:4s} {tmpl:17s} frame {f:3d}  mean L1 {l1:6.3f}")
-    mean_l1 = float(np.mean([l1 for _, _, _, l1 in rows]))
-    worst_label, worst_tmpl, worst_frame, worst_l1 = max(rows, key=lambda r: r[3])
-    print(f"  overall mean L1 {mean_l1:.3f}; worst {worst_label} ({worst_tmpl}) frame {worst_frame}: {worst_l1:.3f}")
-    assert mean_l1 < 15.0, f"overall mean L1 {mean_l1:.3f}"
-    assert worst_l1 < 40.0, f"worst frame {worst_label} ({worst_tmpl}) {worst_frame}: {worst_l1:.3f}"

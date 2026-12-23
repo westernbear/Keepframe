@@ -17,7 +17,6 @@ from keepframe.ir.schema import (Background, Canonical, Element, Gradient, Gradi
                                  dump, load_scene_json)
 from keepframe.ir.store import init_project
 from keepframe.ir.synth import make_synthetic_scene
-from keepframe.render.lottie import animation_from_scene, preflight_lottie
 from keepframe.render.plan import PlanConflict, approve_render_plan, create_render_plan
 from keepframe.session.brief import scene_brief
 
@@ -156,13 +155,14 @@ def test_composite_draws_gradient_and_animated_keys(tmp_scene_dir):
 
 @pytest.mark.browser
 def test_css_gradient_matches_numpy(tmp_scene_dir):
-    from keepframe.render.renderer import load_frame, render
+    from keepframe.render.page import render_page
+    from keepframe.render.renderer import load_frame
     for g in (lin("#ffffff", "#f6c1d0", angle=135),
               Gradient(kind="linear", stops=stops("#102030", "#aa5500", "#ffee00"), angle=250),
               Gradient(kind="radial", stops=stops("#ffffff", "#203060"), center=(0.3, 0.6), radius=0.8)):
         scene = scene_with(Background(kind="gradient", value="#808080", gradient=g), size=(320, 180), frames=2)
         html = compose(scene, tmp_scene_dir, tmp_scene_dir / "c.html")
-        r = render(html, scene, tmp_scene_dir / "r", frames=[0], probe=False)
+        r = render_page(html, scene, tmp_scene_dir / "r", frames=[0], probe=False)
         a = composite_scene(scene, tmp_scene_dir, 0) * 255
         b = load_frame(r.frames_dir / "f_00000.png") * 255
         d = np.abs(a - b)
@@ -171,14 +171,15 @@ def test_css_gradient_matches_numpy(tmp_scene_dir):
 
 @pytest.mark.browser
 def test_animated_gradient_frames(tmp_scene_dir):
-    from keepframe.render.renderer import load_frame, render
+    from keepframe.render.page import render_page
+    from keepframe.render.renderer import load_frame
     a, b = lin("#ff0000", "#0000ff", angle=90), lin("#00ff00", "#ffff00", angle=180)
     bg = Background(kind="gradient", value="#808080", gradient=a,
                     gradient_keys=[GradientKey(t=0, gradient=a), GradientKey(t=10, gradient=b)])
     scene = scene_with(bg, size=(320, 180), frames=12)
     html = compose(scene, tmp_scene_dir, tmp_scene_dir / "c.html")
     fr = [0, 3, 7, 10, 11]
-    r = render(html, scene, tmp_scene_dir / "r", frames=fr, probe=False)
+    r = render_page(html, scene, tmp_scene_dir / "r", frames=fr, probe=False)
     for i, f in enumerate(fr):
         x = composite_scene(scene, tmp_scene_dir, f) * 255
         y = load_frame(r.frames_dir / f"f_{i:05d}.png") * 255
@@ -189,35 +190,12 @@ def test_animated_gradient_frames(tmp_scene_dir):
 def test_composer_embeds_gradient_and_video_poster(tmp_scene_dir):
     g = lin("#ffffff", "#f6c1d0", angle=135)
     s = scene_with(Background(kind="gradient", value="#808080", gradient=g))
-    html = compose(s, tmp_scene_dir, tmp_scene_dir / "c.html").read_text()
+    html = compose(s, tmp_scene_dir, tmp_scene_dir / "c.html").read_text(encoding="utf-8")
     assert "linear-gradient(135deg, #ffffff 0%, #f6c1d0 100%)" in html
     png(tmp_scene_dir / "assets" / "poster.png", (1, 2, 3))
     s = scene_with(Background(kind="video", value="assets/plate.webm", poster="assets/poster.png"))
-    html = compose(s, tmp_scene_dir, tmp_scene_dir / "c.html").read_text()
+    html = compose(s, tmp_scene_dir, tmp_scene_dir / "c.html").read_text(encoding="utf-8")
     assert "data:image/png;base64," in html.split("<script")[0]
-
-
-def test_lottie_poster_for_static_gradient():
-    g = lin("#ff0000", "#0000ff", angle=90)
-    s = scene_with(Background(kind="gradient", value="#808080", gradient=g))
-    preflight_lottie(s)
-    anim = animation_from_scene(s, lambda raw: pytest.fail("no asset lookup for a rendered gradient"))
-    layer = anim["layers"][0]
-    assert layer["ty"] == 2 and layer["refId"] == "image-background"
-    data = base64.b64decode(anim["assets"][0]["p"].split(",", 1)[1])
-    img = cv2.imdecode(np.frombuffer(data, np.uint8), cv2.IMREAD_COLOR)
-    assert img.shape[:2] == (48, 64) and img[0, 0].tolist() == [2, 0, 253]
-
-
-def test_lottie_refuses_animated_gradient_and_video():
-    a, b = lin("#000000", "#ffffff"), lin("#ffffff", "#000000")
-    animated = Background(kind="gradient", value="#000000", gradient=a,
-                          gradient_keys=[GradientKey(t=0, gradient=a), GradientKey(t=5, gradient=b)])
-    with pytest.raises(PlanConflict, match="Lottie does not animate a gradient background; export HTML or After Effects"):
-        preflight_lottie(scene_with(animated))
-    video = Background(kind="video", value="assets/plate.webm", poster="assets/poster.png")
-    with pytest.raises(PlanConflict, match="Lottie does not animate a video background; export HTML or After Effects"):
-        preflight_lottie(scene_with(video))
 
 
 def test_plan_pins_poster_video_synthetic(tmp_path):

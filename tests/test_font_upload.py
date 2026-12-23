@@ -345,22 +345,26 @@ def test_text_edit_uses_uploaded_font(tmp_path, monkeypatch):
     from keepframe.edit.agent import edit
     from keepframe.edit.intent import Intent, Target
     from keepframe.fonts.raster import resolve_fonts
+    from keepframe.fonts.registry import FontRegistry
+    from keepframe.verify.verifier import VerifyReport
     root = _text_project(tmp_path)
-    _fake_render(monkeypatch)
     used, composed = [], []
-    real_write, real_compose = apply.write_text_texture, agent.compose
+    real_write = apply.write_text_texture
 
     def write(path, text, size, color, **kw):
         used.append(resolve_fonts(kw["font"], text, kw.get("fonts"), kw.get("scene_dir")).primary if kw.get("font") else None)
         return real_write(path, text, size, color, **kw)
 
-    def compose(scene, sd, out, **kw):
-        html = real_compose(scene, sd, out, **kw)
-        composed.append(Path(html).read_text())
-        return html
+    def candidate_render(html, edited, out_dir, **kw):
+        from keepframe.compose.composer import compose as compose_html
+        directory = Path(kw.get("scene_dir") or Path(out_dir).parent)
+        out = compose_html(edited, directory, directory / "candidate.html", fonts=FontRegistry.for_project(root))
+        composed.append(Path(out).read_text(encoding="utf-8"))
+        return None
 
     monkeypatch.setattr(apply, "write_text_texture", write)
-    monkeypatch.setattr(agent, "compose", compose)
+    monkeypatch.setattr(agent, "render", candidate_render)
+    monkeypatch.setattr(agent, "verify", lambda *_a, **_k: VerifyReport(schema_ok=True, passed=True))
     done = edit(root, "s1", "문구를 Mega로", confirm=True,
                 intent=Intent(targets=[Target(element="e1", property="text", value="Mega")]))
     assert done.status == "done", done
@@ -407,7 +411,7 @@ def test_final_compose_waits_long_and_fails_clearly(tmp_path, monkeypatch):
     monkeypatch.setattr(css, "_request", lambda *a, **k: Future())   # a subset that never finishes
     monkeypatch.setattr(css, "SUBSET_WAIT_S", 0.05)
     html = compose(scene, sd, sd / "preview.html")
-    assert "@font-face" not in Path(html).read_text()
+    assert "@font-face" not in Path(html).read_text(encoding="utf-8")
     with pytest.raises(css.FontEmbedError, match="Inter"):
         compose(scene, sd, sd / "final.html", font_wait=0.05)
 
@@ -430,16 +434,26 @@ def test_final_render_sites_pass_the_project_fonts_and_the_long_wait(tmp_path, m
     monkeypatch.setattr(native, "compose", fail)
     with pytest.raises(PlanConflict, match="Brand Wide could not be embedded"):
         native.prepare_native_job(root, _approved_plan(root, "final").id)
-    monkeypatch.setattr(ae_verify, "compose", fail)
+    assert len(calls) == 1
+    assert calls[0]["font_wait"] >= 300 and calls[0]["fonts"].face("Brand Wide").source == "uploaded"
+
+    # the aes render sites hand the project root to render(): default_font_dirs tries <root>/fonts first
+    rendered = []
+
+    def fake_render(html, scene, out_dir, **kw):
+        rendered.append(kw)
+        raise css.FontEmbedError("font Brand Wide could not be embedded for the final render (still subsetting)")
+
     scene, _ = current_scene(root, "s1")
+    monkeypatch.setattr(ae_verify, "render", fake_render)
     with pytest.raises(css.FontEmbedError):
         ae_verify.verify(scene, scene_dir(root, "s1"), {0: tmp_path / "f0.png"}, tmp_path / "out")
-    monkeypatch.setattr("keepframe.compose.composer.compose", fail)
+    monkeypatch.setattr("keepframe.render.renderer.render", fake_render)
     with pytest.raises(css.FontEmbedError):
         dispatch._run_export({"scene": str(scene_dir(root, "s1") / "scene.v1.json"), "out": str(tmp_path / "x")})
-    assert len(calls) == 3
-    for kw in calls:
-        assert kw["font_wait"] >= 300 and kw["fonts"].face("Brand Wide").source == "uploaded"
+    assert len(rendered) == 2
+    for kw in rendered:
+        assert kw["project_root"] == root and kw["scene_dir"] == scene_dir(root, "s1")
 
 
 # --- After Effects ------------------------------------------------------------------------------------------------
@@ -522,7 +536,7 @@ def test_project_zips_carry_no_font_bytes(tmp_path, monkeypatch):
     names = _font_free(Path(run_job(spec)["zip"]), data)
     assert "composition.html" in names and "scenes/s1/scene.v1.json" in names
     assert re.search(r"font-family:kf-brand-wide-[0-9a-f]{8};src:url\(data:font/woff2;base64,",
-                     (Path(spec.args["snapshot"]) / "composition.html").read_text())
+                     (Path(spec.args["snapshot"]) / "composition.html").read_text(encoding="utf-8"))
     whole = dispatch._run_export({"scene": str(scene_dir(root, "s1") / "scene.v1.json"), "out": str(tmp_path / "export")})
     names = _font_free(Path(whole["zip"]), data)
     assert "project.json" in names and not [n for n in names if n.endswith(".part")]
@@ -550,7 +564,7 @@ def test_reimported_project_without_font_file_falls_back_with_a_message(tmp_path
     notes: list = []
     html = compose(scene, scene_dir(root, "s1"), tmp_path / "c.html", fonts=FontRegistry.for_project(root),
                    font_wait=300, warnings=notes)
-    assert [w["kind"] for w in notes] == ["font_file_missing"] and "kf-brand-wide-" in Path(html).read_text()
+    assert [w["kind"] for w in notes] == ["font_file_missing"] and "kf-brand-wide-" in Path(html).read_text(encoding="utf-8")
 
 
 def test_final_render_fails_when_an_uploaded_font_is_gone(tmp_path):
@@ -864,7 +878,7 @@ def test_font_metadata_reaching_clients_is_sanitised(server):
     assert "/" not in font["family"] + font["style"] and "<" not in font["style"] and font["postscript"] is None
     _, listing = _get(srv, "/api/projects/p1/fonts")
     assert json.loads(listing)["fonts"] == [font] and SECRET.encode() not in listing
-    index = (ws / "p1" / "fonts" / "index.json").read_text()
+    index = (ws / "p1" / "fonts" / "index.json").read_text(encoding="utf-8")
     assert SECRET not in index and "…/x" in json.loads(index)["fonts"][0]["original_family"]
 
 

@@ -19,7 +19,6 @@ from keepframe.assets import AssetAPIError
 from keepframe.edit.intent import Target, attachment_index
 from keepframe.ir.schema import Background, Canonical, Constraint, Element, Scene, load_scene_json
 from keepframe.ir.store import current_scene, init_project, load_project, scene_dir
-from keepframe.render.lottie import preflight_lottie, write_lottie
 from keepframe.render.plan import PlanConflict
 from keepframe.session.llm import make_llm
 from keepframe.session.provider import ProviderConfig, load_llm_settings, save_llm_settings
@@ -100,30 +99,6 @@ def test_texture_picks_the_named_attachment_of_several(tmp_path):
     with pytest.raises(AssetAPIError, match="attachment_required"):
         apply_edit(_scene(), tmp_path, [Target(element="e1", property="texture", value="attachment:3")], {}, [wide, tall])
     assert attachment_index("attachment:4") == 3 and attachment_index("attachments") is None
-
-
-def test_lottie_plate_is_embedded_bottom_image_layer(tmp_path):
-    scene = _scene()
-    scene.background = Background(kind="image", value="plate.png")
-    (tmp_path / "assets").mkdir()
-    cv2.imwrite(str(tmp_path / "assets/e1.png"), np.full((115, 70, 4), 255, np.uint8))
-    scene.element("e1").canonical.texture = "assets/e1.png"
-    plate = np.full((150, 200, 3), (30, 70, 100), np.uint8)
-    cv2.imwrite(str(tmp_path / "plate.png"), plate)
-    animation = json.loads(write_lottie(scene, tmp_path, tmp_path / "animation.json").read_text())
-    assert len(animation["layers"]) == 2
-    assert animation["layers"][0]["nm"] == "e1"
-    layer = animation["layers"][-1]
-    assert layer["ty"] == 2 and layer["nm"] == "background"
-    assert (layer["ip"], layer["op"]) == (0, scene.frames)
-    assert layer["ks"]["p"]["k"] == [0, 0, 0]
-    asset = next(a for a in animation["assets"] if a["id"] == layer["refId"])
-    assert (asset["w"], asset["h"]) == scene.size
-    assert asset["e"] == 1 and asset["p"].startswith("data:image/png;base64,")
-    assert base64.b64decode(asset["p"].split(",", 1)[1]) == (tmp_path / "plate.png").read_bytes()
-    scene.background = scene.background.model_copy(update={"kind": "unknown"})
-    with pytest.raises(PlanConflict):
-        preflight_lottie(scene)
 
 
 @pytest.mark.parametrize("stage", ["analyze", "rerun"])

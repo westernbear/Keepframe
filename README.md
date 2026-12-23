@@ -53,19 +53,20 @@ See the [installation guide](docs/installation.md) for Docker builds, optional G
 
 ## Launch videos
 
-`keepframe launch` extracts a shot-level motion & style blueprint (cuts, transitions & directions, dark/light/accent polarity arc, easing curves) from a professional reference clip, combines it with your free-form Korean/English prompt, service URL, and product assets (logo PNG/SVG, UI screenshots, demo MP4 clips, music), and renders a verified 1080p launch video. Install [FFmpeg and Chromium](docs/installation.md#python) for rendering outside Docker, or use the web studio at [http://127.0.0.1:8765/launch](http://127.0.0.1:8765/launch).
+`keepframe launch` extracts a shot-level motion & style blueprint (cuts, transitions & directions, dark/light/accent polarity arc, easing curves) from a professional reference clip, combines it with your free-form Korean/English prompt, service URL, and product assets (logo PNG/SVG, UI screenshots, demo MP4 clips, music), and renders a verified 1080p launch video with the `aes` compositor. Install [FFmpeg](docs/installation.md#python), the [`aesthetic-plusplus` `aes` binary](https://github.com/westernbear/aesthetic-plusplus) and [Chromium for site capture](docs/installation.md#python), or use the web studio at [http://127.0.0.1:8765/launch](http://127.0.0.1:8765/launch).
 
 ```bash
 keepframe launch --ref ref.mp4 --url https://example.com --prompt "Product features & metrics..." --logo logo.svg --asset ui.png --out ./launch
 ```
 
-### Optional native `aes` backend
+### Native `aes` render backend (aesthetic-plusplus)
 
-Keepframe can use the optional native Rust compositor **`aesthetic-plusplus`** (`aes`) alongside Headless Chromium. Keepframe finds the binary through `--aes-bin`, `KEEPFRAME_AES_BIN`, then `PATH`, and falls back to Chromium when it is not installed.
+Keepframe renders every video and frame with the native Rust compositor **`aesthetic-plusplus`** (`aes`) — it is the only render backend; Chromium is no longer used to draw scenes or launch videos, and the Lottie render-plan backend has been removed. Keepframe finds the binary through `--aes-bin`, `KEEPFRAME_AES_BIN`, then `PATH`.
 
-- **Render (`keepframe render`)**: `--backend {browser,aes,auto}` or `KEEPFRAME_RENDER_BACKEND` (default `browser`; `auto` selects `aes` when available). With `aes`, `--html` is optional: Keepframe sends `scene.json` directly to `aes render`. Select the binary with `--aes-bin PATH` or `KEEPFRAME_AES_BIN=PATH`.
-- **Verify (`keepframe verify`)**: `--probe-backend aes` or `KEEPFRAME_VERIFY_PROBE=aes` measures layer geometry without a browser through `aes inspect`; the default probe uses Chromium.
-- **Launch (`keepframe launch`)**: `--engine {auto,aes,browser}` or `KEEPFRAME_LAUNCH_ENGINE` (default `auto`: uses `aes` when available and otherwise falls back to Chromium). The `aes` engine lowers all 25 launch templates and 7 transitions to `keepframe.scene/2` with native SVG, post grain/vignette, adaptive motion blur, and `aes inspect` QC. Site capture in `ingest` and `brand` still uses Playwright to browse target URLs.
+- **Render (`keepframe render`)**: `--backend aes` (the default) or `KEEPFRAME_RENDER_BACKEND`. Keepframe sends `scene.json` directly to `aes render` (`--html` is optional). Select the binary with `--aes-bin PATH` or `KEEPFRAME_AES_BIN=PATH`.
+- **Verify (`keepframe verify`)**: layer geometry is probed through `aes inspect` by default (`--probe-backend none` or `KEEPFRAME_VERIFY_PROBE=none` turns it off).
+- **Launch (`keepframe launch`)**: `--engine aes` (the only engine; `auto` also resolves to `aes`). The lowerer compiles all 25 launch templates and 7 transitions to `keepframe.scene/2` with native SVG, post grain/vignette, adaptive motion blur, and `aes inspect` QC. Site capture in `ingest` and `brand` still uses Playwright to browse target URLs.
+- **Render plans**: the only plan backend is `native` (executed by `aes`); stored Lottie plans read as retired/absent.
 
 ### Reference-to-Launch Demo Gallery
 

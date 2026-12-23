@@ -14,7 +14,6 @@ import numpy as np
 from ..assets import ASSET_GEN_CAP, AssetAPIError, AssetClient, configured_asset_url, validate_glb
 from .elements import _elements_from_props
 from ..ir.propkeys import element_keys
-from ..compose.composer import compose
 from ..ir.gradient import gradient_at, render_gradient
 from ..ir.schema import Background, Scene
 from ..ir.tracks import element_bbox
@@ -403,8 +402,7 @@ def solid_errors(frames, plate_or_bg, solid_props, glb_path: Path | None, sample
             mini = scene.model_copy(update={"elements": [model]})
             try:
                 shutil.copyfile(glb_path, sd / "assets" / "model.glb")
-                html = compose(mini, sd, sd / "composition.html")
-                result = render(html, mini, sd / "render", frames=samples, probe=False)
+                result = render(None, mini, sd / "render", frames=samples, probe=False, scene_dir=sd)
                 errors["model"] = error(load_frame(result.frames_dir / f"f_{i:05d}.png") for i in range(len(samples)))
             except Exception as exc:
                 log.warning("solid model render skipped: %s", type(exc).__name__)

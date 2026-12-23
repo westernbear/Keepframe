@@ -76,9 +76,10 @@ def test_composite_reveal_clips_left_half_without_mutating_texture_cache(tmp_pat
 @pytest.mark.browser
 def test_chromium_reveal_clips_pixels_and_preserves_layer_probe(tmp_path):
     from keepframe.compose.composer import compose
-    from keepframe.render.renderer import load_frame, render
+    from keepframe.render.page import render_page
+    from keepframe.render.renderer import load_frame
     scene = reveal_scene(tmp_path)
-    result = render(compose(scene, tmp_path, tmp_path / "reveal.html"), scene,
+    result = render_page(compose(scene, tmp_path, tmp_path / "reveal.html"), scene,
                     tmp_path / "render", frames=[0, 5, 10, 5])
     half = load_frame(result.frames_dir / "f_00001.png")
     full = load_frame(result.frames_dir / "f_00002.png")
@@ -96,7 +97,7 @@ def test_reveal_survives_longer_copy(tmp_path):
     from keepframe.compose.composer import compose
     from keepframe.edit.apply import apply_edit
     from keepframe.edit.intent import Target
-    from keepframe.render.renderer import render
+    from keepframe.render.page import render_page
     original = reveal_scene(tmp_path)
     scene = apply_edit(original, tmp_path, [Target(element="title", property="text", value="MMMMMMMM" * 3)], {"overflow": "expand_box"}, None)
     assert scene.elements[0].tracks["reveal"] == original.elements[0].tracks["reveal"]
@@ -105,30 +106,12 @@ def test_reveal_survives_longer_copy(tmp_path):
     element = scene.elements[0]
     element.tracks.pop("reveal")
     assert np.array_equal(full, composite_scene(scene, tmp_path, 10))
-    control = render(compose(scene, tmp_path, tmp_path / "control.html"), scene,
+    control = render_page(compose(scene, tmp_path, tmp_path / "control.html"), scene,
                      tmp_path / "control", frames=[10])
     element.tracks["reveal"] = track(0, 1)
-    revealed = render(compose(scene, tmp_path, tmp_path / "long.html"), scene,
+    revealed = render_page(compose(scene, tmp_path, tmp_path / "long.html"), scene,
                       tmp_path / "long", frames=[10])
     assert revealed.hashes == control.hashes
-
-
-def test_lottie_reveal_exports_animated_rectangle_with_track_easing(tmp_path):
-    from keepframe.ir.tracks import PRESET_EASES
-    from keepframe.render.lottie import write_lottie
-    scene = reveal_scene(tmp_path)
-    scene.elements[0].tracks["reveal"].keys[0].ease = PRESET_EASES["out_quad"]
-    animation = json.loads(write_lottie(scene, tmp_path, tmp_path / "animation.json").read_text())
-    layer = next(layer for layer in animation["layers"] if layer["nm"] == "title")
-    mask = layer["masksProperties"][0]
-    assert mask["mode"] == "a" and mask["pt"]["a"] == 1
-    keys = mask["pt"]["k"]
-    assert [key["t"] for key in keys] == [0, 10]
-    assert keys[0]["s"][0]["v"][1][0] == 0
-    assert keys[-1]["s"][0]["v"][1][0] == scene.elements[0].canonical.width
-    assert keys[0]["o"]["x"] == [0.5]
-
-
 
 
 def test_reveal_motion_constraints_content_only_and_scene_brief(tmp_path):
@@ -148,29 +131,3 @@ def test_reveal_motion_constraints_content_only_and_scene_brief(tmp_path):
     assert "reveals left→right 0.20s–0.90s" in scene_brief(scene)
     scene.elements[0].tracks["reveal"] = track(0, 1, 2, 5)
     assert not eval_pred("dur(m_title_1,7)", build_context(scene))
-
-
-@pytest.mark.parametrize("kind", ["sprite", "text"])
-@pytest.mark.browser
-def test_lottie_reveal_mask_renders_half_and_final_pixels(tmp_path, kind):
-    from keepframe.render.lottie import compose_lottie_player, write_lottie
-    from keepframe.render.renderer import load_frame, render
-    scene = reveal_scene(tmp_path)
-    element = scene.elements[0]
-    element.kind = kind
-    element.tracks["y"] = Track(keys=[Keyframe(t=0, v=25)])
-    animation = json.loads(write_lottie(scene, tmp_path, tmp_path / "animation.json").read_text())
-    result = render(compose_lottie_player(animation, tmp_path / "lottie.html"), scene,
-                    tmp_path / "lottie", frames=[0, 5, 10], probe=False)
-    half = load_frame(result.frames_dir / "f_00001.png")
-    full = load_frame(result.frames_dir / "f_00002.png")
-    edge = 10 + round(element.canonical.width / 2)
-    assert not np.count_nonzero(load_frame(result.frames_dir / "f_00000.png"))
-    assert np.count_nonzero(half[:, :edge]) > 0
-    assert not np.count_nonzero(half[:, edge + 1:])
-    assert np.count_nonzero(full[:, edge + 1:]) > 0
-    element.tracks.pop("reveal")
-    control_animation = json.loads(write_lottie(scene, tmp_path, tmp_path / "control.json").read_text())
-    control = render(compose_lottie_player(control_animation, tmp_path / "control.html"), scene,
-                     tmp_path / "control", frames=[10], probe=False)
-    assert result.hashes[2] == control.hashes[0]

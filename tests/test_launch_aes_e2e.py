@@ -1,11 +1,12 @@
-"""Phase 3 / PR-K4: default ``auto`` launch engine switchover, ``KEEPFRAME_LAUNCH_ENGINE``,
-CLI ``--engine`` / ``--aes-bin``, and a real-``aes.exe`` end-to-end ``pipeline.run`` smoke test.
+"""Phase 3 / PR-K4: single `aes` launch engine (no browser), CLI `--engine` / `--aes-bin`, and a
+real-`aes.exe` end-to-end `pipeline.run` smoke test.
 """
 from __future__ import annotations
 
 import json
 import os
 import shutil
+import wave
 from pathlib import Path
 
 import cv2
@@ -15,52 +16,22 @@ import pytest
 from keepframe.launch.render import effective_launch_engine
 
 
-# ---- effective_launch_engine precedence ---------------------------------------------------------
-def test_effective_launch_engine_explicit_overrides_env_and_availability(monkeypatch):
-    calls: list = []
-    monkeypatch.setattr("keepframe.render.aes.is_aes_available", lambda b=None: calls.append(b) or True)
-    monkeypatch.setenv("KEEPFRAME_LAUNCH_ENGINE", "browser")
-    assert effective_launch_engine("aes", "bin-x") == "aes"
-    assert calls == []
-
-    monkeypatch.setattr("keepframe.render.aes.is_aes_available", lambda b=None: calls.append(b) or False)
-    monkeypatch.setenv("KEEPFRAME_LAUNCH_ENGINE", "aes")
-    assert effective_launch_engine("browser", "bin-x") == "browser"
-
-
-def test_effective_launch_engine_env_then_auto(monkeypatch):
+# ---- effective_launch_engine: aes is the only launch engine --------------------------------------
+def test_effective_launch_engine_always_aes(monkeypatch):
     monkeypatch.setattr("keepframe.render.aes.is_aes_available", lambda b=None: False)
-    monkeypatch.setenv("KEEPFRAME_LAUNCH_ENGINE", "aes")
     assert effective_launch_engine(None) == "aes"
     assert effective_launch_engine("auto") == "aes"
-
+    assert effective_launch_engine("aes", "bin-x") == "aes"
     monkeypatch.setattr("keepframe.render.aes.is_aes_available", lambda b=None: True)
+    assert effective_launch_engine("auto", "my-aes") == "aes"
+
+
+def test_effective_launch_engine_browser_and_invalid_raise(monkeypatch):
     monkeypatch.setenv("KEEPFRAME_LAUNCH_ENGINE", "browser")
-    assert effective_launch_engine(None) == "browser"
-    assert effective_launch_engine("auto") == "browser"
-
-    # "auto" (or unset) in the env falls back to binary availability, and aes_bin is forwarded
-    for env in ("auto", None):
-        if env is None:
-            monkeypatch.delenv("KEEPFRAME_LAUNCH_ENGINE", raising=False)
-        else:
-            monkeypatch.setenv("KEEPFRAME_LAUNCH_ENGINE", env)
-        seen: list = []
-        monkeypatch.setattr("keepframe.render.aes.is_aes_available", lambda b=None: seen.append(b) or True)
-        assert effective_launch_engine("auto", "my-aes") == "aes"
-        assert seen == ["my-aes"]
-        monkeypatch.setattr("keepframe.render.aes.is_aes_available", lambda b=None: seen.append(b) or False)
-        assert effective_launch_engine(None, "my-aes") == "browser"
-        assert seen == ["my-aes", "my-aes"]
-
-
-def test_effective_launch_engine_invalid_raises(monkeypatch):
-    monkeypatch.delenv("KEEPFRAME_LAUNCH_ENGINE", raising=False)
+    with pytest.raises(ValueError, match="unknown launch engine"):
+        effective_launch_engine("browser")
     with pytest.raises(ValueError, match="unknown launch engine"):
         effective_launch_engine("webgl")
-    monkeypatch.setenv("KEEPFRAME_LAUNCH_ENGINE", "chromium")
-    with pytest.raises(ValueError, match="KEEPFRAME_LAUNCH_ENGINE"):
-        effective_launch_engine("auto")
 
 
 @pytest.mark.parametrize("mod", ["keepframe.launch.lower_tier2", "keepframe.launch.lower_tier3"])
@@ -76,18 +47,18 @@ def test_direct_import_lower_tier_is_not_circular(mod):
 def test_invalid_engine_raises_value_error(tmp_path):
     from keepframe.launch import qc
     from keepframe.launch.render import render
-    for engine in ("bogus", "webgl"):
+    for engine in ("bogus", "browser"):
         with pytest.raises(ValueError, match="unknown launch engine"):
             render(None, (64, 36), 10, 0.5, tmp_path / "r", engine=engine)
         with pytest.raises(ValueError, match="unknown launch engine"):
-            qc.layout(Path("x.html"), (64, 36), 10, 0.5, engine=engine)
+            qc.layout(tmp_path, (64, 36), 10, 0.5, engine=engine)
         with pytest.raises(ValueError, match="unknown launch engine"):
             qc.preview(_board(), tmp_path / "p", engine=engine)
         with pytest.raises(ValueError, match="unknown launch engine"):
-            qc.report(Path("x.html"), (64, 36), 10, 0.5, engine=engine)
+            qc.report(tmp_path, (64, 36), 10, 0.5, engine=engine)
 
 
-# ---- pipeline.run auto switchover + result["engine"] ---------------------------------------------
+# ---- pipeline.run: always the aes path + result["engine"] ----------------------------------------
 def _board() -> dict:
     return {
         "size": [480, 270], "fps": 10, "duration": 0.6, "bpm": 120, "beat": 0.5,
@@ -125,65 +96,30 @@ def _stub_pipeline_stages(monkeypatch):
     return calls
 
 
-def _run_auto(tmp_path, monkeypatch, *, available: bool, engine: str = "auto",
-              env: str | None = None, aes_bin: str | None = "auto-bin") -> tuple[dict, dict, Path]:
+def _run(tmp_path, monkeypatch, *, engine: str = "auto", aes_bin: str | None = "aes-sentinel") -> tuple[dict, dict, Path]:
     import keepframe.launch.pipeline as pipeline
-    from keepframe.launch import render as lrender
 
     calls = _stub_pipeline_stages(monkeypatch)
-    avail_calls: list = []
-    monkeypatch.setattr("keepframe.render.aes.is_aes_available",
-                        lambda b=None: avail_calls.append(b) or available)
-    if env is None:
-        monkeypatch.delenv("KEEPFRAME_LAUNCH_ENGINE", raising=False)
-    else:
-        monkeypatch.setenv("KEEPFRAME_LAUNCH_ENGINE", env)
     out = tmp_path / "run"
     (out / "product").mkdir(parents=True)
     product = {"name": "Acme", "url": "https://acme.test", "screenshots": []}
     (out / "product" / "product.json").write_text(json.dumps(product), encoding="utf-8")
     res = pipeline.run(out, product=product, board=_board(), reuse=True, sound=False, qc_pass=False,
                        run_verify=False, gpu=False, samples=1, engine=engine, aes_bin=aes_bin)
-    calls["avail"] = avail_calls
     return res, calls, out
 
 
-def test_pipeline_run_auto_selects_aes_when_available(tmp_path, monkeypatch):
-    res, calls, out = _run_auto(tmp_path, monkeypatch, available=True, aes_bin="aes-sentinel")
+def test_pipeline_run_always_uses_aes(tmp_path, monkeypatch):
+    res, calls, out = _run(tmp_path, monkeypatch)
     assert res["engine"] == "aes"
     assert json.loads((out / "result.json").read_text(encoding="utf-8"))["engine"] == "aes"
-    assert calls["avail"] == ["aes-sentinel"]
     assert len(calls["render"]) == 1
     r = calls["render"][0]
     assert r["engine"] == "aes" and r["scene_dir"] == out / "scene"
+    assert r["html"] is None and r["aes_bin"] == "aes-sentinel"
     assert not (out / "page.html").exists()
     for scratch in ("scene", "qc_scene", "qc_render"):
         assert not (out / scratch).exists(), scratch
-
-
-def test_pipeline_run_auto_falls_back_to_browser_when_unavailable(tmp_path, monkeypatch):
-    res, calls, out = _run_auto(tmp_path, monkeypatch, available=False, aes_bin="aes-sentinel")
-    assert res["engine"] == "browser"
-    assert json.loads((out / "result.json").read_text(encoding="utf-8"))["engine"] == "browser"
-    assert calls["avail"] == ["aes-sentinel"]
-    assert len(calls["render"]) == 1
-    r = calls["render"][0]
-    assert r.get("engine", "browser") == "browser" and r["html"] == out / "page.html"
-    assert (out / "page.html").is_file()
-    for scratch in ("scene", "qc_scene", "qc_render"):
-        assert not (out / scratch).exists(), scratch
-
-
-def test_pipeline_run_env_override_and_explicit_engine(tmp_path, monkeypatch):
-    # env aes beats auto-unavailable browser, explicit browser beats env aes
-    res, calls, out = _run_auto(tmp_path, monkeypatch, available=True, engine="auto", env="browser")
-    assert res["engine"] == "browser"
-    res, calls, out = _run_auto(tmp_path / "b", monkeypatch, available=False, engine="auto",
-                                env="aes", aes_bin="aes-sentinel")
-    assert res["engine"] == "aes"
-    res, calls, out = _run_auto(tmp_path / "c", monkeypatch, available=False, engine="browser",
-                                env="aes", aes_bin="aes-sentinel")
-    assert res["engine"] == "browser"
 
 
 def test_pipeline_run_exception_cleans_scratch_dirs(tmp_path, monkeypatch):
@@ -223,11 +159,9 @@ def test_cli_launch_engine_and_aes_bin_flags(tmp_path, monkeypatch, capsys):
     monkeypatch.setattr("keepframe.launch.pipeline.run", fake_run)
     assert cli.main(["launch", "--out", str(tmp_path / "o1")]) == 0
     assert captured[-1]["engine"] == "auto" and captured[-1]["aes_bin"] is None
-    assert cli.main(["launch", "--out", str(tmp_path / "o2"), "--engine", "browser",
+    assert cli.main(["launch", "--out", str(tmp_path / "o2"), "--engine", "aes",
                      "--aes-bin", "C:/tools/aes.exe"]) == 0
-    assert captured[-1]["engine"] == "browser" and captured[-1]["aes_bin"] == "C:/tools/aes.exe"
-    assert cli.main(["launch", "--out", str(tmp_path / "o3"), "--engine", "aes"]) == 0
-    assert captured[-1]["engine"] == "aes"
+    assert captured[-1]["engine"] == "aes" and captured[-1]["aes_bin"] == "C:/tools/aes.exe"
     assert '"video": null' in capsys.readouterr().out
 
 
@@ -235,12 +169,15 @@ def test_cli_launch_rejects_unknown_engine(tmp_path):
     from keepframe import cli
 
     with pytest.raises(SystemExit):
+        cli.main(["launch", "--out", str(tmp_path / "o"), "--engine", "browser"])
+    with pytest.raises(SystemExit):
         cli.main(["launch", "--out", str(tmp_path / "o"), "--engine", "webgl"])
 
 
 # ---- real aes.exe end-to-end pipeline.run(engine="aes") ------------------------------------------
 def _real_aes_bin() -> Path | None:
     for c in (os.environ.get("KEEPFRAME_AES_BIN"),
+              r"E:\ProjectStorage\Rust\aesthetic-plusplus\target\release\aes.exe",
               r"E:\ProjectStorage\Rust\aesthetic-plusplus\target\debug\aes.exe",
               shutil.which("aes")):
         if c and Path(c).is_file():

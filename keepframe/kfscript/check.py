@@ -9,7 +9,8 @@ from ..ae.verify import compare_frames
 from ..ir.store import current_scene
 from ..qa.edits import _source_frames
 from ..qa.sheets import comparison_sheet
-from ..render.renderer import load_frame, render
+from ..render.page import render_page
+from ..render.renderer import load_frame
 
 
 def fidelity(root: Path, scene_id: str, html: Path, *, every: int = 4, max_frames: int | None = None,
@@ -23,7 +24,7 @@ def fidelity(root: Path, scene_id: str, html: Path, *, every: int = 4, max_frame
     src = {f: v.round().clip(0, 255).astype(np.uint8) for f, v in _source_frames(root, scene_id, frames).items()}
     frames = [f for f in frames if f in src]
     with tempfile.TemporaryDirectory(prefix="keepframe-kf-") as td:
-        res = render(Path(html), scene, Path(td), frames=frames, probe=False)
+        res = render_page(Path(html), scene, Path(td), frames=frames, probe=False)
         got = [(load_frame(res.frames_dir / f"f_{i:05d}.png") * 255).round().astype(np.uint8) for i in range(len(frames))]
     want = [src[f] for f in frames]
     pairs = [compare_frames(w, g) for w, g in zip(want, got)]

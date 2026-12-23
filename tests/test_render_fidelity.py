@@ -11,7 +11,7 @@ from keepframe.compose.composer import compose
 from keepframe.ir.schema import Background, Canonical, Element, Keyframe, Scene, Track
 from keepframe.ir.store import init_project, new_version, scene_dir
 from keepframe.ir.synth import make_texture
-from keepframe.render.renderer import render
+from keepframe.render.page import render_page
 
 
 def _project(tmp_path):
@@ -37,7 +37,7 @@ def _project(tmp_path):
 def test_render_fidelity_is_low_for_own_video_and_detects_twenty_pixel_shift(tmp_path):
     root, scene, sd = _project(tmp_path)
     html = compose(scene, sd, tmp_path / "source.html")
-    clip = render(html, scene, tmp_path / "source-render", mp4=True).mp4
+    clip = render_page(html, scene, tmp_path / "source-render", mp4=True).mp4
     reference = gates.render_fidelity(root, scene.id, clip)
     assert reference["render_l1"] < 0.01
     assert reference["frames"] == [0, 10, 20]
@@ -54,7 +54,7 @@ def test_render_fidelity_is_low_for_own_video_and_detects_twenty_pixel_shift(tmp
 def test_real_gate_render_check_is_optional_and_preserves_frame_limit(tmp_path):
     root, scene, sd = _project(tmp_path)
     html = compose(scene, sd, tmp_path / "source.html")
-    clip = render(html, scene, tmp_path / "source-render", mp4=True).mp4
+    clip = render_page(html, scene, tmp_path / "source-render", mp4=True).mp4
     clips = tmp_path / "clips"
     clips.mkdir()
     (clips / "animation.mp4").write_bytes(clip.read_bytes())

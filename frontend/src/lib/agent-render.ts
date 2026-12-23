@@ -1,6 +1,6 @@
 // Render-plan card rules of the agent page, ported from keepframe/web/static/js/agent.js.
 import { Tf, errorText } from '@/i18n'
-import { lottieArtifactUrl, nativeArtifactUrl } from '@/lib/api'
+import { nativeArtifactUrl } from '@/lib/api'
 
 /** Delay between polls of a queued/running plan; a failed poll is retried after the same delay. */
 export const RENDER_POLL_MS = 1500
@@ -36,8 +36,7 @@ function shortDigest(value) {
 
 export function planOptionLabel(payload) {
   const plan = payload.plan
-  const backend = plan.backend === 'lottie' ? 'Lottie' : 'Native'
-  return `${backend} ${plan.mode} (${renderPayloadStatus(payload)}, ${shortDigest(plan.id)})`
+  return `Native ${plan.mode} (${renderPayloadStatus(payload)}, ${shortDigest(plan.id)})`
 }
 
 /** '' | 'failed' | 'active' (the render-card__status--* modifier). */
@@ -55,7 +54,7 @@ function expectedOutputs(plan): string[] {
 export function renderArtifactLinks(plan, payload, projectId: string) {
   if (!plan) return []
   return ((payload && payload.artifacts) || []).filter((a) => a && a.kind).map((artifact) => ({
-    href: plan.backend === 'lottie' ? lottieArtifactUrl(plan.id, projectId) : nativeArtifactUrl(plan.id, artifact.kind, projectId),
+    href: nativeArtifactUrl(plan.id, artifact.kind, projectId),
     label: artifact.label || Tf('agent.renderDownload', { kind: artifact.kind.toUpperCase() }),
   }))
 }
@@ -71,21 +70,16 @@ export function renderWarningLines(warnings): string[] {
 }
 
 /** `reviewStatus` is the scene state's status (final renders need an approved scene). */
-export function renderControls({ payload, plans, busy, mode, backend, reviewStatus }:
-  { payload; plans: any[]; busy: boolean; mode: string; backend: string; reviewStatus?: string | null }) {
+export function renderControls({ payload, plans, busy, mode, reviewStatus }:
+  { payload; plans: any[]; busy: boolean; mode: string; reviewStatus?: string | null }) {
   const plan = payload && payload.plan
   const planState = payload && payload.state
   const finalBlocked = mode === 'final' && reviewStatus !== 'approved'
   return {
     selectorDisabled: busy || !plans.length,
-    createDisabled: busy || finalBlocked || (backend === 'lottie' && mode !== 'final'),
+    createDisabled: busy || finalBlocked,
     approveDisabled: busy || !plan || !planState || planState.status !== 'awaiting_approval',
   }
-}
-
-/** Lottie renders only final. */
-export function modeForBackend(backend: string, mode: string) {
-  return backend === 'lottie' ? 'final' : mode
 }
 
 export function renderCardView(payload) {

@@ -21,10 +21,11 @@ def test_hex():
 @pytest.mark.browser
 def test_compositor_matches_browser(tmp_scene_dir):
     from keepframe.compose.composer import compose
-    from keepframe.render.renderer import render, load_frame
+    from keepframe.render.page import render_page
+    from keepframe.render.renderer import load_frame
     scene = make_synthetic_scene(tmp_scene_dir, seed=5, with_text=False)
     html = compose(scene, tmp_scene_dir, tmp_scene_dir / "c.html")
-    r = render(html, scene, tmp_scene_dir / "r", frames=[0, 20, 40])
+    r = render_page(html, scene, tmp_scene_dir / "r", frames=[0, 20, 40])
     for i, f in enumerate([0, 20, 40]):
         a = composite_scene(scene, tmp_scene_dir, f)
         b = load_frame(r.frames_dir / f"f_{i:05d}.png")

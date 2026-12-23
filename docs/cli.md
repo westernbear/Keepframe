@@ -7,7 +7,7 @@
 | `serve` | Maker UI. `/admin` on by default; `--no-admin` turns it off |
 | `analyze` | Video to IR |
 | `compose` | Scene JSON to HTML + GSAP |
-| `render` | Chromium frames, optional MP4 |
+| `render` | `aes` (aesthetic-plusplus) frames, optional MP4 |
 | `verify` | Schema, keep predicates, frame compare |
 | `correct` | Review ops on a scene |
 | `synth` | Synthetic scene |
@@ -37,6 +37,7 @@ keepframe correct --root ./out --scene s1 --op text --args '{"element_id":"e3","
 ```
 
 - `--end` is inclusive.
+- `render --backend aes` (the default) draws the scene with the [aesthetic-plusplus](https://github.com/westernbear/aesthetic-plusplus) `aes` binary (`--aes-bin` / `KEEPFRAME_AES_BIN` / `PATH`); `verify` probes layer geometry through `aes inspect` by default (`--probe-backend none` turns it off).
 - `keepframe verify --reference` compares motion by element id.
 - `correct` ops: `reassign`, `mask`, `bbox`, `text`.
 - `analyze --ui` enables UI parsing; `--no-captions` skips optional VLM captions.
@@ -50,6 +51,7 @@ keepframe launch --ref ref.mp4 --url https://example.com --out ./launch-9x16 --s
 ```
 
 - `--music track.mp3` uses your own licensed track; edits align to its beats and the logo lands on its drop.
+- Rendering uses the `aes` binary (aesthetic-plusplus, `--engine aes`, the only launch engine); site capture still needs Playwright's Chromium.
 - `--workspace` uses that workspace's LLM settings to write copy; without one, copy is cut from the page text.
 - A hand-written `ref.read.json` next to the reference overrides the vision model's read.
 - Evaluation report: [launch QA](qa/launch/README.md).

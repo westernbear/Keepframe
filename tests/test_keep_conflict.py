@@ -38,7 +38,7 @@ def test_keep_choice_blocks_render_and_leaves_version_unchanged(tmp_path, monkey
     def unexpected(*a, **k):
         pytest.fail("unresolved keep conflict reached compose/render/verify")
 
-    for name in ("compose", "render", "verify"):
+    for name in ("render", "verify"):
         monkeypatch.setattr(f"keepframe.edit.agent.{name}", unexpected)
     res = edit(root, "s1", "x", confirm=True, choices=choices,
                intent={"targets": [{"element": "e1", "property": "color", "value": "#ffffff"}]})
@@ -113,7 +113,6 @@ def test_successful_generated_candidate_does_not_report_previous_keep_release(tm
 
     monkeypatch.setattr("keepframe.edit.agent.AssetClient", FakeAssets)
     monkeypatch.setattr("keepframe.edit.agent.apply_edit", apply_candidate)
-    monkeypatch.setattr("keepframe.edit.agent.compose", lambda scene, directory, out, **_: out)
     monkeypatch.setattr("keepframe.edit.agent.render", lambda *args, **kwargs: None)
     monkeypatch.setattr("keepframe.edit.agent.verify", verify_candidate)
     done = edit(root, "s1", "generate image", confirm=True, choices={"keep_violation": "release_keep"},

@@ -112,22 +112,13 @@ def test_verifier_accepts_tilted_probe(tmp_path):
     assert rep.passed and rep.layer_max_err_px == 0, rep
 
 
-def test_lottie_refuses_tilt(tmp_path):
-    from keepframe.render.lottie import preflight_lottie
-    from keepframe.render.plan import PlanConflict
-    scene = _tilt_scene(tmp_path)
-    with pytest.raises(PlanConflict, match="rx/ry"):
-        preflight_lottie(scene)
-    scene.elements[0].pending_asset = "3d"            # a 3D candidate's rx/ry is its model's spin, drawn flat
-    preflight_lottie(scene)
-
-
 @pytest.mark.browser
 def test_css_perspective_matches_numpy(tmp_path):
     from keepframe.compose.composer import compose
-    from keepframe.render.renderer import load_frame, render
+    from keepframe.render.page import render_page
+    from keepframe.render.renderer import load_frame
     scene = _tilt_scene(tmp_path)
-    r = render(compose(scene, tmp_path, tmp_path / "c.html"), scene, tmp_path / "r", frames=list(range(len(POSES))))
+    r = render_page(compose(scene, tmp_path, tmp_path / "c.html"), scene, tmp_path / "r", frames=list(range(len(POSES))))
     for i, f in enumerate(r.frames):
         a = composite_scene(scene, tmp_path, f)[..., 0] > 0.5
         b = load_frame(r.frames_dir / f"f_{i:05d}.png")[..., 0] > 0.5

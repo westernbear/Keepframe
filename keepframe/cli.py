@@ -48,8 +48,7 @@ def _render_project(a) -> int:
             sdir = (proj_root / ver.scene_file).parent
             sc_out = out_dir / ref_item.id
             sc_out.mkdir(parents=True, exist_ok=True)
-            html_path = compose(sc, sdir, sc_out / "comp.html")
-            res = render(html_path, sc, sc_out / "frames", mp4=bool(a.mp4), probe=True)
+            res = render(None, sc, sc_out / "frames", mp4=bool(a.mp4), probe=True, scene_dir=sdir)
             rep = verify(sc, sdir, render_result=res)
             (sc_out / "verify.json").write_text(rep.model_dump_json(indent=2), encoding="utf-8")
             all_passed = all_passed and rep.passed
@@ -142,13 +141,14 @@ def _build_parser() -> argparse.ArgumentParser:
     kf.add_argument("--check", action="store_true"); kf.add_argument("--every", type=int, default=4)
     r = sub.add_parser("render"); r.add_argument("--scene", required=True); r.add_argument("--html", default=None)
     r.add_argument("--out", required=True); r.add_argument("--frames", default=None); r.add_argument("--mp4", action="store_true")
-    r.add_argument("--backend", choices=["browser", "aes", "auto"], default=None,
-                   help="renderer: browser (default), aes, or auto; KEEPFRAME_RENDER_BACKEND overrides the default")
+    r.add_argument("--backend", choices=["aes", "auto"], default=None,
+                   help="renderer: aes (aesthetic-plusplus, the only render backend); KEEPFRAME_RENDER_BACKEND overrides")
     r.add_argument("--aes-bin", default=None, help="path to the aes binary (default: KEEPFRAME_AES_BIN, then PATH)")
+    r.add_argument("--spp", type=int, default=None, help="aes path-trace samples per pixel for 3D elements (default 64)")
     v = sub.add_parser("verify"); v.add_argument("--scene", required=True); v.add_argument("--render-json", default=None)
     v.add_argument("--reference", default=None)
     v.add_argument("--probe-backend", choices=["none", "aes"], default=None,
-                   help="probe layer geometry without a render (aes); KEEPFRAME_VERIFY_PROBE=aes does the same")
+                   help="layer-geometry probe: aes (default, via aes inspect) or none; KEEPFRAME_VERIFY_PROBE overrides")
     v.add_argument("--aes-bin", default=None)
     g = sub.add_parser("gate-m1"); g.add_argument("--out", required=True); g.add_argument("--n", type=int, default=20)
     an = sub.add_parser("analyze"); an.add_argument("--video", required=True); an.add_argument("--start", type=int, default=0)
@@ -179,7 +179,7 @@ def _build_parser() -> argparse.ArgumentParser:
     ee.add_argument("--synthetic", type=int, default=6); ee.add_argument("--reuse", action="store_true")
     ee.add_argument("--font-samples", type=int, default=60, help="font-matching samples (make_font_sample) with the synthetic set")
     ee.add_argument("--clip", action="extend", nargs="+", default=None, help="only these clips (stem or file name)")
-    ee.add_argument("--renderer", choices=["browser", "numpy"], default="browser"); ee.add_argument("--strict", action="store_true")
+    ee.add_argument("--renderer", choices=["aes", "numpy"], default="aes"); ee.add_argument("--strict", action="store_true")
     ee.add_argument("--refine", action=argparse.BooleanOptionalAction, default=None,
                     help="sprite refine (default: off for synthetic, analysis default for clips)")
     rt = sub.add_parser("eval-roundtrip", help="synthetic reference pages → analysis → kf-script → diff against the truth")
@@ -235,8 +235,8 @@ def _build_parser() -> argparse.ArgumentParser:
     la.add_argument("--blueprint-only", action="store_true", help="stop after extracting reference blueprint.json")
     la.add_argument("--no-verify", action="store_true", help="skip post-render verification")
     la.add_argument("--ocr-ref", action="store_true", help="run OCR on reference frames for originality check")
-    la.add_argument("--engine", choices=["auto", "aes", "browser"], default="auto",
-                    help="render engine: auto (aes when installed), aes, or browser (Chromium)")
+    la.add_argument("--engine", choices=["aes", "auto"], default="auto",
+                    help="render engine: aes (aesthetic-plusplus, the only launch engine)")
     la.add_argument("--aes-bin", default=None, help="path to the aesthetic++ aes binary")
     el = sub.add_parser("eval-launch", help="synthetic 2x2 reference-style launch video discrimination gate")
     el.add_argument("--out", required=True)
@@ -305,10 +305,9 @@ def main(argv: list[str] | None = None) -> int:
     if a.cmd == "render":
         sp = Path(a.scene); frames = [int(x) for x in a.frames.split(",")] if a.frames else None
         scene = load_scene(sp)
-        backend = effective_backend(a.backend, a.aes_bin)   # resolved first: aes needs no composition.html
-        html = Path(a.html) if a.html else (None if backend == "aes" else compose(scene, sp.parent, Path(a.out) / "composition.html"))
-        res = render(html, scene, Path(a.out), frames=frames, mp4=a.mp4, backend=backend, aes_bin=a.aes_bin,
-                     scene_dir=sp.parent)
+        backend = effective_backend(a.backend, a.aes_bin)   # validated first: aes needs no composition.html
+        res = render(Path(a.html) if a.html else None, scene, Path(a.out), frames=frames, mp4=a.mp4, backend=backend,
+                     aes_bin=a.aes_bin, scene_dir=sp.parent, spp=a.spp)
         print(json.dumps({"frames": len(res.frames), "mp4": str(res.mp4) if res.mp4 else None})); return 0
     if a.cmd == "verify":
         sp = Path(a.scene); scene = load_scene(sp)

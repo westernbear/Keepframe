@@ -110,23 +110,14 @@ def test_ae_glyph_reveal_exports_wipe_with_warning(tmp_path):
     assert _ae_layer(tmp_path, delays[::-1])["effects"]["reveal"]["angle"] == 90
 
 
-def test_lottie_refuses_glyph_reveal(tmp_path):
-    from keepframe.render.lottie import preflight_lottie
-    from keepframe.render.plan import PlanConflict
-    scene = _rect_scene(tmp_path)
-    with pytest.raises(PlanConflict, match="per-glyph reveal"):
-        preflight_lottie(scene)
-    scene.elements[0].canonical.glyphs = None
-    preflight_lottie(scene)
-
-
 @pytest.mark.browser
 def test_css_glyph_mask_matches_numpy(tmp_path):
     """The gate: over 6 frames across the stagger, per-frame mean |Δ| ≤ 0.6 levels and p99 inside the title ≤ 8.
     A tilted twin's mask follows its transform: it adds nothing to the tilt's own difference (frame 30, every glyph in)."""
     from keepframe.compose.composer import compose
     from keepframe.edit.textraster import render_lines
-    from keepframe.render.renderer import load_frame, render
+    from keepframe.render.page import render_page
+    from keepframe.render.renderer import load_frame
     texture = render_lines(["KEEPFRAME"], 48, (255, 255, 255), "DejaVu Sans")
     cv2.imwrite(str(tmp_path / "title.png"), texture)
     g = GlyphReveal(x=[(i + 0.5) / 9 for i in range(9)], delays=[i * 2.5 for i in range(9)], ramp=5)
@@ -138,7 +129,7 @@ def test_css_glyph_mask_matches_numpy(tmp_path):
     scene = Scene(id="g", size=(480, 270), fps=30, frames=41, background=Background(value="#182430"), elements=[
         title("flat", 96, 40), title("tilted", 96, 170, ry=k((0, 25)), rx=k((0, -10)))])
     frames = [5, 9, 13, 17, 21, 25, 30]
-    r = render(compose(scene, tmp_path, tmp_path / "g.html"), scene, tmp_path / "r", frames=frames)
+    r = render_page(compose(scene, tmp_path, tmp_path / "g.html"), scene, tmp_path / "r", frames=frames)
     p99 = {}
     for i, f in enumerate(frames):
         delta = np.abs(np.round(composite_scene(scene, tmp_path, f) * 255) -

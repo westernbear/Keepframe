@@ -5,7 +5,8 @@ from keepframe.ir.schema import Scene, Element, Canonical, Background, Keyframe,
 from keepframe.ir.synth import make_synthetic_scene, make_texture
 from keepframe.ir.tracks import element_bbox
 from keepframe.compose.composer import compose
-from keepframe.render.renderer import render, load_frame, frame_hash
+from keepframe.render.page import render_page
+from keepframe.render.renderer import load_frame, frame_hash
 def test_frame_hash_uses_rgb_pixels():
     image = np.array([[[0, 0, 255]]], dtype=np.uint8)
     ok, png = cv2.imencode(".png", image)
@@ -20,14 +21,14 @@ pytestmark = pytest.mark.browser
 def test_render_is_deterministic(tmp_scene_dir):
     scene = make_synthetic_scene(tmp_scene_dir, seed=3, with_text=False)
     html = compose(scene, tmp_scene_dir, tmp_scene_dir / "c.html")
-    a = render(html, scene, tmp_scene_dir / "r1", frames=[0, 10, 30])
-    b = render(html, scene, tmp_scene_dir / "r2", frames=[0, 10, 30])
+    a = render_page(html, scene, tmp_scene_dir / "r1", frames=[0, 10, 30])
+    b = render_page(html, scene, tmp_scene_dir / "r2", frames=[0, 10, 30])
     assert a.hashes == b.hashes and len(a.hashes) == 3
 
 def test_background_pixel(tmp_scene_dir):
     scene = make_synthetic_scene(tmp_scene_dir, seed=3, with_text=False)
     html = compose(scene, tmp_scene_dir, tmp_scene_dir / "c.html")
-    r = render(html, scene, tmp_scene_dir / "r", frames=[0])
+    r = render_page(html, scene, tmp_scene_dir / "r", frames=[0])
     img = load_frame(r.frames_dir / "f_00000.png")
     assert img.shape == (360, 640, 3)
     assert np.allclose(img[0, 0] * 255, [0x10, 0x14, 0x18], atol=1)
@@ -41,7 +42,7 @@ def test_probe_bbox_matches_python_bbox_with_rotation_skew_scale(tmp_scene_dir):
                          "sy": Track(keys=[Keyframe(t=0, v=0.7)])})
     scene = Scene(id="t", size=(640, 360), fps=30, frames=10, background=Background(value="#000000"), elements=[el])
     html = compose(scene, tmp_scene_dir, tmp_scene_dir / "c.html")
-    r = render(html, scene, tmp_scene_dir / "r", frames=[0, 5, 9])
+    r = render_page(html, scene, tmp_scene_dir / "r", frames=[0, 5, 9])
     for i, f in enumerate([0, 5, 9]):
         exp = np.array(element_bbox(el, f))
         got = np.array(r.bboxes["e1"][i])
@@ -50,5 +51,5 @@ def test_probe_bbox_matches_python_bbox_with_rotation_skew_scale(tmp_scene_dir):
 def test_mp4_written(tmp_scene_dir):
     scene = make_synthetic_scene(tmp_scene_dir, seed=3, frames=12, with_text=False)
     html = compose(scene, tmp_scene_dir, tmp_scene_dir / "c.html")
-    r = render(html, scene, tmp_scene_dir / "r", mp4=True)
+    r = render_page(html, scene, tmp_scene_dir / "r", mp4=True)
     assert r.mp4 is not None and r.mp4.stat().st_size > 1000

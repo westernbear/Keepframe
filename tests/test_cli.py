@@ -1,9 +1,12 @@
 import json
+import os
+import shutil
 import socket
 import subprocess
 import sys
 import time
 import urllib.request
+from pathlib import Path
 
 import pytest
 
@@ -55,6 +58,13 @@ def test_serve_starts_and_stops_cleanly(tmp_path):
         s.bind(("127.0.0.1", port))
 
 
+REAL_AES_BIN = next((c for c in (os.environ.get("KEEPFRAME_AES_BIN"),
+                                  r"E:\ProjectStorage\Rust\aesthetic-plusplus\target\release\aes.exe",
+                                  r"E:\ProjectStorage\Rust\aesthetic-plusplus\target\debug\aes.exe",
+                                  shutil.which("aes")) if c and Path(c).is_file()), None)
+
+
+@pytest.mark.skipif(REAL_AES_BIN is None, reason="aes render binary not available (the only render backend)")
 def test_synth_compose_verify_cli(tmp_scene_dir):
     d = tmp_scene_dir / "s"
     assert run("synth", "--out", str(d), "--seed", "11").returncode == 0

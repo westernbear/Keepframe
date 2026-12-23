@@ -144,7 +144,7 @@ def motion_project(tmp_path, monkeypatch):
     text.canonical = Canonical(width=120, height=40, text="Hi", font=FontGuess(size_px=20))
     init_project(tmp_path, {"file": "ref.mp4", "fps": scene.fps, "size": list(scene.size)}, scene)
     monkeypatch.setattr("keepframe.edit.agent.render",
-                        lambda _html, out, directory: _render_probes(out, directory))
+                        lambda _html, out, directory, **kw: _render_probes(out, kw.get("scene_dir") or directory.parent))
     return tmp_path, scene
 
 

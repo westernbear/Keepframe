@@ -50,15 +50,15 @@ def test_raw_rotation_columns_and_tolerances():
 @pytest.mark.browser
 def test_three_rotation_changes_glb_frames_and_seeks_back_deterministically(tmp_path, prop):
     from keepframe.compose.composer import compose
-    from keepframe.render.renderer import render
+    from keepframe.render.page import render_page
     scene = spin_scene(tmp_path, prop)
-    result = render(compose(scene, tmp_path, tmp_path / "spin.html"), scene,
+    result = render_page(compose(scene, tmp_path, tmp_path / "spin.html"), scene,
                     tmp_path / "spin", frames=[0, 5, 10, 0])
     assert len(set(result.hashes[:3])) == 3
     assert result.hashes[0] == result.hashes[3]
     assert len({tuple(b) for b in result.bboxes["model"]}) == 1
     scene.elements[0].tracks.pop(prop)
-    static = render(compose(scene, tmp_path, tmp_path / "static.html"), scene,
+    static = render_page(compose(scene, tmp_path, tmp_path / "static.html"), scene,
                     tmp_path / "static", frames=[10])
     assert result.hashes[2] != static.hashes[0]
 
@@ -66,60 +66,21 @@ def test_three_rotation_changes_glb_frames_and_seeks_back_deterministically(tmp_
 @pytest.mark.browser
 def test_3d_candidate_sprite_ignores_rotation_in_chromium(tmp_path):
     from keepframe.compose.composer import compose
-    from keepframe.render.renderer import render
+    from keepframe.render.page import render_page
     scene = spin_scene(tmp_path, kind="sprite")
     scene.elements[0].pending_asset = "3d"   # its rx/ry is the spin of its future model; a plain sprite tilts
     scene.elements[0].tracks["rx"] = track(0, 90)
-    result = render(compose(scene, tmp_path, tmp_path / "sprite.html"), scene,
+    result = render_page(compose(scene, tmp_path, tmp_path / "sprite.html"), scene,
                     tmp_path / "render", frames=[0, 5, 10])
     assert len(set(result.hashes)) == 1
 
 
 @pytest.mark.parametrize("kind", ["sprite", "3d"])
-def test_composite_and_lottie_use_static_texture_without_rotation(tmp_path, kind):
+def test_composite_uses_static_texture_without_rotation(tmp_path, kind):
     from keepframe.analyze.composite import composite_scene
-    from keepframe.render.lottie import write_lottie
     scene = spin_scene(tmp_path, kind=kind)
     scene.elements[0].pending_asset = "3d" if kind == "sprite" else None   # a 3D candidate; a plain sprite tilts
     assert np.array_equal(composite_scene(scene, tmp_path, 0), composite_scene(scene, tmp_path, 10))
-    animation = json.loads(write_lottie(scene, tmp_path, tmp_path / "animation.json").read_text())
-    layer = next(layer for layer in animation["layers"] if layer["nm"] == "model")
-    assert layer["ty"] == 2 and layer["ddd"] == 0
-    assert "rx" not in layer["ks"] and "ry" not in layer["ks"]
-    warnings = json.loads((tmp_path / "animation.report.json").read_text())["warnings"]
-    assert warnings == animation["meta"]["warnings"]
-    assert bool(warnings) == (kind == "3d")
-    if kind == "3d":
-        assert "static" in warnings[0] and "model" in warnings[0]
-
-
-def test_lottie_3d_requires_texture_instead_of_silently_dropping_model(tmp_path):
-    from keepframe.render.lottie import preflight_lottie
-    from keepframe.render.plan import PlanConflict
-    scene = spin_scene(tmp_path)
-    scene.elements[0].canonical.texture = None
-    with pytest.raises(PlanConflict, match="texture fallback"):
-        preflight_lottie(scene)
-
-
-def test_lottie_final_3d_export_includes_warning_report(tmp_path):
-    from keepframe.ir.store import init_project
-    from keepframe.jobs.dispatch import run_job
-    from keepframe.render.lottie import prepare_lottie_job
-    from keepframe.render.plan import approve_render_plan, create_render_plan
-    root = tmp_path / "p1"
-    scene_dir = root / "scenes/s1"
-    scene_dir.mkdir(parents=True)
-    scene = spin_scene(scene_dir)
-    scene.id = "s1"
-    init_project(root, {"file": "source.mp4", "fps": scene.fps, "size": list(scene.size)}, scene)
-    (root / "meta.json").write_text(json.dumps({"id": "p1", "status": "approved", "scene": "s1", "version": "v1"}))
-    plan = create_render_plan(root, project_id="p1", scene_id="s1", version_id="v1", backend="lottie", mode="final")
-    approve_render_plan(root, plan.id, digest=plan.digest, revision=0)
-    result = run_job(prepare_lottie_job(root, plan.id))
-    assert {"animation", "report"} == set(result)
-    warning, = json.loads(Path(result["report"]).read_text())["warnings"]
-    assert "3D element model" in warning and "rx/ry" in warning
 
 
 @pytest.mark.parametrize("prop", ["rx", "ry"])

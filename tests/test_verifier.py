@@ -7,7 +7,7 @@ from keepframe.verify.verifier import verify
 
 def test_verification_without_render_is_incomplete_and_fails(tmp_scene_dir):
     scene = make_synthetic_scene(tmp_scene_dir, seed=8, with_text=False)
-    report = verify(scene, tmp_scene_dir)
+    report = verify(scene, tmp_scene_dir, probe_backend="none")   # no render and no probe: geometry unproven
 
     assert not report.layer_probe_complete
     assert not report.passed
@@ -32,7 +32,7 @@ def test_saved_render_json_proves_layer_geometry(tmp_scene_dir):
     from keepframe.render.renderer import render, render_result_from_json
 
     scene = make_synthetic_scene(tmp_scene_dir, seed=8, with_text=False)
-    rr = render(compose(scene, tmp_scene_dir, tmp_scene_dir / "c.html"), scene, tmp_scene_dir / "r", frames=[0, 30, 59])
+    rr = render_page(compose(scene, tmp_scene_dir, tmp_scene_dir / "c.html"), scene, tmp_scene_dir / "r", frames=[0, 30, 59])
     restored = render_result_from_json(tmp_scene_dir / "r" / "render.json")
 
     report = verify(scene, tmp_scene_dir, render_result=restored)
@@ -41,8 +41,10 @@ def test_saved_render_json_proves_layer_geometry(tmp_scene_dir):
 def test_keep_predicates_gate(tmp_scene_dir):
     scene = make_synthetic_scene(tmp_scene_dir, seed=8, with_text=False)
     scene.constraints = [c.model_copy(update={"keep": True}) for c in extract_constraints(scene)]
-    ok = verify(scene, tmp_scene_dir)
-    assert ok.schema_ok and ok.keep_pass_rate == 1.0 and not ok.passed
+    ok = verify(scene, tmp_scene_dir)                              # default aes probe proves the layer geometry
+    assert ok.schema_ok and ok.keep_pass_rate == 1.0 and ok.passed
+    unprobed = verify(scene, tmp_scene_dir, probe_backend="none")
+    assert unprobed.schema_ok and unprobed.keep_pass_rate == 1.0 and not unprobed.passed
 
     broken = scene.model_copy(deep=True)
     xs = broken.elements[0].tracks["x"].keys
@@ -96,8 +98,8 @@ def test_missing_texture_fails_schema(tmp_scene_dir):
 @pytest.mark.browser
 def test_layer_check_against_render(tmp_scene_dir):
     from keepframe.compose.composer import compose
-    from keepframe.render.renderer import render
+    from keepframe.render.page import render_page
     scene = make_synthetic_scene(tmp_scene_dir, seed=8, with_text=False)
-    rr = render(compose(scene, tmp_scene_dir, tmp_scene_dir / "c.html"), scene, tmp_scene_dir / "r", frames=[0, 30, 59])
+    rr = render_page(compose(scene, tmp_scene_dir, tmp_scene_dir / "c.html"), scene, tmp_scene_dir / "r", frames=[0, 30, 59])
     r = verify(scene, tmp_scene_dir, render_result=rr)
     assert r.layer_max_err_px <= 2.0 and r.passed, r.layer_errors

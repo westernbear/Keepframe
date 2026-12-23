@@ -11,7 +11,6 @@ from typing import Any
 
 from pydantic import BaseModel, Field, field_serializer
 
-from ..compose.composer import compose
 from ..fonts.registry import FontRegistry
 from ..render.renderer import render
 from ..ir.schema import Background, Scene, Version
@@ -319,8 +318,7 @@ def _edit(
                 break
             seen.add(digest)
             attempts_run += 1
-            html = compose(edited, candidate, candidate / "composition.html", fonts=fonts)
-            probes = render(html, edited, candidate / "render")
+            probes = render(None, edited, candidate / "render", scene_dir=candidate, project_root=root)
             last_rep = verify(edited, candidate, render_result=probes, reference=expected, reference_dir=sd)
             if _passed(last_rep):
                 _promote_assets(candidate, sd / "assets", baseline)

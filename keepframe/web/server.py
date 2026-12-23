@@ -42,7 +42,6 @@ from keepframe.web import launch_api
 from keepframe.web.spa import PAGES, STATIC, detect_lang, render_spa_html
 from keepframe.edit.agent import edit as run_edit
 from keepframe.render.native import native_warnings, prepare_native_job
-from keepframe.render.lottie import prepare_lottie_job
 from keepframe.render.plan import (
     PlanConflict,
     approve_render_plan,
@@ -161,26 +160,7 @@ def _native_artifacts(root: Path, plan, job: Job | None) -> list[dict[str, str]]
     return artifacts
 
 
-def _lottie_artifact_path(root: Path, plan, job: Job | None) -> Path:
-    if job is None or job.status != "done" or not isinstance(job.result, dict):
-        raise FileNotFoundError("animation")
-    artifact = root / "renders" / plan.id / "lottie" / "animation.json"
-    reported = job.result.get("animation")
-    try:
-        if not isinstance(reported, str) or Path(reported).resolve(strict=True) != artifact or not artifact.is_file():
-            raise FileNotFoundError("animation")
-    except OSError as exc:
-        raise FileNotFoundError("animation") from exc
-    return artifact
-
-
 def _local_artifacts(root: Path, plan, job: Job | None) -> list[dict[str, str]]:
-    if plan.backend == "lottie":
-        try:
-            _lottie_artifact_path(root, plan, job)
-        except FileNotFoundError:
-            return []
-        return [{"kind": "animation", "label": "Lottie JSON"}]
     return _native_artifacts(root, plan, job)
 
 
@@ -447,15 +427,11 @@ class ReviewState:
             self._preview.move_to_end(key)
             return hit
         if scene.ui is not None or any(element.kind == "3d" for element in scene.elements):
-            from keepframe.compose.composer import compose
-            from keepframe.fonts.registry import FontRegistry
             from keepframe.render.renderer import render
 
             with self.lock, tempfile.TemporaryDirectory(prefix="keepframe-preview-") as temp:
-                temp_path = Path(temp)
-                html_path = compose(scene, scene_dir(self.root, self.scene_id), temp_path / "composition.html",
-                                    fonts=FontRegistry.for_project(self.root))
-                result = render(html_path, scene, temp_path / "render", frames=[f], probe=False)
+                result = render(None, scene, Path(temp) / "render", frames=[f], probe=False,
+                                scene_dir=scene_dir(self.root, self.scene_id), project_root=self.root)
                 data = (result.frames_dir / "f_00000.png").read_bytes()
             return self._remember(key, data)
         rgb = (composite_scene(scene, scene_dir(self.root, self.scene_id), f, self._tex) * 255).round().clip(0, 255).astype(np.uint8)
@@ -1057,44 +1033,6 @@ def make_server(
                     stream.close()
                 return
 
-            lottie_artifact_match = re.fullmatch(
-                r"/api/lottie/artifacts/([A-Za-z0-9_-]{8,128})/animation",
-                u.path,
-            )
-            if lottie_artifact_match:
-                plan_id = lottie_artifact_match.group(1)
-                if not isinstance(pid, str) or not _PROJECT_ID_RE.fullmatch(pid):
-                    return self.json(400, {"error": "project is required"})
-                try:
-                    root = _safe_render_project(workspace, pid)
-                    plan = load_render_plan(root, plan_id)
-                    state = load_render_plan_state(root, plan_id)
-                    if plan.project_id != pid or plan.backend != "lottie" or state.execution_id is None:
-                        raise FileNotFoundError("animation")
-                    job = jobs.find(_native_execution_job_id(plan.id, plan.digest, state.execution_id))
-                    artifact = _lottie_artifact_path(root, plan, job)
-                    stream = artifact.open("rb")
-                    stream.seek(0, 2)
-                    length = stream.tell()
-                    stream.seek(0)
-                except (FileNotFoundError, OSError, PlanConflict):
-                    return self.json(404, {"error": "not found"})
-                try:
-                    self.send_response(200)
-                    self.send_header("content-type", "application/json")
-                    self.send_header("content-length", str(length))
-                    self.send_header("cache-control", "no-store")
-                    self.send_header("x-content-type-options", "nosniff")
-                    self.send_header("content-disposition", 'attachment; filename="animation.json"')
-                    self.end_headers()
-                    while chunk := stream.read(1024 * 1024):
-                        self.wfile.write(chunk)
-                except (BrokenPipeError, ConnectionResetError):
-                    return
-                finally:
-                    stream.close()
-                return
-
             if u.path == "/api/render-state":
                 plan_id = q.get("plan", [None])[0]
                 if not pid or not plan_id:
@@ -1334,7 +1272,7 @@ def make_server(
                 if (
                     not isinstance(project_id, str)
                     or not _PROJECT_ID_RE.fullmatch(project_id)
-                    or backend not in {"native", "lottie"}
+                    or backend != "native"
                     or mode not in {"preview", "final"}
                 ):
                     return self.json(400, {"error": "render plan payload is invalid"})
@@ -1433,7 +1371,7 @@ def make_server(
                     job_id = _native_execution_job_id(plan.id, plan.digest, state.execution_id)
                     job = jobs.find(job_id)
                     if job is None:
-                        spec = prepare_lottie_job(root, plan.id) if plan.backend == "lottie" else prepare_native_job(root, plan.id)
+                        spec = prepare_native_job(root, plan.id)
                         job = jobs.submit(
                             spec.kind,
                             spec=spec,

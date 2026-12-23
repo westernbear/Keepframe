@@ -3,7 +3,7 @@ import struct
 
 from keepframe.compose.composer import compose
 from keepframe.ir.schema import Background, Canonical, Element, Keyframe, Scene, Track
-from keepframe.render.renderer import render
+from keepframe.render.page import render_page
 from tests.support import triangle_glb as _triangle_glb
 
 
@@ -20,6 +20,6 @@ def test_three_glb_loads_and_seeks_deterministically(tmp_path):
         )],
     )
     html = compose(scene, tmp_path, tmp_path / "composition.html")
-    result = render(html, scene, tmp_path / "render", frames=[0, 1])
+    result = render_page(html, scene, tmp_path / "render", frames=[0, 1])
     assert result.hashes[0] == result.hashes[1]
     assert result.bboxes["model"][0] == [16.0, 16.0, 112.0, 112.0]

@@ -622,13 +622,14 @@ def probe_boxes(page: Path, truth: dict, frames: bool = True) -> np.ndarray | No
     page's 482 frames are 3 GB)."""
     import tempfile
     from ..ir.schema import Background, Canonical, Element, Scene
-    from ..render.renderer import load_frame, render
+    from ..render.page import render_page
+    from ..render.renderer import load_frame
     size, n = tuple(truth["size"]), truth["frames"]
     ids = [e["id"] for e in truth["elements"]]
     stub = Scene(id="truth", size=size, fps=truth["fps"], frames=n, background=Background(kind="color", value="#000000"),
                  elements=[Element(id=i, kind="sprite", visible=(0, n - 1), canonical=Canonical(width=1, height=1)) for i in ids])
     with tempfile.TemporaryDirectory(prefix="keepframe-truth-") as td:
-        res = render(page, stub, Path(td), probe=True)
+        res = render_page(page, stub, Path(td), probe=True)
         out = np.stack([(load_frame(res.frames_dir / f"f_{i:05d}.png") * 255).round().astype(np.uint8) for i in range(n)]) if frames else None
     for e in truth["elements"]:
         a, b = e["visible"]

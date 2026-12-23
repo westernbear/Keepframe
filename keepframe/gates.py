@@ -5,7 +5,6 @@ from pathlib import Path
 from statistics import mean
 from typing import TYPE_CHECKING
 from .analyze.constraints import extract_constraints
-from .compose.composer import compose
 from .ir.store import save_scene
 from .ir.synth import make_synthetic_scene
 from .render.renderer import render
@@ -26,10 +25,9 @@ def m1_gate(out_root: Path, n: int = 20, frames_per_scene: int = 3) -> dict:
         ctx = build_context(scene)
         cs = extract_constraints(scene)
         c_pass = all(eval_pred(c.pred, ctx) for c in cs)
-        html = compose(scene, d, d / "composition.html")
         frames = sorted({0, scene.frames // 2, scene.frames - 1} | set(range(0, scene.frames, max(1, scene.frames // frames_per_scene))))
-        r1 = render(html, scene, d / "r1", frames=frames)
-        r2 = render(html, scene, d / "r2", frames=frames, probe=False)
+        r1 = render(None, scene, d / "r1", frames=frames, scene_dir=d)
+        r2 = render(None, scene, d / "r2", frames=frames, probe=False, scene_dir=d)
         h_pass = r1.hashes == r2.hashes
         rep = verify(scene, d, render_result=r1)
         l_pass = rep.layer_max_err_px <= 2.0
@@ -87,8 +85,7 @@ def render_fidelity(root: Path, scene_id: str, clip: Path, sample_every: int = 1
             cap.grab()
         with tempfile.TemporaryDirectory(prefix="keepframe-fidelity-") as tmp:
             tmp = Path(tmp)
-            html = compose(scene, scene_dir(root, scene_id), tmp / "composition.html")
-            rendered = render(html, scene, tmp / "render", frames=indices)
+            rendered = render(None, scene, tmp / "render", frames=indices, scene_dir=scene_dir(root, scene_id))
             samples = {f: i for i, f in enumerate(rendered.frames)}
             errors, compared = [], []
             for f in range(indices[-1] + 1):
