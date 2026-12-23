@@ -26,6 +26,12 @@ style instead of retexting the reconstruction.
 | 6 sound | `audio.py` | SFX spotted from the composition's own event list, music bed, ducking, −14 LUFS |
 | 7 evaluate | `evaluate.py` | style distance output↔reference, contact sheets, the read |
 
+Render engine: `pipeline.run(..., engine="auto" | "aes" | "browser")` (CLI `keepframe launch --engine ... --aes-bin ...`).
+`auto` is the default and resolves via `KEEPFRAME_LAUNCH_ENGINE`, then picks `aes` (the launch lowerer compiles
+`storyboard.json` to `keepframe.scene/2` and renders it with the browser-free `aes` binary) when that binary is
+installed, falling back to Chromium otherwise. `engine="browser"` keeps the Chromium/GSAP path for regression;
+`result.json` records the resolved `engine`. See `docs/superpowers/specs/2026-12-22-aesthetic-plusplus-launch-migration.md`.
+
 Numbers that describe the reference (timing, colours, sizes) come from `style.py` measurement; meaning (shot roles,
 transition type, type treatment) from the read. LLMs write copy and pick templates; they never supply timing.
 

@@ -6,7 +6,7 @@ import os
 import shutil
 import time
 from pathlib import Path
-from typing import Callable, Sequence
+from typing import Callable, Literal, Sequence
 
 
 def _msg(out: list, code: str, text: str) -> None:
@@ -30,7 +30,10 @@ def run(out_dir: Path, *, ref: Path | None = None, url: str | None = None, promp
         use_read: bool = True, qc_pass: bool = True, music: Path | None = None,
         logo: Path | None = None, assets: Sequence[Path] = (), brand_color: str | None = None,
         blueprint_only: bool = False, run_verify: bool = True, ocr_ref: bool = False,
-        progress_cb: Callable[[str, str | None], None] | None = None) -> dict:
+        progress_cb: Callable[[str, str | None], None] | None = None,
+        engine: Literal["auto", "browser", "aes"] = "auto", aes_bin: str | Path | None = None) -> dict:
+    from .render import effective_launch_engine
+    resolved_engine: Literal["browser", "aes"] = effective_launch_engine(engine, aes_bin)
     out_dir = Path(out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
     msgs: list[dict] = []
@@ -131,7 +134,7 @@ def run(out_dir: Path, *, ref: Path | None = None, url: str | None = None, promp
 
     if blueprint_only:
         return {"blueprint": str(out_dir / "blueprint.json") if bp else None,
-                "data": bp, "messages": msgs, "timing_s": timing}
+                "data": bp, "messages": msgs, "timing_s": timing, "engine": resolved_engine}
 
     _notify(progress_cb, "storyboard", None)
     track, used_sounds = None, []
@@ -181,54 +184,71 @@ def run(out_dir: Path, *, ref: Path | None = None, url: str | None = None, promp
     (out_dir / "storyboard.json").write_text(json.dumps(board, indent=1, ensure_ascii=False), encoding="utf-8")
     if not render_video:
         return {"storyboard": str(out_dir / "storyboard.json"),
-                "blueprint": str(out_dir / "blueprint.json") if bp else None, "messages": msgs}
+                "blueprint": str(out_dir / "blueprint.json") if bp else None, "messages": msgs,
+                "engine": resolved_engine}
 
     from .compose import compose
     from .render import encode, render
-    _notify(progress_cb, "qc", None)
-    qc_log = []
-    if qc_pass:
-        from . import qc
-        for _ in range(2):   # preview ? repair ? preview: dead air at shot starts, layout defects reported
-            try:
-                rep = qc.preview(board, out_dir, gpu=gpu)
-            except Exception as e:  # noqa: BLE001
-                _msg(msgs, "qc_failed", repr(e)[:300]); break
-            fixed = qc.repair(board, rep["issues"])
-            qc_log.append({"issues": rep["issues"], "repaired": fixed})
-            if not fixed:
-                break
-        shutil.rmtree(out_dir / "qc_render", ignore_errors=True)
-        (out_dir / "qc.json").write_text(json.dumps(qc_log, indent=1, ensure_ascii=False), encoding="utf-8")
-        (out_dir / "storyboard.json").write_text(json.dumps(board, indent=1, ensure_ascii=False), encoding="utf-8")
-        timing["qc"] = round(time.time() - t, 1); t = time.time()
-    _notify(progress_cb, "render", None)
-    html = compose(board, out_dir / "page.html")
-    r = render(html, board["size"], board["fps"], board["duration"], out_dir / "render", samples=samples, gpu=gpu)
-    msgs += r["messages"]
-    silent = encode(Path(r["frames_dir"]), board["fps"], out_dir / "video_silent.mp4")
-    timing["render"] = round(time.time() - t, 1); t = time.time()
+    try:
+        _notify(progress_cb, "qc", None)
+        qc_log = []
+        if qc_pass:
+            from . import qc
+            for _ in range(2):   # preview ? repair ? preview: dead air at shot starts, layout defects reported
+                try:
+                    rep = qc.preview(board, out_dir, gpu=gpu, engine=resolved_engine, aes_bin=aes_bin)
+                except Exception as e:  # noqa: BLE001
+                    _msg(msgs, "qc_failed", repr(e)[:300]); break
+                fixed = qc.repair(board, rep["issues"])
+                qc_log.append({"issues": rep["issues"], "repaired": fixed})
+                if not fixed:
+                    break
+            shutil.rmtree(out_dir / "qc_render", ignore_errors=True)
+            if resolved_engine == "aes":
+                shutil.rmtree(out_dir / "qc_scene", ignore_errors=True)
+            (out_dir / "qc.json").write_text(json.dumps(qc_log, indent=1, ensure_ascii=False), encoding="utf-8")
+            (out_dir / "storyboard.json").write_text(json.dumps(board, indent=1, ensure_ascii=False), encoding="utf-8")
+            timing["qc"] = round(time.time() - t, 1); t = time.time()
+        _notify(progress_cb, "render", None)
+        html = None
+        scene_dir = None
+        if resolved_engine == "aes":
+            from .lower import lower
+            low = lower(board, out_dir / "scene", samples=samples, shutter=0.5)
+            scene_dir = low.scene_dir
+            msgs += low.messages
+        else:
+            html = compose(board, out_dir / "page.html")
+        render_kw = {"engine": resolved_engine, "scene_dir": scene_dir, "aes_bin": aes_bin} if resolved_engine == "aes" else {}
+        r = render(html, board["size"], board["fps"], board["duration"], out_dir / "render", samples=samples,
+                   gpu=gpu, **render_kw)
+        msgs += r["messages"]
+        silent = encode(Path(r["frames_dir"]), board["fps"], out_dir / "video_silent.mp4")
+        timing["render"] = round(time.time() - t, 1); t = time.time()
 
-    final = silent
-    events = r["events"]
-    (out_dir / "events.json").write_text(json.dumps(events, indent=1), encoding="utf-8")
-    if sound:
-        _notify(progress_cb, "sound", None)
-        try:
-            from . import audio
-            from .sounds import pick_for_events, write_credits
-            bed = None
-            if track:
-                hits = [e["t"] for e in events if e["kind"] == "impact"]
-                bed = audio.fit_music(Path(music), board["duration"] + 1.0, hits[-1] if hits else board["duration"] * 0.8, track)
-            sfx = pick_for_events(events, messages=msgs)   # licensed recordings found on the web, cached; no synthesis
-            used_sounds += [v for vs in sfx.values() for v in vs]
-            wav = audio.mix(events, board["duration"] + 1.0, out_dir / "mix.wav", music=bed, sounds=sfx, messages=msgs)
-            final = audio.mux(silent, wav, out_dir / "launch.mp4")
-            write_credits(used_sounds, out_dir)
-        except Exception as e:  # noqa: BLE001 - a silent video is still a result
-            _msg(msgs, "sound_failed", repr(e))
-    timing["sound"] = round(time.time() - t, 1); t = time.time()
+        final = silent
+        events = r["events"]
+        (out_dir / "events.json").write_text(json.dumps(events, indent=1), encoding="utf-8")
+        if sound:
+            _notify(progress_cb, "sound", None)
+            try:
+                from . import audio
+                from .sounds import pick_for_events, write_credits
+                bed = None
+                if track:
+                    hits = [e["t"] for e in events if e["kind"] == "impact"]
+                    bed = audio.fit_music(Path(music), board["duration"] + 1.0, hits[-1] if hits else board["duration"] * 0.8, track)
+                sfx = pick_for_events(events, messages=msgs)   # licensed recordings found on the web, cached; no synthesis
+                used_sounds += [v for vs in sfx.values() for v in vs]
+                wav = audio.mix(events, board["duration"] + 1.0, out_dir / "mix.wav", music=bed, sounds=sfx, messages=msgs)
+                final = audio.mux(silent, wav, out_dir / "launch.mp4")
+                write_credits(used_sounds, out_dir)
+            except Exception as e:  # noqa: BLE001 - a silent video is still a result
+                _msg(msgs, "sound_failed", repr(e))
+        timing["sound"] = round(time.time() - t, 1); t = time.time()
+    finally:   # scratch folders: frames, events and sound are done, even on failure
+        for scratch in ("scene", "qc_scene", "qc_render"):
+            shutil.rmtree(out_dir / scratch, ignore_errors=True)
 
     _notify(progress_cb, "verify", None)
     sheet_path: Path | None = None
@@ -258,6 +278,7 @@ def run(out_dir: Path, *, ref: Path | None = None, url: str | None = None, promp
     timing["verify"] = round(time.time() - t, 1)
 
     result = {
+        "engine": resolved_engine,
         "video": str(final),
         "storyboard": str(out_dir / "storyboard.json"),
         "blueprint": str(out_dir / "blueprint.json") if (out_dir / "blueprint.json").exists() else None,

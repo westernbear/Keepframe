@@ -235,6 +235,9 @@ def _build_parser() -> argparse.ArgumentParser:
     la.add_argument("--blueprint-only", action="store_true", help="stop after extracting reference blueprint.json")
     la.add_argument("--no-verify", action="store_true", help="skip post-render verification")
     la.add_argument("--ocr-ref", action="store_true", help="run OCR on reference frames for originality check")
+    la.add_argument("--engine", choices=["auto", "aes", "browser"], default="auto",
+                    help="render engine: auto (aes when installed), aes, or browser (Chromium)")
+    la.add_argument("--aes-bin", default=None, help="path to the aesthetic++ aes binary")
     el = sub.add_parser("eval-launch", help="synthetic 2x2 reference-style launch video discrimination gate")
     el.add_argument("--out", required=True)
     el.add_argument("--ref-a", default=None)
@@ -255,7 +258,7 @@ def main(argv: list[str] | None = None) -> int:
                              music=Path(a.music) if a.music else None, logo=Path(a.logo) if a.logo else None,
                              assets=[Path(x) for x in a.asset], brand_color=a.brand_color,
                              blueprint_only=a.blueprint_only, run_verify=not a.no_verify,
-                             ocr_ref=a.ocr_ref), indent=1, ensure_ascii=False))
+                             ocr_ref=a.ocr_ref, engine=a.engine, aes_bin=a.aes_bin), indent=1, ensure_ascii=False))
         return 0
     if a.cmd == "eval-launch":
         from .launch.verify import eval_launch
