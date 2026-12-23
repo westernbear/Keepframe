@@ -1111,16 +1111,16 @@ def _tpl_features(b: ShotCtx, p: dict):
                 x = cx - row_w / 2
                 for idx in row:
                     _build_card(b, idx, items[idx], x, y, card_w, row_h, pad, icon, radius,
-                                0.3 + idx * 0.14, t_size, b_size, fh, fb, hw, border, content_w)
+                                0.26 + idx * 0.12, t_size, b_size, fh, fb, hw, border, content_w)
                     x += card_w + gap
                 y += row_h + gap
 
         children.append((grid_h, build_grid))
     b.stack(children)
-    for i in range(len(items)):             # runtime.js:208 panned pops
-        b.ev(0.3 + i * 0.14 + 0.05, "pop", -9,
+    for i in range(len(items)):             # runtime.js:208 panned pops (0.26 + i*0.12, master)
+        b.ev(0.26 + i * 0.12 + 0.05, "pop", -9,
              (i / max(1, len(items) - 1) - 0.5) * 0.6)
-    b.drift(0.03)
+    b.drift(0.025)
 
 
 def _head_block_size(b: ShotCtx, text, size, family, weight) -> float:
@@ -1137,13 +1137,13 @@ def _build_card(b: ShotCtx, idx, it, x, y, card_w, card_h, pad, icon, radius, t,
     grp = Group(x + card_w / 2, y + card_h, low.theme["motion"])          # transform-origin: 50% 100%
     # ponytail: rx here tilts about the IR's stage centre, not the CSS card origin — pixel parity
     # for tilted cards lands with PR-A5's homography fit; values and timing are exact already.
-    grp.kf("y", t, 0.8, 90 * U, 0.0, _back_out(1.3))
-    grp.kf("opacity", t, 0.8, 0.0, 1.0, _back_out(1.3))
-    grp.kf("rx", t, 0.8, -25.0, 0.0, _back_out(1.3))
-    grp.kf("scale", t, 0.8, 0.92, 1.0, _back_out(1.3))
-    tail = b.dur - t - 0.8
+    grp.kf("y", t, 0.75, 80 * U, 0.0, _back_out(1.3))
+    grp.kf("opacity", t, 0.75, 0.0, 1.0, _back_out(1.3))
+    grp.kf("rx", t, 0.75, -20.0, 0.0, _back_out(1.3))
+    grp.kf("scale", t, 0.75, 0.93, 1.0, _back_out(1.3))
+    tail = b.dur - t - 0.75
     if tail > 0:
-        grp.to("y", t + 0.8, tail, -10 * U * (1 if idx % 2 else -1), "sine.inOut")
+        grp.to("y", t + 0.75, tail, -8 * U * (1 if idx % 2 else -1), "sine.inOut")
     plate = b.el(f"{b.sid}-c{idx}", "sprite", x, y, card_w, card_h, anchor=(0.0, 0.0), group=grp)
     plate.texture = _plate_sprite(low, card_w, card_h, radius, b.pal()["surface"] or low.theme["surface"],
                                   b.pal()["line"] or low.theme["line"])
@@ -1509,6 +1509,9 @@ def _tpl_grid(b: ShotCtx, p: dict):
     raw = list(p.get("items") or [])[:12]
     items = [({"name": str(it)} if isinstance(it, str) else
               {"name": str(it.get("name") or it.get("title") or ""), "icon": it.get("icon")}) for it in raw]
+    # master shots_more.js grid_reveal: at most 4 cards (3 portrait), panned pops at 0.12 + i*0.08
+    for i in range(min(len(raw) if raw else 1, 3 if low.portrait else 4)):
+        b.ev(0.08 + i * 0.08 + 0.04, "pop", -10, 0.25 if i % 2 else -0.25)
     if items:
         cols = max(1, len(items)) if len(items) <= 3 else (3 if (low.portrait or W <= 1200) else 4)
         rows = max(1, math.ceil(len(items) / cols))
@@ -1539,7 +1542,6 @@ def _tpl_grid(b: ShotCtx, p: dict):
             grp.kf("scale", 0, 1.15, 0.94, 1.0, "kfOut")
             if b.dur > 1.4:
                 grp.to("ry", 1.15, b.dur - 1.15, 2.5, "sine.inOut")
-            order = []
             y = cy - grid_h / 2
             for r in range(rows):
                 x = cx - grid_w / 2
@@ -1550,7 +1552,6 @@ def _tpl_grid(b: ShotCtx, p: dict):
                     name, s, na, ph = pills[i]
                     dist = math.hypot(c - centre_col, r - centre_row)
                     t = 0.18 + dist * 0.16
-                    order.append((t, c, i))
                     plate = b.el(f"{b.sid}-p{i}", "sprite", x + cell_w / 2, y + ph / 2, cell_w, ph,
                                  anchor=(0.5, 0.5), group=grp)
                     plate.texture = _plate_sprite(low, cell_w, ph, low.theme["radius_px"],
@@ -1584,9 +1585,6 @@ def _tpl_grid(b: ShotCtx, p: dict):
                     te.kf("y", t, 0.55, 24 * U, 0.0, _back_out(1.6))
                     x += cell_w + gap
                 y += row_hs[r] + gap
-            for t, c, i in sorted(order, key=lambda o: o[0])[:6]:   # stable: ties keep item order
-                b.ev(t + 0.05, "pop", -13,
-                     min(0.5, max(-0.5, (c - centre_col) / max(1, cols - 1))))
 
         children.append((grid_h, build_grid))
     b.stack(children)
@@ -1622,19 +1620,27 @@ def _all_templates() -> dict:
 # transitions (runtime.js TRANS, verbatim; cues carry no shot tag — they use the global ev())
 # --------------------------------------------------------------------------------------------------
 def _transitions(low):
-    """Reproduces runtime.js:512-519: spans + section tweens + transition cues, in build order."""
+    """Reproduces master runtime.js computeSpans/scheduleTransition: spans + section tweens +
+    transition cues (collected in ``trans_events``; the runtime schedules transitions after all shots,
+    so ``run`` appends them after the shot cues)."""
     n = len(low.shots)
     low.spans = [[0.0, low.duration + 1.0] for _ in low.shots]
     for i in range(1, n):
         s = low.shots[i]
         t_in = s.get("in")
+        cont = s.get("continuity") or {}
+        mode = cont.get("mode") or ""
         td = 0.0 if t_in == "cut" else (s["td"] if s.get("td") is not None else 0.3)
-        t = s["start"] - td
+        if t_in == "cut" and mode in ("portal_zoom", "shared_morph", "object_morph"):
+            td = float(cont.get("bridge_s") or 0.22)
+        t = max(0.02, float(s["start"]) - td)
         d = td
         kind = t_in if t_in in ("cut", "fade", "whip", "zoom", "slide", "iris", "panel") else "cut"
         if kind == "cut":
-            low.events.append({"t": round(t, 4), "kind": "tick", "gain_db": -16, "pan": 0})
-            show, hide = t, t
+            low.trans_events.append({"t": round(float(s["start"]), 4), "kind": "tick", "gain_db": -16, "pan": 0})
+            show = hide = float(s["start"])
+            if td > 0:
+                show, hide = t + td * 0.48, t + td
         elif kind == "fade":
             if i >= 1:
                 low.sec_ops[i - 1]["opacity"].from_to(t, d * 0.45, 1.0, 0.0, _ease("power1.in"), False)
@@ -1647,20 +1653,20 @@ def _transitions(low):
             ax = "y" if axis_y else "x"
             if i >= 1:
                 low.sec_ops[i - 1][ax].from_to(t, d, 0.0, sign * span, _ease("power2.in"), False)
-            low.sec_ops[i][ax].from_to(t + d * 0.55, d * 1.6, -sign * span, 0.0, _ease("power3.out"), False)
-            low.events.append({"t": round(t + d * 0.6, 4), "kind": "whoosh", "gain_db": -3, "pan": 0})
-            show, hide = t + d * 0.55, t + d
+            low.sec_ops[i][ax].from_to(t + d * 0.52, d * 1.6, -sign * span, 0.0, _ease("power3.out"), False)
+            low.trans_events.append({"t": round(t + d * 0.55, 4), "kind": "whoosh", "gain_db": -3, "pan": 0})
+            show, hide = t + d * 0.52, t + d
         elif kind == "zoom":
             zoom_out = s.get("dir") == "out"
             if i >= 1:
                 low.sec_ops[i - 1]["scale"].from_to(t, d, 1.0, 0.58 if zoom_out else 1.8,
                                                     _ease("power3.in"), False)
                 low.sec_ops[i - 1]["opacity"].from_to(t, d, 1.0, 0.0, _ease("power3.in"), False)
-            low.sec_ops[i]["scale"].from_to(t + d * 0.6, d * 1.4, 1.5 if zoom_out else 0.6, 1.0,
+            low.sec_ops[i]["scale"].from_to(t + d * 0.55, d * 1.4, 1.5 if zoom_out else 0.6, 1.0,
                                             _ease("power3.out"), False)
-            low.sec_ops[i]["opacity"].from_to(t + d * 0.6, d * 1.4, 0.0, 1.0, _ease("power3.out"), False)
-            low.events.append({"t": round(t + d * 0.6, 4), "kind": "swoosh", "gain_db": -4, "pan": 0})
-            show, hide = t + d * 0.6, t + d
+            low.sec_ops[i]["opacity"].from_to(t + d * 0.55, d * 1.4, 0.0, 1.0, _ease("power3.out"), False)
+            low.trans_events.append({"t": round(t + d * 0.55, 4), "kind": "swoosh", "gain_db": -4, "pan": 0})
+            show, hide = t + d * 0.55, t + d
         elif kind == "slide":
             if s.get("dir") in ("left", "right"):
                 sg = 1.0 if s.get("dir") == "right" else -1.0
@@ -1674,15 +1680,15 @@ def _transitions(low):
                     low.sec_ops[i - 1]["y"].from_to(t, d, 0.0, sg * low.H * 0.25, _ease("power3.in"), False)
                     low.sec_ops[i - 1]["opacity"].from_to(t, d, 1.0, 0.0, _ease("power3.in"), False)
                 low.sec_ops[i]["y"].from_to(t + d * 0.3, d * 1.5, -sg * low.H, 0.0, _ease("power4.out"), False)
-            low.events.append({"t": round(t + d * 0.3, 4), "kind": "swoosh", "gain_db": -5, "pan": 0})
+            low.trans_events.append({"t": round(t + d * 0.3, 4), "kind": "swoosh", "gain_db": -5, "pan": 0})
             show, hide = t + d * 0.3, t + d
         elif kind == "iris":
             low.iris[i] = (t, 2.0 * d)
-            low.events.append({"t": round(t + 0.1, 4), "kind": "swoosh", "gain_db": -6, "pan": 0})
+            low.trans_events.append({"t": round(t + 0.1, 4), "kind": "swoosh", "gain_db": -6, "pan": 0})
             show, hide = t, t + 2.0 * d
         else:  # panel
             low.panels.append((t, d))
-            low.events.append({"t": round(t + d, 4), "kind": "whoosh", "gain_db": -4, "pan": 0})
+            low.trans_events.append({"t": round(t + d, 4), "kind": "whoosh", "gain_db": -4, "pan": 0})
             show, hide = t + d, t + d
         low.spans[i][0] = show
         low.spans[i - 1][1] = hide
@@ -1763,6 +1769,7 @@ class _Lower:
         self.drift_k = self.theme["drift"] if isinstance(self.theme["drift"], (int, float)) else 1.0
         self.glide_dir = 1.0
         self.events: list[dict] = []
+        self.trans_events: list[dict] = []
         self.messages: list[dict] = []
         self.qc: list[dict] = []
         self.assets: dict[tuple, str] = {}
@@ -2109,6 +2116,7 @@ class _Lower:
                     del self.qc[qc_mark:]
             for e in ctx.elements:
                 scene_els.append(self._emit(e, ctx))
+        self.events.extend(self.trans_events)   # master runtime: shots first, transitions after
         for panel in self.panel_elements():
             scene_els.append(panel)
         product = self.board.get("product") or {}

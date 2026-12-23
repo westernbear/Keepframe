@@ -67,6 +67,17 @@
 .h-spot-bar{width:calc(48px*var(--U));height:calc(6px*var(--U));border-radius:99px;background:var(--brand);margin-bottom:calc(20px*var(--U))}
 .h-spot-label{font-family:var(--fh);font-weight:var(--hw);font-size:calc(40px*var(--U));letter-spacing:-.02em;line-height:1.14;color:var(--fg)}
 .h-spot-body{margin-top:calc(14px*var(--U));font-size:calc(28px*var(--U));line-height:1.45;color:var(--muted)}
+.h-orbit-glow{position:absolute;left:50%;top:50%;width:62%;height:52%;transform:translate(-50%,-50%);border-radius:50%;
+  background:radial-gradient(ellipse,var(--primary) 0%,transparent 66%);filter:blur(calc(80px*var(--U)));opacity:.30}
+.h-orbit-ring{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);pointer-events:none}
+.h-orbit-center{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);text-align:center;white-space:nowrap}
+.h-orbit-pill{position:absolute;left:50%;top:50%;will-change:transform}
+.h-orbit-pill-in{display:flex;align-items:center;justify-content:center;gap:calc(14px*var(--U));white-space:nowrap;
+  padding:calc(18px*var(--U)) calc(28px*var(--U));border-radius:999px;background:var(--surface);color:var(--ink);
+  border:1px solid var(--line);box-shadow:0 calc(18px*var(--U)) calc(44px*var(--U)) rgba(0,0,0,.30);
+  font-family:var(--fh);font-weight:600;font-size:calc(30px*var(--U));letter-spacing:-.01em;will-change:transform,opacity}
+.h-orbit-icon{width:calc(30px*var(--U));height:calc(30px*var(--U));color:var(--brand);flex:0 0 auto;display:flex}
+.h-orbit-icon svg{width:100%;height:100%;display:block}
 `;
   const styleEl = document.createElement("style");
   styleEl.textContent = css;
@@ -320,6 +331,66 @@
     }
     c.ev(0.06, "whoosh", -5, 0);
     KF.drift(sub, cam, dur, 0.025);
+    return sub;
+  };
+
+  // orbit: product name centre-stage, feature pills circling on an ellipse with depth
+  // (restored from 5d9e418; master launch shots dropped it while the aes lowerer still covers it)
+  KF.SHOTS.orbit = (root, p, c) => {
+    showAtZero(root, c);
+    const sub = gsap.timeline();
+    const dur = c.dur || 3.4;
+    const rawItems = (Array.isArray(p.items) ? p.items : []).slice(0, 8);
+    const items = rawItems.length ? rawItems : [{title: "", icon: "spark"}];
+    const n = items.length;
+    const stage = el("div", "cam h-stage", root);
+    const rx = W * (PORTRAIT ? 0.30 : 0.335);
+    const ry = PORTRAIT ? H * 0.255 : rx * 0.40;
+    el("div", "h-orbit-glow", stage);
+    const ring = el("div", "h-orbit-ring", stage);
+    Object.assign(ring.style, {width: (rx * 2) + "px", height: (ry * 2) + "px"});
+    ring.innerHTML = `<svg width="100%" height="100%" viewBox="0 0 ${rx * 2} ${ry * 2}">` +
+      `<ellipse cx="${rx}" cy="${ry}" rx="${rx}" ry="${ry}" fill="none" stroke="var(--line)" stroke-width="${Math.max(1, 1.5 * U)}" stroke-dasharray="${(10 * U).toFixed(1)} ${(12 * U).toFixed(1)}"/></svg>`;
+    const centre = el("div", "h-orbit-center", stage);
+    const centerName = String(p.center || "");
+    const clen = Math.max(1, centerName.length);
+    const cfs = (clen <= 6 ? 116 : clen <= 10 ? 94 : clen <= 16 ? 74 : 58) * U * (PORTRAIT ? 0.8 : 1);
+    const ws = KF.words(centre, centerName, "", p.highlight);
+    ws.box.querySelectorAll(".wi").forEach(w => { w.style.fontSize = cfs.toFixed(1) + "px"; });
+    ws.box.style.fontSize = cfs.toFixed(1) + "px";
+    KF.revealWords(sub, ws, 0.08, {dur: 0.65});
+    const pills = items.map((it, i) => {
+      const title = String(it.title || it.name || "");
+      const outer = el("div", "h-orbit-pill", stage);
+      const depthEl = el("div", "", outer);
+      const inn = el("div", "h-orbit-pill-in", depthEl);
+      el("span", "h-orbit-icon", inn, KF.icon(it.icon || "spark"));
+      el("span", "", inn, esc(title));
+      if (title.length > 16) inn.style.fontSize = KF.px(28);
+      else if (title.length > 12) inn.style.fontSize = KF.px(29);
+      const t = 0.3 + i * 0.09;
+      sub.fromTo(inn, {scale: 0.55, opacity: 0}, {scale: 1, opacity: 1, duration: 0.55, ease: "back.out(1.6)"}, t);
+      return {outer, depthEl, base: -Math.PI / 2 + (i * 2 * Math.PI) / n};
+    });
+    const startA = 0;
+    const total = Math.PI * 0.9 * clamp(dur / 3.5, 0.45, 1.25);
+    const st = {a: startA};
+    sub.fromTo(st, {a: startA}, {a: startA + total, duration: dur, ease: "none"}, 0);
+    after.push(() => {
+      pills.forEach(pl => {
+        const ang = st.a + pl.base;
+        const px = rx * Math.cos(ang), py = ry * Math.sin(ang);
+        const depth = (Math.sin(ang) + 1) / 2;            // 1 at the front (bottom of the ellipse)
+        const scale = 0.86 + 0.22 * depth;
+        pl.outer.style.transform = `translate(-50%,-50%) translate(${px.toFixed(1)}px,${py.toFixed(1)}px) scale(${scale.toFixed(3)})`;
+        pl.outer.style.zIndex = String(10 + Math.round(depth * 20));
+        const blur = (1 - depth) * 3.0 * U;
+        pl.depthEl.style.filter = blur > 0.4 ? `blur(${blur.toFixed(1)}px)` : "";
+        pl.depthEl.style.opacity = (0.66 + 0.34 * depth).toFixed(3);
+      });
+    });
+    c.ev(0.35, "shimmer", -12);
+    KF.drift(sub, stage, dur, 0.016);
     return sub;
   };
 

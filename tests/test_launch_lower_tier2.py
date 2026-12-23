@@ -512,7 +512,7 @@ def test_tier2_real_aes_pixel_parity(tmp_path):
     out_b = tmp_path / "browser"
     out_a = tmp_path / "aes"
     render(html, board["size"], fps, board["duration"], out_b, engine="browser",
-           workers=1, samples=1, frames=frames, gpu=False)
+           workers=1, samples=1, frames=frames, gpu=False, webgl=False)
     r_a = render(None, board["size"], fps, board["duration"], out_a, engine="aes",
                  board=board, samples=1, frames=frames, aes_bin=REAL_AES_BIN)
     errors = [m for m in r_a["messages"] if m.get("severity") == "error"]

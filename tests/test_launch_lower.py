@@ -173,7 +173,7 @@ def test_events_match_runtime_transition_cues(tmp_path):
         assert set(("t", "kind", "gain_db", "pan")) <= set(e)
     trans = [e for e in ev if "shot" not in e]
     assert {(e["kind"], e["gain_db"], e["t"]) for e in trans} == {
-        ("tick", -16, 9.8), ("whoosh", -3, 3.08), ("swoosh", -4, 4.68),
+        ("tick", -16, 9.8), ("whoosh", -3, 3.065), ("swoosh", -4, 4.665),
         ("swoosh", -5, 6.19), ("whoosh", -4, 8.0), ("tick", -16, 11.6)}
     # shot cues are tagged and match runtime.js arithmetic exactly
     def shot(sid):
@@ -188,7 +188,7 @@ def test_events_match_runtime_transition_cues(tmp_path):
     assert [(e["kind"], e["gain_db"]) for e in st] == \
         [("tick", -12), ("tick", -13), ("tick", -14), ("tick", -15), ("tick", -16),
          ("tick", -17), ("pop", -6)]
-    assert st[1]["t"] == pytest.approx(3.065 + 0.1 + 0.03, abs=1e-4)              # 0.1 + k²·0.03
+    assert st[1]["t"] == pytest.approx(3.056 + 0.1 + 0.03, abs=1e-4)              # whip show + 0.1 + k²·0.03
     f = shot("f1")
     assert [e["pan"] for e in f] == pytest.approx([-0.3, -0.1, 0.1, 0.3], abs=1e-9)
     fl = shot("fl1")

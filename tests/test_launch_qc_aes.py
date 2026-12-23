@@ -477,14 +477,14 @@ def test_pipeline_run_aes_wiring_audio_and_cleanup(tmp_path, monkeypatch):
 
     pick_calls: list = []
     monkeypatch.setattr(sounds_mod, "pick_for_events",
-                        lambda evs: (pick_calls.append(list(evs)) or {"pop": []}))
+                        lambda evs, **kw: (pick_calls.append(list(evs)) or {"pop": []}))
     credits_calls: list = []
     monkeypatch.setattr(sounds_mod, "write_credits",
                         lambda used, d: credits_calls.append((used, Path(d))))
 
     mix_calls: list = []
 
-    def mix_spy(events, dur, out_wav, *, music=None, sounds=None):
+    def mix_spy(events, dur, out_wav, *, music=None, sounds=None, **kw):
         mix_calls.append({"events": list(events), "dur": dur, "out": Path(out_wav),
                           "music": music, "sounds": sounds})
         Path(out_wav).write_bytes(b"wav")

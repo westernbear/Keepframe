@@ -1152,7 +1152,7 @@ def _tpl_ui_clip(b, p):
     frames = clip.get("frames") if isinstance(clip.get("frames"), list) and clip.get("frames") else [clip.get("poster") or ""]
     cw, ch = float(clip.get("w") or 1280), float(clip.get("h") or 720)
     ratio = min(ch / max(1.0, cw), 0.62)
-    w = min(W * (0.90 if low.portrait else 0.70), (H * (0.64 if p.get("headline") else 0.78)) / ratio)
+    w = min(W * (0.90 if low.portrait else 0.72), (H * (0.62 if p.get("headline") else 0.78)) / ratio)
     win_h = w * ratio + 38 * U
     view_h = w * ratio
     glow_w, glow_h = W * 0.7, H * 0.6
@@ -1219,7 +1219,7 @@ def _tpl_ui_clip(b, p):
         _reorigin(fe, origin[0], origin[1])
         fe.visible = (fa, fb)
         win_els.append(fe)
-    dur_ent = min(1.0, dur * 0.45)
+    dur_ent = min(0.95, dur * 0.45)
     chip_els = []
     if p.get("label"):
         label = str(p["label"])
@@ -1233,7 +1233,7 @@ def _tpl_ui_clip(b, p):
         chip_left = left + w - 22 * U - chip_w
         chip_top = win_top + 38 * U + view_h - 22 * U - chip_h
         chip_grp = L.Group(chip_left + chip_w / 2, chip_top + chip_h / 2, low.theme["motion"])
-        t_chip = min(dur * 0.35, 0.55)
+        t_chip = min(dur * 0.32, 0.50)
         chip_grp.kf("scale", t_chip, 0.45, 0.6, 1.0, _backout(1.8))
         chip_grp.kf("opacity", t_chip, 0.45, 0.0, 1.0, _backout(1.8))
         cplate = b.el(f"{b.sid}-chip", "sprite", chip_left + chip_w / 2, chip_top + chip_h / 2,
@@ -1252,15 +1252,15 @@ def _tpl_ui_clip(b, p):
         win_els.extend(chip_els)
         b.ev(t_chip, "pop", -7, 0.25)
     for e in win_els:
-        e.kf("y", 0.04, dur_ent, H * 0.32, 0.0, "kfOut")
-        e.kf("sx", 0.04, dur_ent, 0.88, 1.0, "kfOut")
-        e.kf("sy", 0.04, dur_ent, 0.88, 1.0, "kfOut")
-        e.kf("rx", 0.04, dur_ent, 28.0, 6.0, "kfOut")
+        e.kf("y", 0.04, dur_ent, H * 0.28, 0.0, "kfOut")
+        e.kf("sx", 0.04, dur_ent, 0.90, 1.0, "kfOut")
+        e.kf("sy", 0.04, dur_ent, 0.90, 1.0, "kfOut")
+        e.kf("rx", 0.04, dur_ent, 24.0, 5.0, "kfOut")
         e.kf("opacity", 0.04, dur_ent, 0.0, 1.0, "kfOut")
-        if dur > 1.1:
-            e.to("rx", 1.0, dur - 1.0, 0.0, "power1.inOut")
+        if dur > 1.05:
+            e.to("rx", 0.95, dur - 0.95, 0.0, "power1.inOut")
     b.ev(0.06, "whoosh", -5, 0)
-    b.drift(0.035, dur=dur)
+    b.drift(0.025, dur=dur)
 
 
 # --------------------------------------------------------------------------------------------------
@@ -1385,13 +1385,13 @@ def _tpl_split(b, p):
                       "color": "#000000", "inset": False, "opacity": 0.45},
                      {"dx": 0.0, "dy": 0.0, "blur": 0.0, "spread": 1.0,
                       "color": _hex(pal["line"] or low.theme["line"]), "inset": False, "opacity": 1.0}]
-        t = 0.7 + i * 0.22
-        fe.kf("opacity", t, 0.7, 0.0, 1.0, _backout(1.5))
-        fe.kf("sx", t, 0.7, 0.7, 1.0, _backout(1.5))
-        fe.kf("sy", t, 0.7, 0.7, 1.0, _backout(1.5))
-        tail = b.dur - t - 0.7
+        t = 0.65 + i * 0.2
+        fe.kf("opacity", t, 0.68, 0.0, 1.0, _backout(1.5))
+        fe.kf("sx", t, 0.68, 0.7, 1.0, _backout(1.5))
+        fe.kf("sy", t, 0.68, 0.7, 1.0, _backout(1.5))
+        tail = b.dur - t - 0.68
         if tail > 0:
-            fe.to("y", t + 0.7, tail, (12 if i % 2 else -12) * U, "sine.inOut")
+            fe.to("y", t + 0.68, tail, (12 if i % 2 else -12) * U, "sine.inOut")
         b.ev(t, "pop", -8, 0.4)
 
 
@@ -2857,7 +2857,7 @@ def _tpl_orbs(b, p):
 
     if text:
         b.ev(0.08, "shimmer", -12, 0.1)
-    b.ev(0.02, "whoosh", -9, -0.15)
+    b.ev(0.02, "whoosh", -8, -0.15)
 
 
 # --------------------------------------------------------------------------------------------------

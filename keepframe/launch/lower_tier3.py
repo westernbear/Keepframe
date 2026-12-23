@@ -1542,8 +1542,8 @@ def _tpl_device3d(b, p: dict):
                 scene_top + lid_h + base_proj / 2.0, base_w, base_proj, anchor=(0.5, 0.5), group=grp)
     base.texture = base_tex
 
-    b.ev(0.08, "whoosh", -4, -0.2)
-    b.ev(0.74, "shimmer", -13, 0.1)
+    b.ev(0.06, "whoosh", -4, -0.2)
+    b.ev(0.66, "shimmer", -12, 0.1)
 
 
 # --------------------------------------------------------------------------------------------------

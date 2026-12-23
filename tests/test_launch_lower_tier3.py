@@ -421,7 +421,7 @@ def test_device3d_tilted_sprites_sweep_and_events(tmp_path):
     assert any(e["id"].startswith("d3-title-w") for e in _els(res, "d3-title-"))
     ev = _shot_events(res, "d3")
     assert [(e["kind"], e["gain_db"], e["pan"]) for e in ev] == [
-        ("whoosh", -4, -0.2), ("shimmer", -13, 0.1)]
+        ("whoosh", -4, -0.2), ("shimmer", -12, 0.1)]
 
 
 def test_layers_tilted_board_projected_crops_and_events(tmp_path):
@@ -543,8 +543,10 @@ def test_tier3_real_aes_pixel_parity(tmp_path):
     html = compose(board, tmp_path / "page.html")
     out_b = tmp_path / "browser"
     out_a = tmp_path / "aes"
+    # aes is a 2D compositor: device3d is lowered from master's 2D fallback template, so compare
+    # against Chromium with WebGL off (WebGL on would draw the Three.js enhancement instead).
     render(html, board["size"], fps, board["duration"], out_b, engine="browser",
-           workers=1, samples=1, frames=frames, gpu=False)
+           workers=1, samples=1, frames=frames, gpu=False, webgl=False)
     r_a = render(None, board["size"], fps, board["duration"], out_a, engine="aes",
                  board=board, samples=1, frames=frames, aes_bin=REAL_AES_BIN)
     errors = [m for m in r_a["messages"] if m.get("severity") == "error"]

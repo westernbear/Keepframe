@@ -6,7 +6,6 @@ from __future__ import annotations
 import json
 import os
 import shutil
-import wave
 from pathlib import Path
 
 import cv2
@@ -255,14 +254,9 @@ REAL_AES_BIN = _real_aes_bin()
 def _local_music(path: Path, dur: float = 6.0) -> Path:
     from keepframe.launch import audio
 
-    bed = audio.music(120.0, dur, seed=0)
-    pcm = (np.clip(bed, -1.0, 1.0) * 32767.0).astype("<i2")
-    with wave.open(str(path), "wb") as w:
-        w.setnchannels(2)
-        w.setsampwidth(2)
-        w.setframerate(audio.SR)
-        w.writeframes(pcm.tobytes())
-    return path
+    t = np.arange(int(audio.SR * dur), dtype=np.float32) / audio.SR
+    bed = 0.12 * np.stack([np.sin(2 * np.pi * 220.0 * t), np.sin(2 * np.pi * 330.0 * t)], axis=1)
+    return audio._write_wav(path, bed, audio.SR, bit_depth=16)
 
 
 def _synthetic_tier1_board() -> dict:
@@ -290,7 +284,7 @@ def test_pipeline_run_aes_real_binary_end_to_end(tmp_path, monkeypatch):
     import keepframe.launch.pipeline as pipeline
 
     # no network: SFX come from an empty (silent) set, music is a local generated WAV
-    monkeypatch.setattr("keepframe.launch.sounds.pick_for_events", lambda events: {})
+    monkeypatch.setattr("keepframe.launch.sounds.pick_for_events", lambda events, **kw: {})
 
     out = tmp_path / "e2e"
     (out / "product").mkdir(parents=True)

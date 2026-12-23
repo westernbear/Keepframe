@@ -37,16 +37,18 @@ def effective_launch_engine(engine: str | None = None,
     return "aes" if aes_mod.is_aes_available(aes_bin) else "browser"
 
 
-def _launch(p, gpu: bool):
+def _launch(p, gpu: bool, webgl: bool = True):
     args = BASE_ARGS + (GPU_ARGS if gpu else ["--disable-gpu"])
+    if not webgl:
+        args = args + ["--disable-webgl", "--disable-webgl2"]
     try:   # new headless (full Chromium) keeps the GPU process; the headless shell falls back to software
         return p.chromium.launch(channel="chromium", args=args)
     except Exception:  # noqa: BLE001
         return p.chromium.launch(args=args)
 
 
-def _open(p, html: Path, size, gpu: bool):
-    browser = _launch(p, gpu)
+def _open(p, html: Path, size, gpu: bool, webgl: bool = True):
+    browser = _launch(p, gpu, webgl)
     page = browser.new_page(viewport={"width": size[0], "height": size[1]}, device_scale_factor=1)
     page.goto(Path(html).resolve().as_uri())
     page.wait_for_function("window.__ready === true", timeout=120_000)
@@ -71,7 +73,7 @@ def _worker(job: dict) -> dict:
     size, n, shutter, out = job["size"], job["samples"], job["shutter"], Path(job["frames_dir"])
     stats = {"frames": 0, "samples": 0, "blurred": 0}
     with sync_playwright() as p:
-        browser, page = _open(p, Path(job["html"]), size, job["gpu"])
+        browser, page = _open(p, Path(job["html"]), size, job["gpu"], job.get("webgl", True))
         for f in job["frames"]:
             mid = _grab(page, f, size)
             img = mid
@@ -106,10 +108,10 @@ def _worker(job: dict) -> dict:
     return stats
 
 
-def probe(html: Path, size, gpu: bool = True) -> dict:
+def probe(html: Path, size, gpu: bool = True, webgl: bool = True) -> dict:
     from playwright.sync_api import sync_playwright
     with sync_playwright() as p:
-        browser, page = _open(p, html, size, gpu)
+        browser, page = _open(p, html, size, gpu, webgl)
         info = page.evaluate("({events: window.__events, duration: window.__duration, messages: window.__messages})")
         info["gpu"] = page.evaluate("""() => { const c = document.createElement('canvas').getContext('webgl');
             const d = c && c.getExtension('WEBGL_debug_renderer_info'); return d ? c.getParameter(d.UNMASKED_RENDERER_WEBGL) : null; }""")
@@ -236,7 +238,7 @@ def render(html: Path | None, size, fps: float, duration: float, out_dir: Path, 
            samples: int = 16, shutter: float = 0.5, gpu: bool = True, frames: list[int] | None = None,
            engine: Literal["auto", "browser", "aes"] = "browser", board: dict | None = None,
            scene_dir: Path | None = None, aes_bin: str | Path | None = None,
-           pass_motion_blur_flags: bool = False) -> dict:
+           pass_motion_blur_flags: bool = False, webgl: bool = True) -> dict:
     engine = effective_launch_engine(engine, aes_bin)
     if engine == "aes":
         return _render_aes(html, size, fps, duration, Path(out_dir), samples=samples, shutter=shutter,
@@ -250,13 +252,13 @@ def render(html: Path | None, size, fps: float, duration: float, out_dir: Path, 
         shutil.rmtree(frames_dir)
     frames_dir.mkdir(parents=True)
     t0 = time.time()
-    info = probe(html, size, gpu)
+    info = probe(html, size, gpu, webgl)
     n = int(round(duration * fps))
     frames = list(range(n)) if frames is None else frames
     workers = workers or max(1, min(8, (os.cpu_count() or 4) // 4))
     chunks = [frames[i::workers] for i in range(workers)]   # interleaved: equal load across busy and still parts
     jobs = [{"html": str(html), "size": list(size), "frames": c, "samples": samples, "shutter": shutter,
-             "frames_dir": str(frames_dir), "gpu": gpu} for c in chunks if c]
+             "frames_dir": str(frames_dir), "gpu": gpu, "webgl": webgl} for c in chunks if c]
     stats = {"frames": 0, "samples": 0, "blurred": 0}
     with ProcessPoolExecutor(len(jobs)) as ex:
         for s in ex.map(_worker, jobs):
