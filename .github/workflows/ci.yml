@@ -32,7 +32,21 @@ jobs:
       - name: Install system dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends ffmpeg
+          sudo apt-get install -y --no-install-recommends ffmpeg cmake
+
+      - name: Cache the aes render backend binary
+        id: aes-cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.cargo/bin/aes
+          key: aes-render-0.0.2-ubuntu
+
+      - name: Install the aes render backend (aesthetic-plusplus)
+        if: steps.aes-cache.outputs.cache-hit != 'true'
+        run: cargo install aesthetic_plusplus --locked
+
+      - name: Check aes on PATH
+        run: aes --help > /dev/null
 
       - name: Install Python package and dev dependencies
         run: |
