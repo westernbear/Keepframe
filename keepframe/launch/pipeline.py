@@ -31,7 +31,8 @@ def run(out_dir: Path, *, ref: Path | None = None, url: str | None = None, promp
         logo: Path | None = None, assets: Sequence[Path] = (), brand_color: str | None = None,
         blueprint_only: bool = False, run_verify: bool = True, ocr_ref: bool = False,
         progress_cb: Callable[[str, str | None], None] | None = None,
-        engine: Literal["auto", "aes"] = "auto", aes_bin: str | Path | None = None) -> dict:
+        engine: Literal["auto", "aes"] = "auto", aes_bin: str | Path | None = None,
+        mode: Literal["template", "aes_agent"] = "template") -> dict:
     from .render import effective_launch_engine
     resolved_engine: Literal["aes"] = effective_launch_engine(engine, aes_bin)
     out_dir = Path(out_dir)
@@ -136,7 +137,6 @@ def run(out_dir: Path, *, ref: Path | None = None, url: str | None = None, promp
         return {"blueprint": str(out_dir / "blueprint.json") if bp else None,
                 "data": bp, "messages": msgs, "timing_s": timing, "engine": resolved_engine}
 
-    _notify(progress_cb, "storyboard", None)
     track, used_sounds = None, []
     if music is None and sound:
         # no user track: find a licensed one on the web (Freesound / Incompetech via sounds.py); never synthesise
@@ -163,6 +163,50 @@ def run(out_dir: Path, *, ref: Path | None = None, url: str | None = None, promp
         msgs += track.get("messages", [])
         if track.get("bpm"):
             style = {**(style or {}), "tempo": {"bpm": track["bpm"], "conf": 1.0}}
+
+    if mode == "aes_agent":
+        _notify(progress_cb, "assimilate", Path(ref).name if ref else None)
+        from .aes_agent import run_aes_agent
+        from .assimilate import assimilate_reference
+        ws0 = _workspace(workspace)
+        dossier = (
+            assimilate_reference(Path(ref), out_dir / "dossier", workspace=ws0, use_vlm=use_read, ocr_ref=ocr_ref)
+            if ref
+            else {"schema": "keepframe.dossier/1", "blueprint": bp or {}, "grammar": {"_source": "none"}}
+        )
+        _notify(progress_cb, "aes_agent", "synthesizing ae.comp")
+        agent_res = run_aes_agent(
+            dossier,
+            product,
+            prompt,
+            out_dir,
+            size=(int(size[0]), int(size[1])),
+            fps=int(fps),
+            workspace=ws0,
+            aes_bin=aes_bin,
+            render_final=render_video,
+            samples=samples,
+            music_path=Path(music) if music else None,
+            beat_info=track,
+            product_root=out_dir / "product",
+        )
+        res_out = {
+            "engine": resolved_engine,
+            "mode": "aes_agent",
+            "dossier": str(out_dir / "dossier" / "dossier.json") if ref else None,
+            "program": agent_res.get("program"),
+            "video": agent_res.get("mp4"),
+            "music": agent_res.get("music") or (str(music) if music else None),
+            "best_score": agent_res.get("best_score"),
+            "critique": agent_res.get("critique"),
+            "ok": agent_res.get("ok"),
+            "messages": msgs,
+            "timing_s": timing,
+        }
+        (out_dir / "result.json").write_text(json.dumps(res_out, indent=1, ensure_ascii=False), encoding="utf-8")
+        return res_out
+
+    _notify(progress_cb, "storyboard", None)
     if board is None:
         from .story import board as make_board
         track_bpm = (track or {}).get("bpm") if music else None

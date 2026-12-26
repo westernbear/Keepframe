@@ -134,11 +134,13 @@ def theme(product: dict, style: dict | None, read: dict | None = None) -> dict:
                      "hl": next((h for h in (primary, accent, "#0d0e12", "#f5f6f7") if abs(_lum(h) - _lum(c)) > 0.35), None),
                      "muted": "rgba(13,14,18,.6)" if _lum(c) > 0.55 else "rgba(245,246,247,.7)"} for c in base]
     bgk = {"abstract_3d": "mesh", "photo": "mesh", "gradient": "mesh", "mesh": "mesh", "grid": "grid", "solid": "solid"}
+    mg_bg = ((style or {}).get("motion_grammar") or {}).get("bg_style")
+    bg_kind = bgk.get(read.get("background")) or bgk.get(mg_bg) or ("mesh" if sat > 0.12 else ("solid" if dark else "grid"))
     return {"bg": bg, "fg": fg, "primary": primary, "accent": accent,
             "font_heading": head if head in FONTS else FAMILY.get(read.get("type_family"), "Inter"), "font_body": "Inter",
             "heading_weight": WEIGHT.get(read.get("type_weight"), 650),
             "case": "upper" if read.get("type_case") == "upper" else "none",
-            "background": bgk.get(read.get("background")) or ("mesh" if sat > 0.12 or dark else "grid"),
+            "background": bg_kind,
             "grain": (0.05 if "grain" in motifs else 0.0) if read else (0.06 if dark else 0.035),
             # camera glide strength from the reference's measured camera-motion share (k=1 at 0.20; /0.16 overshot Figma: 0.35 vs 0.22)
             "drift": round(min(1.6, max(0.5, (style or {}).get("global_motion_share") / 0.2)), 2)

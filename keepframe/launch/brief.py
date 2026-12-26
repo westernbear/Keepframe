@@ -173,12 +173,12 @@ def parse_brief(prompt: str, product: dict | None = None) -> dict[str, Any]:
     fields["raw_lines"] = free_lines
     if not fields["name"] and free_lines:
         first = free_lines[0]
-        # Pattern: "BrandName — Headline text" or "BrandName - Headline text"
-        split_m = re.match(r"^([^\s,—–-]{2,28}(?:\s+[^\s,—–-]{1,20})?)\s*[—–-]\s+(.+)$", first)
+        # Pattern: "BrandName — Headline text", "BrandName - Headline text", or "BrandName: Headline text"
+        split_m = re.match(r"^([^\s,—–:-]{2,28}(?:\s+[^\s,—–:-]{1,20})?)\s*(?:[—–-]|[:：])\s+(.+)$", first)
         if split_m:
             cand_name = split_m.group(1).strip()
             cand_head = split_m.group(2).strip()
-            if len(cand_name) <= 32:
+            if len(cand_name) <= 32 and cand_name.lower().replace(" ", "_") not in _KV_MAP:
                 fields["name"] = cand_name
                 if not fields["headline"]:
                     fields["headline"] = cand_head

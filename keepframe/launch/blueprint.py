@@ -103,17 +103,26 @@ def _segment_shots(frames: list[np.ndarray], grays: list[np.ndarray], hs: list[n
     hard_idx = style.cuts(frames, eff_fps)
     cands: list[tuple[int, int, str]] = [(int(c), 3, "hard") for c in hard_idx]
 
-    # Soft transitions via centered histogram window (dissolves, wipes, fades)
+    # Soft transitions via centered histogram window (dissolves, wipes, fades).
+    # Require genuine structural/luminance novelty alongside HSV histogram shift so continuous
+    # color-cycling shaders or ambient waves are not fractured into false sub-shots.
     half = max(2, int(round(0.25 * eff_fps)))
     if n > 2 * half + 2:
         d_soft = np.array([
             cv2.compareHist(hs[i - half], hs[i + half], cv2.HISTCMP_BHATTACHARYYA)
             for i in range(half, n - half)
         ])
+        edges_bin = [cv2.Canny((g * 255).astype(np.uint8), 50, 140) > 0 for g in grays]
         for k in range(len(d_soft)):
             lo, hi = max(0, k - half), min(len(d_soft), k + half + 1)
             if d_soft[k] > 0.28 and d_soft[k] >= d_soft[lo:hi].max() - 1e-9:
-                cands.append((k + half, 2, "soft"))
+                ci = k + half
+                e_a, e_b = edges_bin[ci - half], edges_bin[ci + half]
+                e_union = int(np.logical_or(e_a, e_b).sum())
+                edge_nov = 1.0 - float(np.logical_and(e_a, e_b).sum()) / max(1, e_union) if e_union > 12 else 0.0
+                lum_nov = float(np.abs(grays[ci + half] - grays[ci - half]).mean())
+                if edge_nov >= 0.45 or lum_nov >= 0.065 or d_soft[k] >= 0.52:
+                    cands.append((ci, 2, "soft"))
 
     # Luminance dip-to-black/white valleys
     lums = np.array([float(g.mean()) for g in grays])
@@ -253,7 +262,15 @@ def _measure_transition(
             best_rad = rad
             best_rad_mag = mmag
 
-    # Hard cut signature: sharp 1-pair jump with low flow coherence
+    # Flash / overexposure / polarity-inversion burst right across the boundary
+    win_lums = [float(grays[i].mean()) for i in range(lo, hi + 1)]
+    if len(win_lums) >= 3:
+        flank_l = float(np.median([win_lums[0], win_lums[-1]]))
+        peak_l = max(win_lums[1:-1])
+        if peak_l >= 0.85 and peak_l - flank_l >= 0.35:
+            return {"type": "flash", "dir": None, "td": round(float(np.clip(2.0 / eff_fps, 0.12, 0.30)), 3)}
+
+    # Hard cut signature: sharp 1-pair jump dominating neighboring pairs (even between moving shots)
     pair_hist = [
         cv2.compareHist(hs[i], hs[i + 1], cv2.HISTCMP_BHATTACHARYYA)
         for i in range(lo, hi)
@@ -261,7 +278,7 @@ def _measure_transition(
     peak_hist = max(pair_hist) if pair_hist else 0.0
     other_hist = sorted(pair_hist)[:-1]
     med_other = float(np.median(other_hist)) if other_hist else 0.0
-    if cut_src == "hard" and peak_hist > 0.35 and med_other < 0.14 and best_mag < 2.2:
+    if cut_src == "hard" and peak_hist > 0.35 and med_other < 0.14 and (best_mag < 2.2 or best_coh < 0.45):
         return {"type": "cut", "dir": None, "td": 0.0}
 
     td = round(float(np.clip(max(2, active_pairs) / eff_fps, 0.15, 0.45)), 3)
@@ -278,13 +295,46 @@ def _measure_transition(
     if abs(best_rad) > 0.42 and best_rad_mag > 1.8:
         return {"type": "zoom", "dir": "in" if best_rad > 0 else "out", "td": td}
 
+    # Spatial wipe / tile-matrix / iris vs global crossfade:
+    # A uniform crossfade changes all spatial blocks simultaneously (low arrival-time variance),
+    # whereas a directional/radial/tile wipe hits different blocks at staggered frames.
+    if hi - lo >= 3:
+        gh, gw = 8, 8
+        bh_sz, bw_sz = max(1, h // gh), max(1, w // gw)
+        arrival: list[float] = []
+        arr_xs: list[float] = []
+        arr_ys: list[float] = []
+        for by in range(gh):
+            for bx in range(gw):
+                y0, y1 = by * bh_sz, min(h, (by + 1) * bh_sz)
+                x0, x1 = bx * bw_sz, min(w, (bx + 1) * bw_sz)
+                series = [
+                    float(np.abs(grays[i + 1][y0:y1, x0:x1] - grays[i][y0:y1, x0:x1]).mean())
+                    for i in range(lo, hi)
+                ]
+                if max(series) >= 0.06:
+                    arrival.append(float(int(np.argmax(series))))
+                    arr_xs.append((bx + 0.5) / gw)
+                    arr_ys.append((by + 0.5) / gh)
+        if len(arrival) >= 12 and float(np.std(arrival)) >= 0.85:
+            t_arr = np.array(arrival)
+            cx = float(np.corrcoef(arr_xs, t_arr)[0, 1]) if np.std(arr_xs) > 1e-4 else 0.0
+            cy = float(np.corrcoef(arr_ys, t_arr)[0, 1]) if np.std(arr_ys) > 1e-4 else 0.0
+            wipe_dir: str | None = None
+            if np.isfinite(cx) and np.isfinite(cy) and max(abs(cx), abs(cy)) >= 0.40:
+                if abs(cx) >= abs(cy):
+                    wipe_dir = "right" if cx > 0 else "left"
+                else:
+                    wipe_dir = "down" if cy > 0 else "up"
+            return {"type": "wipe", "dir": wipe_dir, "td": td}
+
     if cut_src in ("soft", "dip", "flow") or active_pairs >= 3:
         return {"type": "fade", "dir": None, "td": round(float(np.clip(max(3, active_pairs) / eff_fps, 0.20, 0.45)), 3)}
 
     return {"type": "cut", "dir": None, "td": 0.0}
 
 
-def _border_stats(bgr: np.ndarray) -> tuple[np.ndarray, float, float, float, float]:
+def _border_stats(bgr: np.ndarray) -> tuple[np.ndarray, float, float, float, float, float]:
     h, w = bgr.shape[:2]
     bh = max(2, int(round(h * 0.06)))
     bw = max(2, int(round(w * 0.06)))
@@ -300,7 +350,8 @@ def _border_stats(bgr: np.ndarray) -> tuple[np.ndarray, float, float, float, flo
     _, s_hsv, _ = colorsys.rgb_to_hsv(*rgb)
     lum = 0.2126 * rgb[0] + 0.7152 * rgb[1] + 0.0722 * rgb[2]
     border_std = float(border.std() / 255.0)
-    return med_bgr[::-1], float(lum), float(s_hsv), float(l_hls), border_std
+    border_mad = float(np.median(np.abs(border.astype(np.float32) - med_bgr.astype(np.float32))) / 255.0)
+    return med_bgr[::-1], float(lum), float(s_hsv), float(l_hls), border_std, border_mad
 
 
 def _text_components_boxes(g8: np.ndarray) -> tuple[float, int, float]:
@@ -338,6 +389,129 @@ def _foreground_colors(bgr: np.ndarray, bg_rgb: np.ndarray, k: int = 3) -> list[
     return [_hex(cen[i]) for i in np.argsort(-counts)]
 
 
+def _foreground_palette(bgr: np.ndarray, bg_rgb: np.ndarray, polarity: str) -> tuple[str, str | None]:
+    """Perceptually separate high-contrast foreground ink (`fg`) from high-chroma brand/glow `accent`."""
+    rgb = bgr[:, :, ::-1].reshape(-1, 3).astype(np.float32)
+    dist = np.linalg.norm(rgb - bg_rgb.astype(np.float32), axis=1)
+    fg = rgb[dist > 28]
+    default_fg = "#f5f6f7" if polarity == "dark" else "#0d0e12"
+    if len(fg) < 20:
+        return default_fg, None
+
+    # 1. Foreground ink: extreme luminance quantile opposite the background so crisp text is not
+    #    swamped by dim card surfaces or dark glow tails.
+    lums = 0.2126 * fg[:, 0] + 0.7152 * fg[:, 1] + 0.0722 * fg[:, 2]
+    if polarity == "dark":
+        hi = fg[lums >= np.percentile(lums, 88)]
+        fg_hex = _hex(np.median(hi, axis=0)) if len(hi) >= 8 else default_fg
+    else:
+        lo = fg[lums <= np.percentile(lums, 12)]
+        fg_hex = _hex(np.median(lo, axis=0)) if len(lo) >= 8 else default_fg
+
+    # 2. Accent: chroma-weighted vibrant cluster (S >= 0.30, V >= 0.28)
+    hsv = cv2.cvtColor(bgr, cv2.COLOR_BGR2HSV).reshape(-1, 3)
+    sat = hsv[:, 1].astype(np.float32) / 255.0
+    val = hsv[:, 2].astype(np.float32) / 255.0
+    vivid_mask = (dist > 28) & (sat >= 0.30) & (val >= 0.28)
+    vivid = rgb[vivid_mask]
+    accent_hex: str | None = None
+    if len(vivid) >= 16:
+        if len(vivid) > 3000:
+            vivid = vivid[np.linspace(0, len(vivid) - 1, 3000).astype(int)]
+        kk = min(4, len(vivid))
+        crit = (cv2.TERM_CRITERIA_EPS + cv2.TERM_CRITERIA_MAX_ITER, 15, 1.0)
+        cv2.setRNGSeed(0)
+        _, lbl, cen = cv2.kmeans(vivid, kk, None, crit, 2, cv2.KMEANS_PP_CENTERS)
+        counts = np.bincount(lbl.ravel(), minlength=kk)
+        best_score = -1.0
+        bg_hex = _hex(bg_rgb)
+        for ci in range(kk):
+            c_rgb = cen[ci] / 255.0
+            _, s_c, v_c = colorsys.rgb_to_hsv(float(c_rgb[0]), float(c_rgb[1]), float(c_rgb[2]))
+            hx = _hex(cen[ci])
+            if hx == bg_hex:
+                continue
+            score = (s_c * s_c) * (v_c ** 0.7) * float(np.sqrt(max(1, counts[ci])))
+            if score > best_score:
+                best_score = score
+                accent_hex = hx
+    if accent_hex is None:
+        fallback = _foreground_colors(bgr, bg_rgb, k=3)
+        bg_hex = _hex(bg_rgb)
+        accent_hex = next((c for c in fallback if c != bg_hex), None)
+    return fg_hex, accent_hex
+
+
+def _classify_bg_texture(bgr: np.ndarray, bg_rgb: np.ndarray, border_mad: float, edge_density: float) -> str:
+    """Classify background surface texture without template assumptions: solid | gradient | pattern | media."""
+    h, w = bgr.shape[:2]
+    bh = max(2, int(round(h * 0.08)))
+    bw = max(2, int(round(w * 0.08)))
+    top_med = np.median(bgr[:bh, :, ::-1].reshape(-1, 3), axis=0)
+    bot_med = np.median(bgr[h - bh:, :, ::-1].reshape(-1, 3), axis=0)
+    left_med = np.median(bgr[:, :bw, ::-1].reshape(-1, 3), axis=0)
+    right_med = np.median(bgr[:, w - bw:, ::-1].reshape(-1, 3), axis=0)
+    span_delta = max(
+        float(np.linalg.norm(top_med - bot_med)),
+        float(np.linalg.norm(left_med - right_med)),
+    ) / 255.0
+    if border_mad < 0.015 and span_delta < 0.04:
+        return "solid"
+    if span_delta >= 0.07 and border_mad < 0.10:
+        return "gradient"
+    if border_mad < 0.05 and edge_density >= 0.025:
+        return "pattern"
+    if border_mad >= 0.12:
+        return "media"
+    return "gradient" if span_delta >= 0.04 else "solid"
+
+
+def _glow_index(bgr: np.ndarray, bg_rgb: np.ndarray) -> float:
+    """Fraction of pixels forming soft luminous halos around bright peaks (0..1)."""
+    rgb = bgr[:, :, ::-1].astype(np.float32) / 255.0
+    bg_l = float((0.2126 * bg_rgb[0] + 0.7152 * bg_rgb[1] + 0.0722 * bg_rgb[2]) / 255.0)
+    if bg_l > 0.45:
+        return 0.0
+    lum = 0.2126 * rgb[..., 0] + 0.7152 * rgb[..., 1] + 0.0722 * rgb[..., 2]
+    sat = cv2.cvtColor(bgr, cv2.COLOR_BGR2HSV)[..., 1].astype(np.float32) / 255.0
+    halo = (lum > max(0.06, bg_l + 0.04)) & (lum < 0.55) & (sat > 0.28)
+    return round(float(halo.mean()), 4)
+
+
+def _active_regions(bgr: np.ndarray, bg_rgb: np.ndarray, max_boxes: int = 4) -> list[list[float]]:
+    """Top-K normalized `[x, y, w, h]` bounding boxes of salient foreground visual mass."""
+    h, w = bgr.shape[:2]
+    rgb = bgr[:, :, ::-1].astype(np.float32)
+    mask = (np.linalg.norm(rgb - bg_rgb.astype(np.float32), axis=2) > 26).astype(np.uint8) * 255
+    k_sz = max(3, int(round(min(h, w) * 0.025)))
+    mask = cv2.morphologyEx(mask, cv2.MORPH_CLOSE, np.ones((k_sz, k_sz), np.uint8))
+    n, _, st, _ = cv2.connectedComponentsWithStats(mask, 8)
+    boxes: list[tuple[int, list[float]]] = []
+    min_area = max(24, int(h * w * 0.004))
+    for j in range(1, n):
+        x, y, bw, bh, area = (int(v) for v in st[j])
+        if area >= min_area:
+            boxes.append((area, [round(x / w, 3), round(y / h, 3), round(bw / w, 3), round(bh / h, 3)]))
+    boxes.sort(key=lambda item: -item[0])
+    return [b for _, b in boxes[:max_boxes]]
+
+
+def _velocity_curve(diffs: np.ndarray, bins: int = 8) -> list[float]:
+    """8-bin normalized temporal motion envelope for a shot (`0..1` peak-normalized)."""
+    if len(diffs) == 0:
+        return [0.0] * bins
+    peak = float(diffs.max())
+    if peak <= 1e-6:
+        return [0.0] * bins
+    edges = np.linspace(0, len(diffs), bins + 1).astype(int)
+    out: list[float] = []
+    for i in range(bins):
+        a, b = int(edges[i]), max(int(edges[i]) + 1, int(edges[i + 1]))
+        seg = diffs[a:min(b, len(diffs))]
+        out.append(round(float(seg.mean() / peak) if len(seg) else 0.0, 3))
+    return out
+
+
 def _profile_shot(
     idx: int,
     total_shots: int,
@@ -361,7 +535,7 @@ def _profile_shot(
     mid_g8 = (mid_gray * 255).astype(np.uint8)
 
     # Border background & polarity
-    bg_rgb, bg_lum, bg_sat, bg_light, border_std = _border_stats(mid_bgr)
+    bg_rgb, bg_lum, bg_sat, bg_light, border_std, border_mad = _border_stats(mid_bgr)
     bg_hex = _hex(bg_rgb)
     lum_mean = float(np.mean([g.mean() for g in core_grays]))
     sat_mean = float(np.mean([
@@ -370,14 +544,14 @@ def _profile_shot(
     ]))
     contrast_rms = float(np.mean([g.std() for g in core_grays]))
 
-    if bg_sat >= 0.35 and 0.18 <= bg_light <= 0.82 and border_std < 0.22:
+    if bg_sat >= 0.35 and 0.15 <= bg_light <= 0.85 and (border_mad < 0.08 or border_std < 0.22):
         polarity = "accent"
     else:
         eff_lum = bg_lum if border_std < 0.14 else (0.55 * bg_lum + 0.45 * lum_mean)
         polarity = "dark" if eff_lum < 0.45 else "light"
 
-    fg_colors = _foreground_colors(mid_bgr, bg_rgb, k=3)
-    accent_hex = next((c for c in fg_colors if c != bg_hex), None)
+    fg_hex, accent_hex = _foreground_palette(mid_bgr, bg_rgb, polarity)
+    glow_idx = _glow_index(mid_bgr, bg_rgb)
 
     # Motion kinetics & easing
     if len(s_grays) >= 2:
@@ -487,6 +661,10 @@ def _profile_shot(
     else:
         archetype = "hero_title"
 
+    bg_texture = _classify_bg_texture(mid_bgr, bg_rgb, border_mad, edge_density)
+    active_boxes = _active_regions(mid_bgr, bg_rgb, max_boxes=4)
+    vel_curve = _velocity_curve(diffs, bins=8)
+
     return {
         "index": idx,
         "start_s": round(start / eff_fps, 3),
@@ -497,11 +675,13 @@ def _profile_shot(
         "polarity": polarity,
         "palette": {
             "bg": bg_hex,
-            "fg": fg_colors[0] if fg_colors else ("#f5f6f7" if polarity == "dark" else "#0d0e12"),
+            "fg": fg_hex,
             "accent": accent_hex,
             "lum_mean": round(lum_mean, 3),
             "sat_mean": round(sat_mean, 3),
             "contrast_rms": round(contrast_rms, 3),
+            "bg_texture": bg_texture,
+            "glow_index": glow_idx,
         },
         "motion": {
             "energy_mean": round(energy_mean, 5),
@@ -510,6 +690,7 @@ def _profile_shot(
             "camera_share": round(camera_share, 3),
             "attack_ratio": round(attack_ratio, 3),
             "ease_profile": ease_profile,
+            "velocity_curve": vel_curve,
         },
         "composition": {
             "fill_ratio": round(fill_ratio, 3),
@@ -522,6 +703,7 @@ def _profile_shot(
             "max_text_h_frac": round(max_text_h_frac, 3),
             "symmetry": round(symmetry, 3),
             "layout": layout,
+            "active_boxes": active_boxes,
         },
         "archetype": archetype,
     }
@@ -642,7 +824,19 @@ def extract_blueprint(
     else:
         typo_weight = 600
 
-    bg_style = "solid" if theme_mode == "colorful" else ("mesh" if (sat_mean > 0.12 or theme_mode == "dark") else "grid")
+    tex_counts: dict[str, int] = {}
+    for s in shots:
+        tx = (s.get("palette") or {}).get("bg_texture") or "solid"
+        tex_counts[tx] = tex_counts.get(tx, 0) + 1
+    dom_tex = max(tex_counts, key=lambda k: tex_counts[k]) if tex_counts else "solid"
+    if dom_tex == "solid":
+        bg_style = "solid"
+    elif dom_tex == "pattern":
+        bg_style = "grid"
+    elif dom_tex == "media":
+        bg_style = "photo"
+    else:
+        bg_style = "solid" if theme_mode == "colorful" else ("mesh" if (sat_mean > 0.12 or theme_mode == "dark") else "grid")
     grain_amount = 0.045 if (theme_mode == "dark" and not calm) else (0.025 if not calm else 0.0)
 
     rd: dict[str, Any] | None = None

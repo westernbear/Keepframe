@@ -237,6 +237,8 @@ def _build_parser() -> argparse.ArgumentParser:
     la.add_argument("--ocr-ref", action="store_true", help="run OCR on reference frames for originality check")
     la.add_argument("--engine", choices=["aes", "auto"], default="auto",
                     help="render engine: aes (aesthetic-plusplus, the only launch engine)")
+    la.add_argument("--mode", choices=["template", "aes-agent"], default="template",
+                    help="generation mode: template (legacy lowered templates) or aes-agent (closed-loop ae.comp synthesis)")
     la.add_argument("--aes-bin", default=None, help="path to the aesthetic++ aes binary")
     el = sub.add_parser("eval-launch", help="synthetic 2x2 reference-style launch video discrimination gate")
     el.add_argument("--out", required=True)
@@ -258,7 +260,8 @@ def main(argv: list[str] | None = None) -> int:
                              music=Path(a.music) if a.music else None, logo=Path(a.logo) if a.logo else None,
                              assets=[Path(x) for x in a.asset], brand_color=a.brand_color,
                              blueprint_only=a.blueprint_only, run_verify=not a.no_verify,
-                             ocr_ref=a.ocr_ref, engine=a.engine, aes_bin=a.aes_bin), indent=1, ensure_ascii=False))
+                             ocr_ref=a.ocr_ref, engine=a.engine, aes_bin=a.aes_bin,
+                             mode="aes_agent" if a.mode == "aes-agent" else "template"), indent=1, ensure_ascii=False))
         return 0
     if a.cmd == "eval-launch":
         from .launch.verify import eval_launch

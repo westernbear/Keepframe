@@ -53,10 +53,11 @@ See the [installation guide](docs/installation.md) for Docker builds, optional G
 
 ## Launch videos
 
-`keepframe launch` extracts a shot-level motion & style blueprint (cuts, transitions & directions, dark/light/accent polarity arc, easing curves) from a professional reference clip, combines it with your free-form Korean/English prompt, service URL, and product assets (logo PNG/SVG, UI screenshots, demo MP4 clips, music), and renders a verified 1080p launch video with the `aes` compositor. Install [FFmpeg](docs/installation.md#python), the [`aesthetic-plusplus` `aes` binary](https://github.com/westernbear/aesthetic-plusplus) and [Chromium for site capture](docs/installation.md#python), or use the web studio at [http://127.0.0.1:8765/launch](http://127.0.0.1:8765/launch).
+`keepframe launch` extracts a shot-level motion & style blueprint (cuts, flash/wipe/hard-cut transitions & directions, perceptual ink/accent palettes, dark/light/accent polarity arc, background texture, active composition boxes, easing curves) from a professional reference clip, combines it with your free-form Korean/English prompt, service URL, and product assets (logo PNG/SVG, UI screenshots, demo MP4 clips, music), and renders a verified 1080p launch video with the `aes` compositor. Use `--mode template` (default) for deterministic template lowering (`keepframe.scene/2`) or `--mode aes-agent` to assimilate the reference into a reusable `keepframe.dossier/1` + `StyleMemory` and synthesize/critique modular `ae.comp` (`keepframe.scene/3`) programs in a closed loop. Install [FFmpeg](docs/installation.md#python), the [`aesthetic-plusplus` `aes` binary](https://github.com/westernbear/aesthetic-plusplus) and [Chromium for site capture](docs/installation.md#python), or use the web studio at [http://127.0.0.1:8765/launch](http://127.0.0.1:8765/launch).
 
 ```bash
 keepframe launch --ref ref.mp4 --url https://example.com --prompt "Product features & metrics..." --logo logo.svg --asset ui.png --out ./launch
+keepframe launch --mode aes-agent --ref ref.mp4 --url https://example.com --prompt "Brand: Headline..." --out ./launch-aes --workspace ./data/workspace
 ```
 
 ### Native `aes` render backend (aesthetic-plusplus)
@@ -65,7 +66,8 @@ Keepframe renders every video and frame with the native Rust compositor **`aesth
 
 - **Render (`keepframe render`)**: `--backend aes` (the default) or `KEEPFRAME_RENDER_BACKEND`. Keepframe sends `scene.json` directly to `aes render` (`--html` is optional). Select the binary with `--aes-bin PATH` or `KEEPFRAME_AES_BIN=PATH`.
 - **Verify (`keepframe verify`)**: layer geometry is probed through `aes inspect` by default (`--probe-backend none` or `KEEPFRAME_VERIFY_PROBE=none` turns it off).
-- **Launch (`keepframe launch`)**: `--engine aes` (the only engine; `auto` also resolves to `aes`). The lowerer compiles all 25 launch templates and 7 transitions to `keepframe.scene/2` with native SVG, post grain/vignette, adaptive motion blur, and `aes inspect` QC. Site capture in `ingest` and `brand` still uses Playwright to browse target URLs.
+- **Launch (`keepframe launch`)**: `--engine aes` (the only engine; `auto` also resolves to `aes`). `--mode template` (default) lowers launch templates and transitions to `keepframe.scene/2` with native SVG, post grain/vignette, adaptive motion blur, and `aes inspect` QC; `--mode aes-agent` assimilates the reference (`keepframe.dossier/1` + persistent `StyleMemory`), stages product assets and BGM/beats, and drives a closed-loop `ae.comp` (`keepframe.scene/3`) compile → `aes inspect` → keyframe critique → repair pipeline. Site capture in `ingest` and `brand` still uses Playwright to browse target URLs.
+- **Session agent (`SessionAgent`)**: in addition to layer edits on analyzed scenes, the resident agent exposes `assimilate_reference`, `aes_language_guide`, `write_aes`, `compile_aes`, `critique_aes`, and `render_aes` to author, verify, and render modular `ae.comp` programs directly.
 - **Render plans**: the only plan backend is `native` (executed by `aes`); stored Lottie plans read as retired/absent.
 
 ### Reference-to-Launch Demo Gallery

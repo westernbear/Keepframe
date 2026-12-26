@@ -65,6 +65,15 @@ Review displays the original frame with per-object detection masks and OCR boxes
 
 Analysis manifests and per-frame observations live under `scenes/<scene>/analysis/<content-hash>/`; immutable source arrays are deduplicated in `analysis/sources/`. Each scene version references its manifest through `analysis_file`. Ordinary edits inherit the reference; reanalysis and region corrections publish observations before adding a new version. Existing stage caches are migrated once to the latest version only. Historical versions without evidence show no analysis layer. Keep these snapshots when archiving a project.
 
+## Reference Assimilation, StyleMemory & Native `aes` Agent
+
+To generalize across arbitrary motion-graphics references without hardcoding templates or per-reference heuristics, Keepframe separates **perceptual measurement**, **persistent visual-grammar memory**, and **closed-loop `ae.comp` (`keepframe.scene/3`) authoring**:
+
+- **Perceptual blueprint extraction (`keepframe/launch/blueprint.py`)**: separates high-contrast foreground ink (`fg`) from chroma-weighted accent color (`accent`), classifies `accent`/`dark`/`light` polarity using border median absolute deviation (`border_mad`), distinguishes `flash` luminance spikes and 8×8 arrival-time `wipe` transitions from global `fade`, guards soft cuts with structural edge novelty, and records per-shot `active_boxes`, `bg_texture` (`solid`/`gradient`/`pattern`/`media`), `glow_index`, and normalized `velocity_curve`.
+- **Reference Dossier & `StyleMemory` (`keepframe/launch/assimilate.py`)**: `assimilate_reference` pairs the measured blueprint with a per-shot `IN/MID/OUT` contact sheet (`study_sheet.jpg`) and domain-neutral visual grammar (`keepframe.dossier/1`). Results are cached by content hash under `<workspace>/style_memory/<ref_hash>.json`, automatically reused on repeat runs, recalled by structural similarity (`theme_mode`, `dominant_bg_texture`), and updated with generalized critique outcomes (`record_outcome`).
+- **Closed-loop `ae.comp` agent (`keepframe/launch/aes_agent.py`)**: `keepframe launch --mode aes-agent` supplies `aes_language_card()`, the assimilated dossier, recalled `StyleMemory` priors, and scene-local staged assets/BGM (`assets/`) to synthesize modular `.py` programs (`theme.py`, `main.py`). Each take runs `aes compile` → `aes inspect` (clipping / small-text detection) → fast midpoint keyframe renders (`samples=1`) → objective perceptual critique (layout, dead air, polarity, CIELAB ΔE, fill balance, cadence, audio presence) + side-by-side `compare_sheet.jpg` VLM review, repairing issues and keeping the highest-scoring take before final MP4 render.
+- **Resident `SessionAgent` tools (`keepframe/session/tools.py`, `agent.py`)**: exposes `assimilate_reference`, `aes_language_guide`, `write_aes` (sandboxed to `<project>/aes/`), `compile_aes`, `critique_aes`, and `render_aes` so the session agent can assimilate references and author/verify/render `ae.comp` compositions directly.
+
 ## Limits
 
 - Flat 2D motion graphics and UI recordings, including 3D object candidates; live-action and camera reconstruction are unsupported

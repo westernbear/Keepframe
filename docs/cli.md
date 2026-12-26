@@ -48,12 +48,14 @@ keepframe correct --root ./out --scene s1 --op text --args '{"element_id":"e3","
 ```bash
 keepframe launch --ref ref.mp4 --url https://example.com --prompt "AI issue triage" --out ./launch --duration 20
 keepframe launch --ref ref.mp4 --url https://example.com --out ./launch-9x16 --size 1080x1920
+keepframe launch --mode aes-agent --ref ref.mp4 --url https://example.com --prompt "Keepframe: Motion graphics studio" --out ./launch-aes --workspace ./data/workspace
 ```
 
-- `--music track.mp3` uses your own licensed track; edits align to its beats and the logo lands on its drop.
+- `--mode template|aes-agent`: `template` (default) lowers the blueprint through Keepframe's launch templates (`keepframe.scene/2`); `aes-agent` assimilates the reference into `dossier/dossier.json` (`keepframe.dossier/1`) and `<workspace>/style_memory/`, stages resolved BGM and product assets into `assets/`, and runs a closed-loop `ae.comp` (`keepframe.scene/3`) compile → `aes inspect` → keyframe critique → repair loop.
+- `--music track.mp3` uses your own licensed track; edits align to its beats and the logo lands on its drop (in `aes-agent` mode, the track and BPM/drop metadata are staged into `assets/bgm.*` for `ae.audio.track(...)`).
 - Rendering uses the `aes` binary (aesthetic-plusplus, `--engine aes`, the only launch engine); site capture still needs Playwright's Chromium.
-- `--workspace` uses that workspace's LLM settings to write copy; without one, copy is cut from the page text.
-- A hand-written `ref.read.json` next to the reference overrides the vision model's read.
+- `--workspace` uses that workspace's LLM settings (and persistent `style_memory/` store) to write copy or `ae.comp` programs; without one, `template` mode cuts copy from the page text.
+- A hand-written `ref.read.json` (template mode) or `ref.dossier.json` (assimilation mode) next to the reference overrides the vision model's read.
 - Evaluation report: [launch QA](qa/launch/README.md).
 
 ### Evaluation

@@ -613,17 +613,28 @@ def direct(
         if len(ln.strip()) >= 4
     ]
     hook_lines: list[str] = []
+    seen_hooks: set[str] = set()
+    head_short = _first_phrase(head, 6, 44)
     for ln in raw_lines:
         if not ln:
             continue
         cand = _first_phrase(ln, 6, 44)
-        if cand and cand.casefold() != _first_phrase(head, 6, 44).casefold():
+        key = cand.casefold()
+        if cand and key != head_short.casefold() and key not in seen_hooks:
             hook_lines.append(cand)
+            seen_hooks.add(key)
         if len(hook_lines) >= 2:
             break
-    hook_lines.append(_first_phrase(head, 6, 44))
+    if head_short and head_short.casefold() not in seen_hooks:
+        hook_lines.append(head_short)
+        seen_hooks.add(head_short.casefold())
     if len(hook_lines) < 2:
-        hook_lines.insert(0, _first_phrase(sub, 6, 44) if sub != head else name)
+        alt = _first_phrase(sub, 6, 44) if sub and sub.casefold() != head.casefold() else name
+        if alt and alt.casefold() not in seen_hooks:
+            hook_lines.insert(0, alt)
+            seen_hooks.add(alt.casefold())
+        elif not hook_lines:
+            hook_lines.append(name)
 
     used_clips = 0
     used_natives = 0
@@ -729,6 +740,7 @@ def direct(
     mid_total = max(1, n_shots - 2)
     max_mid_text = max(1, int(mid_total * 0.20))  # >= 80% of middle shots must visualize UI/UX interactions
     last_tpl: str | None = None
+    seen_shot_copy: set[str] = set()
 
     for i, bs in enumerate(scaled_shots):
         d = float(bs["dur_s"])
@@ -1059,6 +1071,21 @@ def direct(
 
         if is_middle and tpl in PURE_TEXT_TEMPLATES:
             middle_text_count += 1
+
+        # Avoid repeating identical primary headline copy across distinct text/ambient shots in fallback mode
+        if tpl in ("title", "blur_title", "orbs") and isinstance(params.get("text"), str):
+            norm_t = params["text"].strip().casefold()
+            if norm_t and norm_t in seen_shot_copy:
+                for cand_f in feats:
+                    alt_t = _first_phrase(cand_f.get("title") or cand_f.get("body") or "", 5, 34)
+                    if alt_t and alt_t.strip().casefold() not in seen_shot_copy:
+                        params["text"] = alt_t
+                        if "highlight" in params:
+                            params["highlight"] = _highlight_word(alt_t, lang)
+                        norm_t = alt_t.strip().casefold()
+                        break
+            if norm_t:
+                seen_shot_copy.add(norm_t)
 
         clean_params = {k: v for k, v in params.items() if v not in (None, "", [])}
         if "shot" in clean_params and isinstance(clean_params["shot"], dict):

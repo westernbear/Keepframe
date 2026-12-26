@@ -310,6 +310,191 @@ def _web_fetch(ctx: SessionContext, args: dict[str, Any]) -> dict[str, Any]:
     return _ok(f"{page['url']} 본문 {len(page['content'])}자.", **page)
 
 
+def _assimilate_reference(ctx: SessionContext, args: dict[str, Any]) -> dict[str, Any]:
+    from ..launch.assimilate import assimilate_reference
+
+    raw_path = args.get("video_path")
+    if not raw_path:
+        cand = ctx.root / "source.mp4"
+        if not cand.is_file():
+            return _fail("video_path가 없으며 프로젝트에 source.mp4도 없습니다.")
+        video = cand
+    else:
+        video = Path(str(raw_path))
+        if not video.is_absolute():
+            video = ctx.root / video
+    if not video.is_file():
+        return _fail(f"레퍼런스 영상을 찾을 수 없습니다: {video}")
+    out_dir = ctx.root / "dossier"
+    dossier = assimilate_reference(
+        video,
+        out_dir,
+        workspace=ctx.workspace,
+        use_vlm=bool(args.get("use_vlm", False)),
+    )
+    if dossier.get("error"):
+        return _fail(f"레퍼런스 체득 실패: {dossier['error']}")
+    bp = dossier.get("blueprint") or {}
+    from_mem = dossier.get("_cache") == "style_memory"
+    return _ok(
+        f"레퍼런스 체득 완료{' (스타일 메모리 캐시 재사용)' if from_mem else ''}: {bp.get('n_shots', 0)}샷, {bp.get('duration', 0)}초, 테마 {bp.get('theme_mode')}.",
+        ref_hash=dossier.get("ref_hash"),
+        dossier_path=str(out_dir / "dossier.json"),
+        study_sheet=dossier.get("study_sheet"),
+        grammar=dossier.get("grammar"),
+        from_memory=from_mem,
+    )
+
+
+def _safe_aes_path(root: Path, raw_name: str, *, suffix: str | tuple[str, ...] = ".py") -> Path | None:
+    s = str(raw_name or "").strip().replace("\\", "/")
+    if not s or s.startswith("/") or ".." in Path(s).parts or ":" in s:
+        return None
+    base = (root / "aes").resolve()
+    target = (base / s).resolve()
+    try:
+        target.relative_to(base)
+    except ValueError:
+        return None
+    exts = (suffix,) if isinstance(suffix, str) else suffix
+    if not any(target.name.lower().endswith(ext) for ext in exts):
+        return None
+    return target
+
+
+def _aes_language_guide(ctx: SessionContext, args: dict[str, Any]) -> dict[str, Any]:
+    from ..launch.aes_agent import aes_language_card
+    from ..launch.assimilate import StyleMemory
+
+    memories: list[dict[str, Any]] = []
+    if ctx.workspace is not None:
+        memories = StyleMemory(ctx.workspace / "style_memory").recall(
+            theme_mode=args.get("theme_mode"),
+            dominant_bg_texture=args.get("dominant_bg_texture"),
+            limit=int(args.get("limit", 3) or 3),
+        )
+    return _ok(
+        f"aes 언어 명세 및 스타일 메모리 {len(memories)}건을 불러왔습니다.",
+        language_card=aes_language_card(),
+        style_memories=memories,
+    )
+
+
+def _write_aes(ctx: SessionContext, args: dict[str, Any]) -> dict[str, Any]:
+    fname = args.get("filename") or "main.py"
+    source = args.get("source")
+    if not isinstance(source, str) or not source.strip():
+        return _fail("source에 유효한 aes Python 코드를 넣어야 합니다.")
+    if len(source.encode("utf-8")) > 512 * 1024:
+        return _fail("aes 파일 크기가 512 KiB 한도를 초과했습니다.")
+    target = _safe_aes_path(ctx.root, str(fname), suffix=".py")
+    if target is None:
+        return _fail("filename은 프로젝트 aes/ 폴더 내부의 상대 .py 경로여야 합니다 (예: main.py, theme.py).")
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_text(source, encoding="utf-8")
+    rel = target.relative_to(ctx.root.resolve()).as_posix()
+    return _ok(
+        f"aes 모듈 저장 완료: {rel} ({len(source.encode('utf-8'))} bytes).",
+        program_path=rel,
+        abs_path=str(target),
+        bytes=len(source.encode("utf-8")),
+    )
+
+
+def _render_aes(ctx: SessionContext, args: dict[str, Any]) -> dict[str, Any]:
+    from ..render.aes import render_aes_program
+
+    prog = args.get("program_path") or "aes/main.py"
+    p = Path(str(prog))
+    if not p.is_absolute():
+        p = ctx.root / p
+    p = p.resolve()
+    try:
+        p.relative_to(ctx.root.resolve())
+    except ValueError:
+        return _fail("program_path는 현재 프로젝트 폴더 내부에 있어야 합니다.")
+    if not p.is_file():
+        return _fail(f"aes 프로그램 파일을 찾을 수 없습니다: {prog}")
+    frame = args.get("frame")
+    out_name = args.get("output_name") or (f"frame_{int(frame):05d}.png" if frame is not None else "out.mp4")
+    out_path = _safe_aes_path(ctx.root, str(out_name), suffix=(".mp4", ".mov", ".png"))
+    if out_path is None:
+        return _fail("output_name은 프로젝트 aes/ 폴더 내부의 .mp4, .mov, .png 파일명이어야 합니다.")
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    samples = max(1, min(64, int(args.get("samples", 4) or 4)))
+    frames_arg = [int(frame)] if frame is not None else None
+    render_aes_program(p, out_path, frames=frames_arg, samples=samples)
+    rel_out = out_path.relative_to(ctx.root.resolve()).as_posix()
+    return _ok(
+        f"aes 렌더 완료: {rel_out}.",
+        output_path=rel_out,
+        abs_path=str(out_path),
+    )
+
+
+def _compile_aes(ctx: SessionContext, args: dict[str, Any]) -> dict[str, Any]:
+    from ..render.aes import compile_aes
+
+    prog = args.get("program_path")
+    if not prog:
+        return _fail("program_path가 필요합니다.")
+    p = Path(str(prog))
+    if not p.is_absolute():
+        p = ctx.root / p
+    if not p.is_file():
+        return _fail(f"aes 프로그램 파일을 찾을 수 없습니다: {p}")
+    ir, diags = compile_aes(p)
+    if ir is None:
+        return _fail(f"aes 컴파일 오류 ({len(diags)}건): " + "; ".join(f"L{d.get('line')} {d.get('code')}: {d.get('message')}" for d in diags[:5]))
+    return _ok(
+        f"aes 컴파일 성공: schema={ir.get('schema') or 'ir'}, frames={ir.get('frames')}, shots={len(ir.get('shots') or [])}.",
+        schema=ir.get("schema"),
+        frames=ir.get("frames"),
+        size=ir.get("size"),
+        shots=len(ir.get("shots") or []),
+        diagnostics=diags,
+    )
+
+
+def _critique_aes(ctx: SessionContext, args: dict[str, Any]) -> dict[str, Any]:
+    from ..launch.aes_agent import critique_render
+
+    prog = args.get("program_path")
+    if not prog:
+        return _fail("program_path가 필요합니다.")
+    p = Path(str(prog))
+    if not p.is_absolute():
+        p = ctx.root / p
+    if not p.is_file():
+        return _fail(f"aes 프로그램 파일을 찾을 수 없습니다: {p}")
+    dossier = None
+    dp = args.get("dossier_path")
+    if dp:
+        dpath = Path(str(dp))
+        if not dpath.is_absolute():
+            dpath = ctx.root / dpath
+        if dpath.is_file():
+            dossier = json.loads(dpath.read_text(encoding="utf-8"))
+    elif (ctx.root / "dossier" / "dossier.json").is_file():
+        dossier = json.loads((ctx.root / "dossier" / "dossier.json").read_text(encoding="utf-8"))
+    res = critique_render(
+        p,
+        dossier,
+        ctx.root / "aes_critique",
+        workspace=ctx.workspace,
+        use_vlm=bool(args.get("use_vlm", False)),
+    )
+    if not res.get("ok"):
+        return _fail("aes 검증 실패: " + "; ".join(res.get("findings", [])[:5]))
+    return _ok(
+        f"aes 실증 검증 점수 {res['score']:.3f} (지적 {len(res.get('findings', []))}건).",
+        score=res["score"],
+        subscores=res.get("subscores"),
+        findings=res.get("findings"),
+        compare_sheet=res.get("compare_sheet"),
+    )
+
+
 TOOLS: dict[str, Callable[[SessionContext, dict[str, Any]], dict[str, Any]]] = {
     "analyze": _analyze,
     "correct": _correct,
@@ -321,6 +506,12 @@ TOOLS: dict[str, Callable[[SessionContext, dict[str, Any]], dict[str, Any]]] = {
     "report": _report,
     "web_search": _web_search,
     "web_fetch": _web_fetch,
+    "assimilate_reference": _assimilate_reference,
+    "aes_language_guide": _aes_language_guide,
+    "write_aes": _write_aes,
+    "compile_aes": _compile_aes,
+    "critique_aes": _critique_aes,
+    "render_aes": _render_aes,
 }
 
 
@@ -436,6 +627,51 @@ TOOL_SCHEMAS: list[dict[str, Any]] = [
          "max_length": {"type": "integer", "minimum": 1, "maximum": web.MAX_LENGTH, "description": "돌려받을 최대 글자 수(기본 5000)"},
          "start_index": {"type": "integer", "minimum": 0, "description": "이어 읽을 시작 위치(기본 0)"}},
         ["url"],
+    ),
+    _fn(
+        "assimilate_reference",
+        "레퍼런스 영상을 측정 블루프린트·고해상도 샷 스터디 시트·비주얼 문법(ReferenceDossier)으로 체득해 스타일 메모리에 저장하거나 캐시를 재사용한다.",
+        {"video_path": {"type": "string", "description": "레퍼런스 영상 경로(생략 시 프로젝트 source.mp4)"},
+         "use_vlm": {"type": "boolean", "description": "VLM 문법 리드 사용 여부(기본 false)"}},
+        [],
+    ),
+    _fn(
+        "aes_language_guide",
+        "`ae.comp` (`keepframe.scene/3`) 타입 DSL 요약 명세와 워크스페이스 스타일 메모리(StyleMemory)의 유사 과거 기록을 조회한다.",
+        {"theme_mode": {"type": "string", "description": "유사 기억 필터용 테마(dark/light/colorful, 선택)"},
+         "dominant_bg_texture": {"type": "string", "description": "배경 질감 필터(solid/gradient/pattern/media, 선택)"},
+         "limit": {"type": "integer", "minimum": 1, "maximum": 10, "description": "조회할 최대 스타일 메모리 수(기본 3)"}},
+        [],
+    ),
+    _fn(
+        "write_aes",
+        "프로젝트의 `aes/` 폴더에 모듈형 `aes` Python 파일(`main.py`, `theme.py` 등)을 안전하게 작성·수정한다.",
+        {"filename": {"type": "string", "description": "`aes/` 내부의 상대 .py 파일명(기본 main.py)"},
+         "source": {"type": "string", "description": "작성할 `aes` Python 소스 코드"}},
+        ["source"],
+    ),
+    _fn(
+        "compile_aes",
+        "aes 언어(.py) 컴포지션 프로그램을 `aes compile`로 타입 검사·컴파일해 진단 결과를 반환한다.",
+        {"program_path": {"type": "string", "description": "aes Python 프로그램 경로 (예: aes/main.py)"}},
+        ["program_path"],
+    ),
+    _fn(
+        "critique_aes",
+        "aes 언어(.py) 프로그램의 샷 키프레임을 렌더링하고 레이아웃·데드에어·레퍼런스 스타일 정합성을 실증 비평한다.",
+        {"program_path": {"type": "string", "description": "aes Python 프로그램 경로 (예: aes/main.py)"},
+         "dossier_path": {"type": "string", "description": "비교할 dossier.json 경로(선택)"},
+         "use_vlm": {"type": "boolean", "description": "사이드바이사이드 VLM 비평 사용 여부(기본 false)"}},
+        ["program_path"],
+    ),
+    _fn(
+        "render_aes",
+        "검증된 `aes` Python 프로그램(`ae.comp`)을 네이티브 `aes` 엔진으로 최종 MP4/MOV 영상 또는 단일 PNG 프레임으로 렌더링한다.",
+        {"program_path": {"type": "string", "description": "aes Python 프로그램 경로(기본 aes/main.py)"},
+         "output_name": {"type": "string", "description": "`aes/` 내부 출력 파일명(예: out.mp4, preview.png)"},
+         "frame": {"type": "integer", "minimum": 0, "description": "단일 PNG 프레임 번호(생략 시 전체 영상 렌더)"},
+         "samples": {"type": "integer", "minimum": 1, "maximum": 64, "description": "모션블러 샘플 수(기본 4)"}},
+        [],
     ),
 ]
 
