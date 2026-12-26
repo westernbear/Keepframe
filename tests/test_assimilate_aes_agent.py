@@ -280,3 +280,91 @@ def test_session_agent_write_compile_critique_render_aes_and_audio_loop(tmp_path
     assert Path(res_agent["mp4"]).is_file()
     mem_after = StyleMemory(ws / "style_memory").load(dossier["ref_hash"])
     assert mem_after is not None and mem_after.get("best_score") == res_agent["best_score"]
+
+
+def test_blueprint_rhythm_and_depth_profile_and_flatness_critique(tmp_path):
+    import pytest
+
+    from keepframe.launch.aes_agent import critique_render
+
+    vid = _write_synthetic_ref(tmp_path / "ref.mp4")
+    bp = extract_blueprint(vid, use_vlm=False)
+    assert "rhythm" in bp and "depth_profile" in bp
+    assert bp["rhythm"]["cuts_per_10s"] >= 0.0
+    assert bp["rhythm"]["tempo_class"] in ("rapid_montage", "dynamic_contrast", "measured", "calm")
+    assert bp["depth_profile"]["tier"] in ("flat_2d", "layered_2_5d", "dimensional_3d")
+
+    # Flat, static, monotone equal-length 4-shot 2D composition (must be flagged by critique_render!)
+    flat_py = tmp_path / "flat.py"
+    flat_py.write_text(
+        "import aesthetic as ae\n"
+        "from aesthetic.comp import bg_color, key, track, tracks\n"
+        "from aesthetic.layer import text, font\n"
+        "f = font('Inter', size_px=52, weight=700, source='bundled')\n"
+        "shots = [\n"
+        "  ae.shot(f's{i}', frames=36, background=bg_color('#0b0c10'), elements=[\n"
+        "    text(f't{i}', 'Static Slide', 400, 80, font_spec=f, color='#f5f6f7', visible=(0, 35),\n"
+        "         tracks=tracks(x=track([key(0, 320.0)]), y=track([key(0, 180.0)])))\n"
+        "  ]) for i in range(4)\n"
+        "]\n"
+        "scene = ae.comp('flat_test', size=(640, 360), fps=30.0, shots=shots)\n",
+        encoding="utf-8",
+    )
+    # Use explicit list (no f-strings in aes-dsl!)
+    flat_py.write_text(
+        "import aesthetic as ae\n"
+        "from aesthetic.comp import bg_color, key, track, tracks\n"
+        "from aesthetic.layer import text, font\n"
+        "f = font('Inter', size_px=52, weight=700, source='bundled')\n"
+        "def mk(sid):\n"
+        "  return ae.shot(sid, frames=36, background=bg_color('#0b0c10'), elements=[\n"
+        "    text(sid + '_t', 'Static Slide', 340, 72, font_spec=f, color='#f5f6f7', visible=(0, 35),\n"
+        "         tracks=tracks(x=track([key(0, 320.0)]), y=track([key(0, 180.0)])))\n"
+        "  ])\n"
+        "scene = ae.comp('flat_test', size=(640, 360), fps=30.0, shots=[mk('s0'), mk('s1'), mk('s2'), mk('s3')])\n",
+        encoding="utf-8",
+    )
+
+    c_flat = critique_render(flat_py, None, tmp_path / "crit_flat")
+    if not c_flat.get("ok"):
+        pytest.skip(f"installed aes binary does not yet support ae.comp / keepframe.scene/3: {c_flat.get('findings')}")
+    assert c_flat["subscores"]["motion_dynamics"] < 0.70
+    assert c_flat["subscores"]["cadence"] < 0.80
+    assert c_flat["subscores"]["depth_craft"] < 0.80
+    joined = "\n".join(c_flat["findings"])
+    assert "flat/static" in joined
+    assert "Monotone tempo" in joined
+    assert "flat 2D" in joined
+
+    # Dynamic varied-tempo 2.5D composition must beat flat composition clearly
+    dyn_py = tmp_path / "dyn.py"
+    dyn_py.write_text(
+        "import aesthetic as ae\n"
+        "from aesthetic.comp import bg_color, camera, key, track, tracks\n"
+        "from aesthetic.layer import shape, text, font\n"
+        "f = font('Inter', size_px=52, weight=700, source='bundled')\n"
+        "def mk(sid, n, bg, tx, col, tr):\n"
+        "  return ae.shot(sid, frames=n, background=bg_color(bg),\n"
+        "    camera=camera(zoom=track([key(0, 0.86), key(n-1, 1.16)]), roll=track([key(0, -4.0), key(n-1, 4.0)])),\n"
+        "    elements=[\n"
+        "      shape(sid + '_c', 360, 140, fill=col, corner_radius=20, shadow=[ae.fx.shadow(dy=16, blur=32)], visible=(0, n-1),\n"
+        "            tracks=tracks(x=track([key(0, 240.0), key(n-1, 400.0)]), y=track([key(0, 180.0)]),\n"
+        "                          rx=track([key(0, 22.0), key(n-1, -8.0)]), ry=track([key(0, -20.0), key(n-1, 16.0)])),\n"
+        "            vfx=[ae.fx.sheen(progress=track([key(0, -0.2), key(n-1, 1.2)]))]),\n"
+        "      text(sid + '_t', tx, 280, 64, font_spec=f, color='#ffffff', visible=(0, n-1),\n"
+        "           tracks=tracks(x=track([key(0, 240.0), key(n-1, 400.0)]), y=track([key(0, 180.0)])))\n"
+        "    ], transition_in=tr)\n"
+        "scene = ae.comp('dyn_test', size=(640, 360), fps=30.0, shots=[\n"
+        "  mk('s0', 16, '#07080d', 'Punch', '#6366f1', None),\n"
+        "  mk('s1', 46, '#f4f6fb', 'Sweep', '#0ea5e9', ae.transition('flash', duration=4)),\n"
+        "  mk('s2', 18, '#7c3aed', 'Drop', '#11131e', ae.transition('whip_pan', duration=4)),\n"
+        "  mk('s3', 56, '#07080d', 'Payoff', '#ec4899', ae.transition('zoom_through', duration=6)),\n"
+        "])\n",
+        encoding="utf-8",
+    )
+    c_dyn = critique_render(dyn_py, None, tmp_path / "crit_dyn")
+    assert c_dyn["ok"] is True
+    assert c_dyn["subscores"]["cadence"] > c_flat["subscores"]["cadence"]
+    assert c_dyn["subscores"]["depth_craft"] > c_flat["subscores"]["depth_craft"]
+    assert c_dyn["subscores"]["motion_dynamics"] > c_flat["subscores"]["motion_dynamics"]
+    assert c_dyn["score"] > c_flat["score"] + 0.15

@@ -32,7 +32,7 @@
 
 <p align="center">
   <sub>
-    Flagship launch film synthesized in modular <code>ae.comp</code> (<code>keepframe.scene/3</code>) and rendered natively by <a href="https://github.com/westernbear/aesthetic-plusplus">aesthetic++</a> with sound.<br>
+    Flagship launch film synthesized in modular <code>ae.comp</code> (<code>keepframe.scene/3</code>) with 2.5D perspective choreography, embedded OpenPBR 3D geometry (<code>ae.layer.scene3d</code>), and licensed audio.<br>
     <a href="https://westernbear.github.io/Keepframe/demos/#launch">▶ Watch with sound in browser player</a> ·
     <a href="docs/assets/keepframe-launch.mp4">Download MP4</a> ·
     <a href="docs/cli.md#launch-video-generation">CLI options</a>
@@ -43,18 +43,18 @@
 
 ## Showcase
 
-All videos below were compiled and rendered natively with `aesthetic++` (`ae.comp` / `keepframe.scene/3`) with licensed CC BY 4.0 audio, verified by `aes inspect` and closed-loop perceptual critique (`layout 1.0`, `dead_air 1.0`, `audio 1.0`). Click any preview to watch with sound in the browser player.
+All videos below were compiled and rendered natively with `aesthetic++` (`ae.comp` / `keepframe.scene/3`) with licensed CC BY 4.0 audio, each using a distinct shot rhythm (5–9 cuts, varied beat pacing), continuous camera/2.5D/3D choreography, and verified by Keepframe's 3-frame-per-shot (`IN`/`MID`/`OUT`) `critique_render` (`motion_dynamics`, `cadence`, `depth_craft`, `layout`, `audio`). Click any preview to watch with sound in the browser player.
 
 | CloudPulse · 클라우드펄스 (Korean SaaS · 16:9) | VectorForge (Design Systems Studio · 16:9) |
 |---|---|
 | [![CloudPulse Korean SaaS preview](docs/assets/demo-cloudpulse-ko.gif)](https://westernbear.github.io/Keepframe/demos/#cloudpulse) | [![VectorForge Design Systems preview](docs/assets/demo-vectorforge-en.gif)](https://westernbear.github.io/Keepframe/demos/#vectorforge) |
-| Border-beam composer, live YAML stream, spline/equalizer telemetry (`Pretendard`) · [▶ Watch](https://westernbear.github.io/Keepframe/demos/#cloudpulse) ([MP4](docs/assets/demo-cloudpulse-ko.mp4)) | Aurora shader, rounded `backdrop_blur` glass dock, Flex UI & domain-warp swirl · [▶ Watch](https://westernbear.github.io/Keepframe/demos/#vectorforge) ([MP4](docs/assets/demo-vectorforge-en.mp4)) |
+| 7 dynamic cuts · 2.5D split YAML IDE, live spline/equalizer & orbiting 3D OpenPBR core (`Pretendard`) · [▶ Watch](https://westernbear.github.io/Keepframe/demos/#cloudpulse) ([MP4](docs/assets/demo-cloudpulse-ko.mp4)) | 7 elastic cuts · Aurora glass dock, Flex reflow, domain-warp `swirl` shader & 3D chrome/glass torus · [▶ Watch](https://westernbear.github.io/Keepframe/demos/#vectorforge) ([MP4](docs/assets/demo-vectorforge-en.mp4)) |
 | **CloudPulse · 클라우드펄스 (Dark Minimal · 16:9)** | **VectorForge (Dark/Light UI · 16:9)** |
 | [![CloudPulse Dark Minimal preview](docs/assets/demo-cloudpulse-dark-ko.gif)](https://westernbear.github.io/Keepframe/demos/#cloudpulse-dark) | [![VectorForge Dark/Light UI preview](docs/assets/demo-vectorforge-loom-en.gif)](https://westernbear.github.io/Keepframe/demos/#vectorforge-loom) |
-| Obsidian crosshair grid, vertical slot-wheel reel, off-white punch-in & typewriter URL · [▶ Watch](https://westernbear.github.io/Keepframe/demos/#cloudpulse-dark) ([MP4](docs/assets/demo-cloudpulse-dark-ko.mp4)) | Midnight-indigo ↔ light dashboard, animated gauge/spline & SVG morph check · [▶ Watch](https://westernbear.github.io/Keepframe/demos/#vectorforge-loom) ([MP4](docs/assets/demo-vectorforge-loom-en.mp4)) |
+| 7 tension-and-release cuts · Perspective crosshair grid, accelerating slot-wheel, stark-white punch-in & 2.5D metrics · [▶ Watch](https://westernbear.github.io/Keepframe/demos/#cloudpulse-dark) ([MP4](docs/assets/demo-cloudpulse-dark-ko.mp4)) | 7 alternating dark/light cuts · Animated orb→pill shape morph, 2.5D 3-card fan-out & SVG check morph · [▶ Watch](https://westernbear.github.io/Keepframe/demos/#vectorforge-loom) ([MP4](docs/assets/demo-vectorforge-loom-en.mp4)) |
 | **CloudPulse · 클라우드펄스 (Square · 1:1)** | **VectorForge (Vertical Reels · 9:16)** |
 | [![CloudPulse Square 1:1 preview](docs/assets/demo-cloudpulse-1x1-ko.gif)](https://westernbear.github.io/Keepframe/demos/#cloudpulse-1x1) | [![VectorForge Vertical 9:16 preview](docs/assets/demo-vectorforge-9x16-en.gif)](https://westernbear.github.io/Keepframe/demos/#vectorforge-9x16) |
-| Kinetic Korean typography, `tile_matrix` brand-orange drop & `mosaic_ring` bento · [▶ Watch](https://westernbear.github.io/Keepframe/demos/#cloudpulse-1x1) ([MP4](docs/assets/demo-cloudpulse-1x1-ko.mp4)) | Bokeh particles, highlighter `rich_text`, `halftone_wave` 60fps drop & tilted IDE · [▶ Watch](https://westernbear.github.io/Keepframe/demos/#vectorforge-9x16) ([MP4](docs/assets/demo-vectorforge-9x16-en.mp4)) |
+| 9 hyper-kinetic cuts (9.7 cuts/10s) · Rapid black/orange/white beat hits, invert flash, `tile_matrix` & `mosaic_ring` · [▶ Watch](https://westernbear.github.io/Keepframe/demos/#cloudpulse-1x1) ([MP4](docs/assets/demo-cloudpulse-1x1-ko.mp4)) | 8 vertical cuts (7.6 cuts/10s) · Vertical whip-pans, invert flash, gold highlighter `rich_text`, camera shake & 2.5D IDE · [▶ Watch](https://westernbear.github.io/Keepframe/demos/#vectorforge-9x16) ([MP4](docs/assets/demo-vectorforge-9x16-en.mp4)) |
 
 Also included: [▶ Instrument Studio Edit](https://westernbear.github.io/Keepframe/demos/#studio) ([MP4](docs/assets/keepframe-launch-studio.mp4)) · [Verification report](docs/qa/launch/reference-style-verification.md) · [Story-beats A/B](docs/qa/2026-12-21-story-chains.md)
 
@@ -103,8 +103,8 @@ Keepframe renders every frame and video through the native Rust compositor **`ae
 
 | Stage | How it works |
 |---|---|
-| **Assimilate** | Extracts perceptual foreground/accent palettes, `border_mad` polarity, `flash`/`wipe`/hard-cut transitions, `active_boxes`, `bg_texture`, and an `IN/MID/OUT` contact sheet into `keepframe.dossier/1`, cached and recalled across runs via `<workspace>/style_memory/`. |
-| **Author & Critique** | `--mode aes-agent` stages BGM/beats and product assets into `assets/`, generates modular `ae.comp` (`keepframe.scene/3`) programs, and loops `aes compile` → `aes inspect` → keyframe render → objective + VLM `critique_render` repair. `--mode template` (default) lowers deterministically to `keepframe.scene/2`. |
+| **Assimilate** | Extracts perceptual foreground/accent palettes, `border_mad` polarity, `flash`/`wipe`/hard-cut transitions, `rhythm` (`cuts_per_10s`, `dur_cv`, `tempo_class`), 2.5D/3D `depth_profile` (oblique edges, shading/DOF, optical-flow parallax), `active_boxes`, and an `IN/MID/OUT` contact sheet into `keepframe.dossier/1`, cached and recalled across runs via `<workspace>/style_memory/`. |
+| **Author & Critique** | `--mode aes-agent` stages BGM/beats and product assets into `assets/`, generates modular `ae.comp` (`keepframe.scene/3`) programs, and loops `aes compile` → `aes inspect` → 3-frame-per-shot (`IN`/`MID`/`OUT`) render → objective (`motion_dynamics`, `cadence`, `staging_variety`, `depth_craft`, palette/layout/audio) + VLM `critique_render` repair. `--mode template` (default) lowers deterministically to `keepframe.scene/2`. |
 | **Render & Verify** | `keepframe render` executes `aes render` directly (`--backend aes`) with native FFmpeg audio muxing; `keepframe verify` probes geometry via `aes inspect`. |
 | **Session Agent** | Resident `SessionAgent` exposes `assimilate_reference`, `aes_language_guide`, `write_aes`, `compile_aes`, `critique_aes`, and `render_aes` alongside structured layer edits. |
 

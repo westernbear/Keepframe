@@ -335,12 +335,16 @@ def _assimilate_reference(ctx: SessionContext, args: dict[str, Any]) -> dict[str
     if dossier.get("error"):
         return _fail(f"레퍼런스 체득 실패: {dossier['error']}")
     bp = dossier.get("blueprint") or {}
+    from ..launch.sequence import plan_sequence, timing_module
+    plan = plan_sequence(bp, float(args.get("fps") or bp.get("fps") or 30))
     from_mem = dossier.get("_cache") == "style_memory"
     return _ok(
         f"레퍼런스 체득 완료{' (스타일 메모리 캐시 재사용)' if from_mem else ''}: {bp.get('n_shots', 0)}샷, {bp.get('duration', 0)}초, 테마 {bp.get('theme_mode')}.",
         ref_hash=dossier.get("ref_hash"),
         dossier_path=str(out_dir / "dossier.json"),
         study_sheet=dossier.get("study_sheet"),
+        sequence=plan,
+        timing_module=timing_module(plan, tuple(bp["size"])) if plan else None,
         grammar=dossier.get("grammar"),
         from_memory=from_mem,
     )
@@ -490,6 +494,7 @@ def _critique_aes(ctx: SessionContext, args: dict[str, Any]) -> dict[str, Any]:
         f"aes 실증 검증 점수 {res['score']:.3f} (지적 {len(res.get('findings', []))}건).",
         score=res["score"],
         subscores=res.get("subscores"),
+        sequence=res.get("sequence"),
         findings=res.get("findings"),
         compare_sheet=res.get("compare_sheet"),
     )

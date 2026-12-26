@@ -115,7 +115,18 @@ def run(out_dir: Path, *, ref: Path | None = None, url: str | None = None, promp
     _notify(progress_cb, "blueprint", Path(ref).name if ref else None)
     style, rd, bp = None, None, None
     bp_cached = out_dir / "blueprint.json"
-    if reuse and bp_cached.exists():
+    dossier = None
+    if mode == "aes_agent" and ref and not blueprint_only:
+        from .assimilate import assimilate_reference
+        _notify(progress_cb, "assimilate", Path(ref).name)
+        dossier = assimilate_reference(Path(ref), out_dir / "dossier", workspace=_workspace(workspace),
+                                       use_vlm=use_read, ocr_ref=ocr_ref)
+        msgs += dossier.get("messages", [])
+        if dossier.get("error"):
+            return {"ok": False, "error": dossier["error"], "messages": msgs, "engine": resolved_engine}
+        bp = style = dossier["blueprint"]
+        bp_cached.write_text(json.dumps(bp, indent=1, ensure_ascii=False), encoding="utf-8")
+    elif reuse and bp_cached.exists():
         try:
             bp = json.loads(bp_cached.read_text(encoding="utf-8"))
             style = bp
@@ -165,15 +176,9 @@ def run(out_dir: Path, *, ref: Path | None = None, url: str | None = None, promp
             style = {**(style or {}), "tempo": {"bpm": track["bpm"], "conf": 1.0}}
 
     if mode == "aes_agent":
-        _notify(progress_cb, "assimilate", Path(ref).name if ref else None)
         from .aes_agent import run_aes_agent
-        from .assimilate import assimilate_reference
         ws0 = _workspace(workspace)
-        dossier = (
-            assimilate_reference(Path(ref), out_dir / "dossier", workspace=ws0, use_vlm=use_read, ocr_ref=ocr_ref)
-            if ref
-            else {"schema": "keepframe.dossier/1", "blueprint": bp or {}, "grammar": {"_source": "none"}}
-        )
+        dossier = dossier or {"schema": "keepframe.dossier/1", "blueprint": bp or {}, "grammar": {"_source": "none"}}
         _notify(progress_cb, "aes_agent", "synthesizing ae.comp")
         agent_res = run_aes_agent(
             dossier,
@@ -182,6 +187,7 @@ def run(out_dir: Path, *, ref: Path | None = None, url: str | None = None, promp
             out_dir,
             size=(int(size[0]), int(size[1])),
             fps=int(fps),
+            duration=duration,
             workspace=ws0,
             aes_bin=aes_bin,
             render_final=render_video,
@@ -190,6 +196,8 @@ def run(out_dir: Path, *, ref: Path | None = None, url: str | None = None, promp
             beat_info=track,
             product_root=out_dir / "product",
         )
+        if agent_res.get("timeline_match") is False:
+            _msg(msgs, "timeline_mismatch", "Draft only. The edit differs from the reference. See critique.sequence.")
         res_out = {
             "engine": resolved_engine,
             "mode": "aes_agent",
@@ -198,6 +206,8 @@ def run(out_dir: Path, *, ref: Path | None = None, url: str | None = None, promp
             "video": agent_res.get("mp4"),
             "music": agent_res.get("music") or (str(music) if music else None),
             "best_score": agent_res.get("best_score"),
+            "timeline_match": agent_res.get("timeline_match"),
+            "error": agent_res.get("error"),
             "critique": agent_res.get("critique"),
             "ok": agent_res.get("ok"),
             "messages": msgs,

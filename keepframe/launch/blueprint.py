@@ -15,7 +15,9 @@ import cv2
 import numpy as np
 
 from ..log import describe, get
-from . import prometrics, style
+from . import style
+from .camera import camera_path
+from .sequence import checked_edits
 from .ingest import _ui_metrics
 
 log = get("keepframe.launch")
@@ -265,8 +267,10 @@ def _measure_transition(
     # Flash / overexposure / polarity-inversion burst right across the boundary
     win_lums = [float(grays[i].mean()) for i in range(lo, hi + 1)]
     if len(win_lums) >= 3:
-        flank_l = float(np.median([win_lums[0], win_lums[-1]]))
+        flank_l = max(win_lums[0], win_lums[-1])
         peak_l = max(win_lums[1:-1])
+        if min(win_lums[0], win_lums[-1]) - min(win_lums[1:-1]) > 0.35 and min(win_lums[1:-1]) < 0.06:
+            return {"type": "dip", "dir": None, "td": round(2.0 / eff_fps, 3)}
         if peak_l >= 0.85 and peak_l - flank_l >= 0.35:
             return {"type": "flash", "dir": None, "td": round(float(np.clip(2.0 / eff_fps, 0.12, 0.30)), 3)}
 
@@ -278,12 +282,18 @@ def _measure_transition(
     peak_hist = max(pair_hist) if pair_hist else 0.0
     other_hist = sorted(pair_hist)[:-1]
     med_other = float(np.median(other_hist)) if other_hist else 0.0
+    jumps = [cv2.norm(frames[i], frames[i+1], cv2.NORM_L1) for i in range(lo, hi)]
+    if len(jumps) >= 3 and max(jumps) > 0.8 * sum(jumps):
+        return {"type": "cut", "dir": None, "td": 0.0}
     if cut_src == "hard" and peak_hist > 0.35 and med_other < 0.14 and (best_mag < 2.2 or best_coh < 0.45):
         return {"type": "cut", "dir": None, "td": 0.0}
 
     td = round(float(np.clip(max(2, active_pairs) / eff_fps, 0.15, 0.45)), 3)
 
-    if best_coh > 0.55 and best_mag > 2.2:
+    # Sparse controls and screen wipes can fool dense flow. Check support across the viewport.
+    path = camera_path([(g * 255).astype(np.uint8) for g in grays[lo:hi+1]], eff_fps)
+    wide_move = path["observations"].get("global", 0) >= 2
+    if wide_move and best_coh > 0.55 and best_mag > 2.2:
         if abs(best_vx) >= abs(best_vy):
             direction = "left" if best_vx < 0 else "right"
         else:
@@ -292,7 +302,7 @@ def _measure_transition(
         kind = "whip" if (cut_src == "whip_spike" or best_mag > max(4.2, 1.7 * med_m)) else "slide"
         return {"type": kind, "dir": direction, "td": td}
 
-    if abs(best_rad) > 0.42 and best_rad_mag > 1.8:
+    if wide_move and abs(best_rad) > 0.42 and best_rad_mag > 1.8:
         return {"type": "zoom", "dir": "in" if best_rad > 0 else "out", "td": td}
 
     # Spatial wipe / tile-matrix / iris vs global crossfade:
@@ -318,15 +328,35 @@ def _measure_transition(
                     arr_ys.append((by + 0.5) / gh)
         if len(arrival) >= 12 and float(np.std(arrival)) >= 0.85:
             t_arr = np.array(arrival)
-            cx = float(np.corrcoef(arr_xs, t_arr)[0, 1]) if np.std(arr_xs) > 1e-4 else 0.0
-            cy = float(np.corrcoef(arr_ys, t_arr)[0, 1]) if np.std(arr_ys) > 1e-4 else 0.0
-            wipe_dir: str | None = None
+            arr_x = np.array(arr_xs)
+            arr_y = np.array(arr_ys)
+            arr_r = np.hypot(arr_x - 0.5, arr_y - 0.5)
+            cx = float(np.corrcoef(arr_x, t_arr)[0, 1]) if np.std(arr_x) > 1e-4 else 0.0
+            cy = float(np.corrcoef(arr_y, t_arr)[0, 1]) if np.std(arr_y) > 1e-4 else 0.0
+            cr = float(np.corrcoef(arr_r, t_arr)[0, 1]) if np.std(arr_r) > 1e-4 else 0.0
+            if np.isfinite(cr) and abs(cr) >= 0.45 and abs(cr) >= max(abs(cx) if np.isfinite(cx) else 0.0, abs(cy) if np.isfinite(cy) else 0.0):
+                return {"type": "iris", "dir": "out" if cr > 0 else "in", "td": td}
             if np.isfinite(cx) and np.isfinite(cy) and max(abs(cx), abs(cy)) >= 0.40:
                 if abs(cx) >= abs(cy):
                     wipe_dir = "right" if cx > 0 else "left"
                 else:
                     wipe_dir = "down" if cy > 0 else "up"
-            return {"type": "wipe", "dir": wipe_dir, "td": td}
+                return {"type": "wipe", "dir": wipe_dir, "td": td}
+            return {"type": "tile_wave", "dir": None, "td": td}
+
+    # In-place object morph / match-cut: outer border stays constant while interior foreground morphs smoothly
+    if hi > lo:
+        g_pre, g_post = grays[lo], grays[hi]
+        bh_m, bw_m = max(2, int(round(h * 0.10))), max(2, int(round(w * 0.10)))
+        border_diff = float(np.mean([
+            np.abs(g_post[:bh_m, :] - g_pre[:bh_m, :]).mean(),
+            np.abs(g_post[h - bh_m:, :] - g_pre[h - bh_m:, :]).mean(),
+            np.abs(g_post[:, :bw_m] - g_pre[:, :bw_m]).mean(),
+            np.abs(g_post[:, w - bw_m:] - g_pre[:, w - bw_m:]).mean(),
+        ]))
+        center_diff = float(np.abs(g_post[bh_m:h - bh_m, bw_m:w - bw_m] - g_pre[bh_m:h - bh_m, bw_m:w - bw_m]).mean())
+        if border_diff < 0.025 and center_diff >= max(0.03, 2.5 * border_diff):
+            return {"type": "morph_match", "dir": None, "td": td}
 
     if cut_src in ("soft", "dip", "flow") or active_pairs >= 3:
         return {"type": "fade", "dir": None, "td": round(float(np.clip(max(3, active_pairs) / eff_fps, 0.20, 0.45)), 3)}
@@ -440,6 +470,95 @@ def _foreground_palette(bgr: np.ndarray, bg_rgb: np.ndarray, polarity: str) -> t
         bg_hex = _hex(bg_rgb)
         accent_hex = next((c for c in fallback if c != bg_hex), None)
     return fg_hex, accent_hex
+
+
+def _depth_cues(mid_bgr: np.ndarray, s_grays: list[np.ndarray], bg_rgb: np.ndarray) -> dict[str, Any]:
+    """Measure domain-agnostic 2.5D/3D optical & geometric depth cues from pixels.
+
+    Combines three orthogonal cues:
+    1. `oblique_share`: coherent non-axis-aligned edge orientation (12..78 deg) from 2.5D tilts,
+       perspective grids, isometric planes, or 3D geometry silhouettes.
+    2. `shading_cue`: smooth interior luminance gradients (curved shading, specular falloff,
+       elevated drop shadows) plus multi-region sharpness variance (shallow DOF / bokeh).
+    3. `parallax_cue`: spatially non-uniform optical flow (zoom/orbit/tilt/multi-plane parallax)
+       across frames of the shot.
+    """
+    h, w = mid_bgr.shape[:2]
+    gray = cv2.cvtColor(mid_bgr, cv2.COLOR_BGR2GRAY).astype(np.float32) / 255.0
+
+    # 1. Oblique / perspective edge share
+    gx = cv2.Sobel(gray, cv2.CV_32F, 1, 0, ksize=3)
+    gy = cv2.Sobel(gray, cv2.CV_32F, 0, 1, ksize=3)
+    mag = np.hypot(gx, gy)
+    thr = max(0.08, float(np.percentile(mag, 82)))
+    strong = mag >= thr
+    if int(strong.sum()) >= 40:
+        ang = (np.abs(np.degrees(np.arctan2(gy[strong], gx[strong]))) % 90.0)
+        oblique_mask = (ang >= 12.0) & (ang <= 78.0)
+        oblique_share = float(mag[strong][oblique_mask].sum() / max(1e-6, float(mag[strong].sum())))
+    else:
+        oblique_share = 0.0
+
+    # 2. Smooth 3D shading / shadow falloff + shallow DOF contrast
+    rgb = mid_bgr[:, :, ::-1].astype(np.float32)
+    fg_mask = np.linalg.norm(rgb - bg_rgb.astype(np.float32), axis=2) > 18.0
+    if int(fg_mask.sum()) >= 60:
+        smooth_grad = float(((mag >= 0.010) & (mag <= 0.11) & fg_mask).sum() / max(1, int(fg_mask.sum())))
+    else:
+        smooth_grad = 0.0
+    # 4x4 grid Laplacian focus contrast (shallow DOF: crisp foreground + soft bokeh/blur background)
+    lap = cv2.Laplacian(gray, cv2.CV_32F, ksize=3)
+    cell_vars: list[float] = []
+    ch, cw = max(8, h // 4), max(8, w // 4)
+    for r in range(4):
+        for c in range(4):
+            patch = lap[r * ch : min(h, (r + 1) * ch), c * cw : min(w, (c + 1) * cw)]
+            if patch.size >= 16:
+                cell_vars.append(float(patch.var()))
+    dof_cue = 0.0
+    if cell_vars:
+        vmax = max(cell_vars)
+        vmed = float(np.median(cell_vars))
+        if vmax > 0.0015:
+            dof_cue = float(np.clip((vmax - vmed) / (vmax + 1e-6) * min(1.0, vmax / 0.012), 0.0, 1.0))
+    shading_cue = float(np.clip(0.65 * min(1.0, smooth_grad / 0.45) + 0.35 * dof_cue, 0.0, 1.0))
+
+    # 3. Spatial flow parallax (non-uniform flow across image = zoom, perspective tilt, 3D orbit, multi-plane parallax)
+    parallax_vals: list[float] = []
+    if len(s_grays) >= 2:
+        step = max(1, (len(s_grays) - 1) // 3)
+        for i in range(0, len(s_grays) - 1, step):
+            g1, g2 = s_grays[i], s_grays[min(len(s_grays) - 1, i + step)]
+            if float(np.abs(g2 - g1).mean()) < 0.004:
+                continue
+            fl = cv2.calcOpticalFlowFarneback(
+                (g1 * 255).astype(np.uint8), (g2 * 255).astype(np.uint8),
+                None, 0.5, 2, 11, 2, 5, 1.1, 0,
+            )
+            fmag = np.hypot(fl[..., 0], fl[..., 1])
+            mean_m = float(fmag.mean())
+            if mean_m < 0.15:
+                continue
+            sp_std = float(np.hypot(fl[..., 0].std(), fl[..., 1].std()))
+            # Pure 2D rigid translation has sp_std ≈ 0; parallax / zoom / 2.5D rotation has high sp_std / mean_m
+            parallax_vals.append(float(np.clip((sp_std / (mean_m + 0.35)) * min(1.0, mean_m / 1.5), 0.0, 1.0)))
+    parallax_cue = float(np.mean(parallax_vals)) if parallax_vals else 0.0
+
+    depth_score = float(np.clip(0.40 * oblique_share + 0.35 * shading_cue + 0.25 * parallax_cue, 0.0, 1.0))
+    if depth_score >= 0.44 or (shading_cue >= 0.50 and oblique_share >= 0.36):
+        tier = "dimensional_3d"
+    elif depth_score >= 0.22:
+        tier = "layered_2_5d"
+    else:
+        tier = "flat_2d"
+
+    return {
+        "oblique_share": round(oblique_share, 3),
+        "shading_cue": round(shading_cue, 3),
+        "parallax_cue": round(parallax_cue, 3),
+        "depth_score": round(depth_score, 3),
+        "tier": tier,
+    }
 
 
 def _classify_bg_texture(bgr: np.ndarray, bg_rgb: np.ndarray, border_mad: float, edge_density: float) -> str:
@@ -563,11 +682,8 @@ def _profile_shot(
         diffs = np.array([0.0])
         energy_mean, energy_p90, static_frac = 0.0, 0.0, 1.0
 
-    try:
-        shot_g8 = [(g * 255).astype(np.uint8) for g in s_grays[::max(1, len(s_grays) // 16)]]
-        camera_share = float(prometrics._global_motion(shot_g8)) if len(shot_g8) >= 2 else 0.0
-    except Exception:
-        camera_share = 0.0
+    camera = camera_path([(g * 255).astype(np.uint8) for g in s_grays], eff_fps)
+    camera_share = camera["share"]
 
     attack_ratio = 0.25
     ease_profile = "smooth"
@@ -664,6 +780,9 @@ def _profile_shot(
     bg_texture = _classify_bg_texture(mid_bgr, bg_rgb, border_mad, edge_density)
     active_boxes = _active_regions(mid_bgr, bg_rgb, max_boxes=4)
     vel_curve = _velocity_curve(diffs, bins=8)
+    depth_info = _depth_cues(mid_bgr, s_grays, bg_rgb)
+    active_frac = round(max(0.0, min(1.0, 1.0 - static_frac)), 3)
+    burst_ratio = round(float(energy_p90 / max(1e-4, energy_mean)), 3) if energy_mean > 1e-4 else 1.0
 
     return {
         "index": idx,
@@ -687,11 +806,15 @@ def _profile_shot(
             "energy_mean": round(energy_mean, 5),
             "energy_p90": round(energy_p90, 5),
             "static_frac": round(static_frac, 3),
+            "active_frac": active_frac,
+            "burst_ratio": burst_ratio,
             "camera_share": round(camera_share, 3),
+            "camera": camera,
             "attack_ratio": round(attack_ratio, 3),
             "ease_profile": ease_profile,
             "velocity_curve": vel_curve,
         },
+        "depth": depth_info,
         "composition": {
             "fill_ratio": round(fill_ratio, 3),
             "ui_score": round(ui_score, 3),
@@ -743,6 +866,7 @@ def extract_blueprint(
     use_vlm: bool = False,
     ocr_ref: bool = False,
     max_s: float = 90.0,
+    edits: list[dict] | None = None,
 ) -> dict[str, Any]:
     """Measure a reference video into a shot-level `keepframe.blueprint/1` dict.
 
@@ -766,14 +890,43 @@ def extract_blueprint(
 
     grays = [cv2.cvtColor(f, cv2.COLOR_BGR2GRAY).astype(np.float32) / 255.0 for f in frames]
     hs = _hsv_hists(frames)
-    spans = _segment_shots(frames, grays, hs, eff_fps)
+    n_src = round(dur * src_fps)
+    reviewed = None
+    if edits is not None:
+        try:
+            reviewed = checked_edits(edits, n_src, src_fps)
+        except ValueError as exc:
+            return {"schema": SCHEMA, "error": "invalid_edits",
+                    "messages": [{"code": "invalid_edits", "text": str(exc)}]}
+    if reviewed:
+        spans = []
+        for e in reviewed:
+            lo = min(len(frames)-1, round(e["start_frame"] * eff_fps / src_fps))
+            hi = min(len(frames), round(e["end_frame"] * eff_fps / src_fps))
+            spans.append((lo, max(lo+1,hi), "reviewed"))
+    else:
+        spans = _segment_shots(frames, grays, hs, eff_fps)
 
     shots: list[dict[str, Any]] = []
-    total_dur = sum((b - a) / eff_fps for a, b, _ in spans) or dur or 1.0
     for idx, (a, b, src) in enumerate(spans):
-        trans = {"type": "cut", "dir": None, "td": 0.0} if idx == 0 else _measure_transition(frames, grays, hs, a, src, eff_fps)
+        if reviewed:
+            trans = reviewed[idx]["transition_in"].copy()
+            first, stop = reviewed[idx]["start_frame"], reviewed[idx]["end_frame"]
+        else:
+            trans = {"type": "cut", "dir": None, "td": 0.0} if idx == 0 else _measure_transition(frames, grays, hs, a, src, eff_fps)
+            first = round(a * src_fps / eff_fps)
+            stop = n_src if b == len(frames) else round(b * src_fps / eff_fps)
+        if idx:
+            flank = max(2, round(.35 * eff_fps))
+            local = grays[max(0,a-flank):a+flank+1]
+            crossing = camera_path([(g * 255).astype(np.uint8) for g in local], eff_fps)
+            trans["camera"] = crossing
         prof = _profile_shot(idx, len(spans), a, b, frames, grays, eff_fps, trans)
-        prof["rel_dur"] = round(prof["dur_s"] / total_dur, 4)
+        prof.update(start_frame=first, end_frame=stop, start_s=round(first/src_fps, 6),
+                    end_s=round(stop/src_fps, 6), dur_s=round((stop-first)/src_fps, 6),
+                    rel_dur=round((stop-first)/n_src, 6))
+        if reviewed:
+            prof["role"] = reviewed[idx]["role"]
         shots.append(prof)
 
     # Aggregate motion grammar
@@ -849,19 +1002,70 @@ def extract_blueprint(
 
     ref_texts = _ocr_reference_texts(frames, spans) if ocr_ref else []
 
+    # Video-level tempo/rhythm contrast & 2.5D/3D dimensionality profiles
+    shot_durs = [max(0.05, float(s["dur_s"])) for s in shots]
+    dur_mean = float(np.mean(shot_durs)) if shot_durs else 1.0
+    dur_std = float(np.std(shot_durs)) if len(shot_durs) >= 2 else 0.0
+    dur_cv = round(dur_std / max(0.05, dur_mean), 3)
+    dur_min_s = round(min(shot_durs), 3) if shot_durs else 0.0
+    dur_max_s = round(max(shot_durs), 3) if shot_durs else 0.0
+    dur_ratio = round(dur_max_s / max(0.05, dur_min_s), 3) if shot_durs else 1.0
+    total_dur = dur
+    cuts_per_10s = round(max(0, len(shots) - 1) / max(0.5, total_dur) * 10.0, 2)
+    active_motion_frac = round(float(np.mean([s["motion"]["active_frac"] for s in shots])), 3) if shots else 0.0
+    if cuts_per_10s >= 6.5:
+        tempo_class = "rapid_montage"
+    elif cuts_per_10s >= 3.0 and (dur_cv >= 0.24 or dur_ratio >= 1.8):
+        tempo_class = "dynamic_contrast"
+    elif cuts_per_10s >= 2.0:
+        tempo_class = "measured"
+    else:
+        tempo_class = "calm"
+
+    d_scores = [float((s.get("depth") or {}).get("depth_score") or 0.0) for s in shots]
+    dim_frac = round(float(np.mean([(s.get("depth") or {}).get("tier") != "flat_2d" for s in shots])), 3) if shots else 0.0
+    mean_depth = round(float(np.mean(d_scores)), 3) if d_scores else 0.0
+    max_depth = round(float(max(d_scores)), 3) if d_scores else 0.0
+    p75_depth = round(float(np.percentile(d_scores, 75)), 3) if d_scores else 0.0
+    if p75_depth >= 0.42 or max_depth >= 0.52:
+        depth_tier = "dimensional_3d"
+    elif mean_depth >= 0.22 or dim_frac >= 0.35:
+        depth_tier = "layered_2_5d"
+    else:
+        depth_tier = "flat_2d"
+
     bp: dict[str, Any] = {
         "schema": SCHEMA,
         "video": video.name,
         "size": list(src_size),
         "aspect": round(src_size[0] / max(1, src_size[1]), 3),
-        "fps": round(src_fps, 3),
-        "duration": round(float(base_style.get("duration") or dur), 3),
+        "fps": round(src_fps, 6),
+        "source_frames": n_src,
+        "timing_source": "reviewed" if reviewed else "measured",
+        "duration": round(total_dur, 3),
         "n_shots": len(shots),
         "shots": shots,
         "cadence": [s["rel_dur"] for s in shots],
         "polarity_arc": polarities,
         "theme_mode": theme_mode,
         "transition_mix": {k: round(v / max(1, len(shots) - 1), 3) for k, v in trans_counts.items()},
+        "rhythm": {
+            "cuts_per_10s": cuts_per_10s,
+            "dur_min_s": dur_min_s,
+            "dur_max_s": dur_max_s,
+            "dur_cv": dur_cv,
+            "dur_ratio": dur_ratio,
+            "tempo_class": tempo_class,
+            "kinetic_mean": round(motion_mean, 5),
+            "active_motion_frac": active_motion_frac,
+        },
+        "depth_profile": {
+            "mean_depth_score": mean_depth,
+            "p75_depth_score": p75_depth,
+            "max_depth_score": max_depth,
+            "dimensional_shot_frac": dim_frac,
+            "tier": depth_tier,
+        },
         "motion_grammar": {
             "dominant_ease": dom_ease,
             **ease_curves,
