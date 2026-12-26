@@ -1,5 +1,7 @@
+import { Workspace, Press, Select } from '@/components/app/instrument'
 import { ChevronDown, ChevronLeft, ChevronRight, Pause, Play } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { WorkflowStepper } from '@/components/app/workflow-stepper'
 import { AppHeader } from '@/components/app/app-header'
 import { Button } from '@/components/app/button'
 import { useI18n } from '@/i18n'
@@ -11,7 +13,7 @@ import { createFrameTransport, createPreviewCache } from '@/lib/playback'
 import { buildUIContext } from '@/lib/ui-context'
 import { cn } from '@/lib/utils'
 import { AeCard } from './ae-card'
-import { ChatLog, Composer, clearAttachInput, type Entry } from './chat'
+import { AgentPanel, ChatLog, Composer, clearAttachInput, type Entry } from './chat'
 import { RenderCard, useRenderCard } from './render-card'
 import { AGENT_STORAGE_KEYS, toggleCls, useStoredOpen } from './ui'
 
@@ -255,91 +257,100 @@ export default function Agent() {
 
   const scenes = st?.project?.scenes || []
   const elements = st?.scene.elements || []
-  const empty = !projectId ? T('agent.needProject') : entries.length ? null : T('agent.empty')
+  const empty = entries.length ? null : T('agent.empty')
   const step = (d: number) => { media.transport.setPlaying(false); media.setFrame(live.current.frame + d) }
-  const reviewHref = `/review?project=${encodeURIComponent(projectId || '')}&scene=${encodeURIComponent(sceneId)}`
+  if (!projectId) return (
+    <div className="min-h-dvh">
+      <AppHeader />
+      <Workspace className="mx-auto flex max-w-md flex-col items-center gap-4 px-4 py-24 text-center">
+        <p className="m-0 text-body-lg">{T('agent.needProject')}</p>
+        <Button tone="primary" asChild><a href="/library">{T('nav.library')}</a></Button>
+      </Workspace>
+    </div>
+  )
+  const reviewHref = `/review?project=${encodeURIComponent(projectId)}&scene=${encodeURIComponent(sceneId)}`
   const disclosureHead = cn(toggleCls, 'agent-elements__head w-full justify-between')
 
   const context = (
     <div className="flex min-w-0 items-center gap-2">
-      <span id="agent-scene" className="rounded-md bg-surface-1 px-3 py-1.5 font-mono text-caption text-ink-muted">{st ? `${sceneId} · ${st.scene.frames}f` : '—'}</span>
-      <select id="agent-scene-select" aria-label={T('agent.sceneSelect')} hidden={scenes.length < 2} value={sceneId}
+      <span id="agent-scene" className="rounded-sm bg-surface-2 px-3 py-1.5 font-mono text-caption text-ink-muted">{st ? `${sceneId} · ${st.scene.frames}f` : '—'}</span>
+      <Select id="agent-scene-select" aria-label={T('agent.sceneSelect')} hidden={scenes.length < 2} value={sceneId}
         className="h-9 min-w-0 rounded-md border border-hairline bg-surface-1 px-3 text-body-sm text-ink outline-none focus-visible:border-brand"
         onChange={(e) => location.assign(`/agent?project=${encodeURIComponent(projectId!)}&scene=${encodeURIComponent(e.target.value)}`)}>
         {scenes.map((s: any) => <option key={s.id} value={s.id}>{sceneOptionLabel(s)}</option>)}
-      </select>
+      </Select>
     </div>
   )
 
   return (
     <div className="flex h-dvh flex-col max-[860px]:h-auto max-[860px]:min-h-dvh">
-      <AppHeader context={context} extra={[{ href: reviewHref, label: T('agent.backReview') }]} />
-      <main id="agent-root" className="agent-shell flex min-h-0 flex-1 overflow-hidden max-[860px]:flex-col max-[860px]:overflow-visible">
-        <aside className="agent-chat flex w-[400px] shrink-0 flex-col border-r border-hairline-soft max-[860px]:h-[50vh] max-[860px]:w-full max-[860px]:border-r-0 max-[860px]:border-b">
-          <div className="agent-chat__head flex min-h-12 items-center justify-between gap-3 border-b border-hairline-soft px-4">
-            <h2 className="m-0 text-body-sm font-semibold">{T('agent.title')}</h2>
-            <span className="agent-chat__meta font-mono text-micro text-ink-muted" id="agent-model">{st ? T('agent.modelLabel') : '—'}</span>
-          </div>
+      <AppHeader context={context} actions={(
+        <Button tone="ghost" size="sm" asChild><a href={reviewHref}>{T('agent.backReview')}</a></Button>
+      )}>
+        {st && <WorkflowStepper stage="edit" projectName={st.project.title || projectId || undefined} projectStatus={st.status} />}
+      </AppHeader>
+      <Workspace id="agent-root" className="agent-shell flex min-h-0 flex-1 overflow-hidden max-[860px]:flex-col max-[860px]:overflow-visible">
+        <AgentPanel label={T('workflow.edit')} className="my-4 ml-4 w-[380px] shrink-0 max-[860px]:mx-4 max-[860px]:mb-0 max-[860px]:h-[max(400px,50vh)] max-[860px]:w-auto">
           <ChatLog entries={entries} empty={empty} choices={choices.current} onChoose={() => runConfirm(true)} thinking={thinking} liveSteps={liveSteps} />
-          <Composer onSend={send} sending={sending} attachments={attachmentNames} onAttach={attach} onRemoveAttachment={removeAttachment} />
+          <Composer phase="edit" onSend={send} sending={sending || !st} attachments={attachmentNames} onAttach={attach} onRemoveAttachment={removeAttachment} />
           <div id="agent-banner" role="status" hidden={!banner}
             className={cn('agent-banner flex items-center justify-between gap-3 border-t border-hairline-soft px-4 py-2.5 text-caption', banner?.error ? 'agent-banner--error bg-danger/10 text-danger' : 'text-ink-muted')}>
             <span className="min-w-0">{banner?.msg}</span>
             {banner?.retry && <Button tone="secondary" size="sm" className="shrink-0" disabled={sending} onClick={banner.retry} data-retry>{T('common.retry')}</Button>}
           </div>
-        </aside>
+        </AgentPanel>
 
         <section className="agent-viewer flex min-h-0 min-w-0 flex-1 flex-col gap-4 overflow-y-auto p-4 md:p-5 max-[860px]:h-[70vh] max-[860px]:min-h-[50vh] max-[860px]:flex-none">
           <div className="compare-panes grid shrink-0 gap-3 sm:grid-cols-2">
             {([['orig', origImg, 'agent.orig', 'agent.origAlt'], ['recon', reconImg, 'agent.recon', 'agent.reconAlt']] as const).map(([kind, ref, label, alt]) => (
               <div key={kind} className="compare-pane flex min-w-0 flex-col gap-1.5">
                 <div className={cn('compare-pane__head text-caption', kind === 'recon' ? 'text-ink' : 'text-ink-muted')}>{T(label)}</div>
-                <div className="compare-pane__body overflow-hidden rounded-xl bg-black ring-1 ring-inset ring-hairline">
+                <div className="compare-pane__body overflow-hidden rounded-lg bg-black ring-1 ring-inset ring-hairline">
                   <img id={`agent-${kind}`} ref={ref} alt={T(alt)} className="block h-auto w-full" src={shown >= 0 ? media.previews.src(kind, shown) : BLANK} />
                 </div>
               </div>
             ))}
           </div>
           <div className="agent-transport flex shrink-0 items-center gap-1.5">
-            <button type="button" id="agent-play" aria-label={T(playing ? 'review.pause' : 'review.play')} onClick={() => media.transport.setPlaying(!media.transport.isPlaying())}
-              className={cn('grid size-11 place-items-center rounded-md bg-ink text-black transition-transform active:scale-95', playing && 'is-playing')}>
+            <Press type="button" id="agent-play" aria-label={T(playing ? 'review.pause' : 'review.play')} onClick={() => media.transport.setPlaying(!media.transport.isPlaying())}
+              className={cn('grid size-11 place-items-center rounded-md bg-ink text-black transition-transform motion-safe:active:scale-95', playing && 'is-playing')}>
               <Play id="agent-play-icon" className="size-4 translate-x-px" fill="currentColor" aria-hidden {...{ hidden: playing }} />
               <Pause id="agent-pause-icon" className="size-4" fill="currentColor" aria-hidden {...{ hidden: !playing }} />
-            </button>
-            <button type="button" id="agent-prev" aria-label={T('review.stepBack')} onClick={() => step(-1)} className="transport__step grid size-11 place-items-center rounded-md text-ink-muted hover:bg-white/5 hover:text-ink"><ChevronLeft className="size-4" aria-hidden /></button>
-            <button type="button" id="agent-next" aria-label={T('review.stepFwd')} onClick={() => step(1)} className="transport__step grid size-11 place-items-center rounded-md text-ink-muted hover:bg-white/5 hover:text-ink"><ChevronRight className="size-4" aria-hidden /></button>
+            </Press>
+            <Press type="button" id="agent-prev" aria-label={T('review.stepBack')} onClick={() => step(-1)} className="transport__step grid size-11 place-items-center rounded-md text-ink-muted hover:bg-white/5 hover:text-ink"><ChevronLeft className="size-4" aria-hidden /></Press>
+            <Press type="button" id="agent-next" aria-label={T('review.stepFwd')} onClick={() => step(1)} className="transport__step grid size-11 place-items-center rounded-md text-ink-muted hover:bg-white/5 hover:text-ink"><ChevronRight className="size-4" aria-hidden /></Press>
             <span className="ml-2 font-mono text-body-sm font-semibold tabular-nums"><span id="agent-frame">{frame}</span> <span className="font-normal text-ink-muted">/ <span id="agent-total">{st?.scene.frames ?? 0}</span></span></span>
           </div>
 
           <RenderCard r={rc} projectId={projectId} reviewStatus={st?.status} ae={aeSend} />
           <AeCard projectId={projectId} sceneId={sceneId} versionId={versionId} onReady={onAeReady} onSendState={setAeSend} />
 
-          <div className="agent-elements rounded-2xl bg-surface-1 px-4 py-1 ring-1 ring-inset ring-hairline">
-            <button type="button" id="agent-elements-toggle" className={disclosureHead} aria-expanded={elementsOpen} aria-controls="agent-elements-list" onClick={toggleElements}>
+          <div className="agent-elements rounded-lg bg-surface-1 px-4 py-1 ring-1 ring-inset ring-hairline">
+            <Press type="button" id="agent-elements-toggle" className={disclosureHead} aria-expanded={elementsOpen} aria-controls="agent-elements-list" onClick={toggleElements}>
               <span id="agent-count">{Tf('agent.elementCount', { n: elements.length })}</span>
               <ChevronDown aria-hidden className={cn('size-4 text-ink-muted transition-transform', !elementsOpen && '-rotate-90')} />
-            </button>
+            </Press>
             <div id="agent-elements-list" className="agent-elements__list flex flex-col gap-0.5 pb-3" hidden={!elementsOpen}>
               {elements.map((el: any) => {
                 const tex = el.canonical && el.canonical.texture
                 return (
-                  <button key={el.id} type="button" data-id={el.id} onClick={() => { live.current.selectedId = el.id; setSelectedId(el.id) }}
-                    className={cn('element-row state-transition flex min-h-10 items-center gap-3 rounded-lg px-2 text-left text-caption', el.id === selectedId ? 'element-row--selected bg-white/[0.07]' : 'hover:bg-white/[0.04]')}>
+                  <Press key={el.id} type="button" data-id={el.id} aria-pressed={el.id === selectedId} onClick={() => { live.current.selectedId = el.id; setSelectedId(el.id) }}
+                    className={cn('element-row state-transition flex min-h-10 items-center gap-3 rounded-md px-2 text-left text-caption', el.id === selectedId ? 'element-row--selected bg-surface-3 ring-1 ring-inset ring-brand' : 'hover:bg-white/[0.04]')}>
                     {tex ? <img className="element-thumb size-7 rounded bg-surface-2 object-contain" alt="" src={reviewAssetUrl(tex, projectId!, sceneId)} /> : <span className="element-thumb size-7 rounded bg-surface-2" />}
-                    <span className="element-row__id font-mono text-brand-soft">{el.id}</span>
-                    <span className="element-row__kind font-mono text-ink-muted">{el.kind}</span>
+                    <span className="element-row__id text-ink">{el.id}</span>
+                    <span className="element-row__kind text-ink-muted">{el.kind}</span>
                     <span className="element-row__conf ml-auto font-mono text-micro text-ink-muted tabular-nums">{confidenceLabel(el)}</span>
-                  </button>
+                  </Press>
                 )
               })}
             </div>
           </div>
 
-          <div className="agent-elements agent-fonts rounded-2xl bg-surface-1 px-4 py-1 ring-1 ring-inset ring-hairline">
-            <button type="button" id="agent-fonts-toggle" className={disclosureHead} aria-expanded={fontsOpen} aria-controls="agent-fonts-body" onClick={toggleFonts}>
+          <div className="agent-elements agent-fonts rounded-lg bg-surface-1 px-4 py-1 ring-1 ring-inset ring-hairline">
+            <Press type="button" id="agent-fonts-toggle" className={disclosureHead} aria-expanded={fontsOpen} aria-controls="agent-fonts-body" onClick={toggleFonts}>
               <span id="agent-fonts-count">{fonts.length ? Tf('fonts.count', { n: fonts.length }) : T('fonts.title')}</span>
               <ChevronDown aria-hidden className={cn('size-4 text-ink-muted transition-transform', !fontsOpen && '-rotate-90')} />
-            </button>
+            </Press>
             <div id="agent-fonts-body" className="agent-fonts__body flex flex-col gap-3 pb-4" hidden={!fontsOpen}>
               <ul id="agent-fonts-list" className="agent-fonts__list m-0 flex list-none flex-col p-0" aria-label={T('fonts.listLabel')}>
                 {fonts.map((font, i) => (
@@ -363,7 +374,7 @@ export default function Agent() {
             </div>
           </div>
         </section>
-      </main>
+      </Workspace>
     </div>
   )
 }

@@ -1,3 +1,4 @@
+import { Workspace } from '@/components/app/instrument'
 import { ChevronRight, Film, Search, Trash2 } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { AppHeader } from '@/components/app/app-header'
@@ -61,7 +62,7 @@ function Row({ p }: { p: Project }) {
       {href && <ChevronRight className="size-4 shrink-0 text-ink-muted/60 transition-transform duration-150 group-hover:translate-x-0.5 group-hover:text-ink" aria-hidden />}
     </>
   )
-  const cls = 'row group flex items-center gap-4 rounded-xl p-2 pr-3'
+  const cls = 'row group flex items-center gap-4 rounded-lg p-2 pr-3'
   // full page load: the router commits after the URL moves, and callers that wait for the URL read the next page at once.
   return href
     ? <a href={href} className={cn(cls, 'state-transition hover:bg-surface-1 focus-visible:bg-surface-1')}>{body}</a>
@@ -114,10 +115,11 @@ export default function Library() {
   return (
     <div className="min-h-dvh">
       <AppHeader />
-      <main className="main mx-auto flex w-full max-w-[960px] flex-col gap-6 px-4 pt-8 pb-16 md:px-8 md:pt-12">
-        <div className="flex items-baseline gap-3">
+      <Workspace className="main mx-auto flex w-full max-w-[960px] flex-col gap-6 px-4 pt-8 pb-16 md:px-8 md:pt-12">
+        <div className="flex flex-wrap items-baseline gap-3">
           <h1 className="m-0 font-display text-display-md font-medium tracking-[-0.02em]">{T('nav.library')}</h1>
           {load.state === 'ready' && all.length > 0 && <span className="text-body text-ink-muted tabular-nums">{Tf('library.count', { n: all.length })}</span>}
+          {all.length > 0 && <Button className="ml-auto" tone="primary" asChild><a href="/new">{T('nav.new')}</a></Button>}
         </div>
 
         <div className="toolbar flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
@@ -152,7 +154,7 @@ export default function Library() {
             <Empty
               id="library-empty"
               role="alert"
-              className="rounded-2xl bg-surface-1 ring-1 ring-inset ring-hairline"
+              className="rounded-lg bg-surface-1 ring-1 ring-inset ring-hairline"
               title={load.message}
               action={<Button tone="secondary" onClick={() => { setLoad({ state: 'loading' }); setAttempt((n) => n + 1) }}>{T('library.retry')}</Button>}
             />
@@ -161,7 +163,7 @@ export default function Library() {
           {load.state === 'ready' && !all.length && (
             <Empty
               id="library-empty"
-              className="rounded-2xl bg-surface-1 ring-1 ring-inset ring-hairline"
+              className="rounded-lg bg-surface-1 ring-1 ring-inset ring-hairline"
               icon={<Film />}
               title={T('library.empty')}
               action={
@@ -194,7 +196,7 @@ export default function Library() {
         </section>
 
         <p className="m-0 border-t border-hairline-soft pt-6 text-caption text-ink-muted">{T('library.scope')}</p>
-      </main>
+      </Workspace>
     </div>
   )
 }

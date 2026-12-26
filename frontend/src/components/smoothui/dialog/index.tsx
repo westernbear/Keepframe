@@ -375,7 +375,7 @@ export default function Dialog({
         {isOpen ? (
           <DialogPrimitive.Portal keepMounted>
             <DialogPrimitive.Backdrop
-              className="fixed inset-0 z-50 bg-black/50 backdrop-blur-sm"
+              className="fixed inset-0 z-50 bg-black/50"
               data-slot="dialog-overlay"
               render={
                 <motion.div
@@ -488,7 +488,7 @@ export function AlertDialog({
         {isOpen ? (
           <AlertDialogPrimitive.Portal keepMounted>
             <AlertDialogPrimitive.Backdrop
-              className="fixed inset-0 z-50 bg-black/50 backdrop-blur-sm"
+              className="fixed inset-0 z-50 bg-black/50"
               data-slot="alert-dialog-overlay"
               render={
                 <motion.div

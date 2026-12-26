@@ -270,3 +270,36 @@
 .md table { border-collapse: collapse; display: block; overflow-x: auto; max-width: 100%; font-size: 0.95em; }
 .md th, .md td { border: 1px solid var(--hairline); padding: 0.3em 0.6em; text-align: left; }
 .md th { background: var(--surface-3); font-weight: 600; }
+
+/* Reveal the changed content only. Keep transport and timeline positions instant. */
+@keyframes reveal-content {
+  from { opacity: 0; transform: translateY(4px); }
+  to { opacity: 1; transform: none; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .admin-content aside, .render-card__body, .agent-elements__list,
+  .agent-fonts__body, details[open] > :not(summary), [role="alert"],
+  [data-launch-empty], [role="tabpanel"]:not([hidden]) {
+    animation: reveal-content 200ms ease-out;
+  }
+}
+@media (max-width: 639px) {
+  :where(button:not([data-slot="switch"], [data-slot="checkbox"], [data-dropzone]), select, summary,
+    input:not([type="hidden"], [type="radio"], [type="checkbox"], [type="range"]),
+    a[data-variant], [data-slot="slider-control"]):not([hidden]) {
+    min-height: 44px;
+    min-width: 44px;
+  }
+  :is([data-slot="switch"], [data-slot="checkbox"]) {
+    position: relative;
+  }
+  :is([data-slot="switch"], [data-slot="checkbox"])::after {
+    content: "";
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: 44px;
+    height: 44px;
+    translate: -50% -50%;
+  }
+}

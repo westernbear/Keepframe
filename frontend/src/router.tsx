@@ -1,3 +1,4 @@
+import { Workspace } from '@/components/app/instrument'
 import { Link, createBrowserRouter, createHashRouter } from 'react-router'
 import { AppHeader } from './components/app/app-header'
 import { Button } from './components/app/button'
@@ -24,7 +25,7 @@ function NotFound() {
   return (
     <div className="min-h-dvh">
       <AppHeader />
-      <Empty className="py-32" title={T('app.notFound')} action={<Button tone="primary" asChild><Link to="/">{T('nav.home')}</Link></Button>} />
+      <Workspace><Empty className="py-32" title={T('app.notFound')} action={<Button tone="primary" asChild><Link to="/">{T('nav.home')}</Link></Button>} /></Workspace>
     </div>
   )
 }

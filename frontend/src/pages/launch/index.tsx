@@ -1,6 +1,6 @@
+import { Workspace, Press, Select, Keyframe } from '@/components/app/instrument'
 import {
   AlertCircle,
-  Check,
   Download,
   Film,
   Image as ImageIcon,
@@ -257,7 +257,7 @@ export default function Launch() {
         }
       />
 
-      <main className="mx-auto max-w-[1600px] px-4 py-6 md:px-6">
+      <Workspace className="mx-auto max-w-[1600px] px-4 py-6 md:px-6">
         <div className="mb-6 flex flex-wrap items-end justify-between gap-4 border-b border-hairline-soft pb-4">
           <div className="space-y-1">
             <h1 className="m-0 font-display text-headline font-semibold tracking-[-0.015em]" data-launch-title>
@@ -283,12 +283,12 @@ export default function Launch() {
           )}
         </div>
 
-        <div className="grid gap-6 lg:grid-cols-[minmax(360px,440px)_minmax(0,1fr)] lg:items-start">
+        <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(360px,440px)_minmax(0,1fr)] lg:items-start">
           {/* Left column: Inputs & brand assets */}
-          <form onSubmit={handleSubmit} className="space-y-4 rounded-lg border border-hairline bg-surface-1 p-5" data-launch-form>
+          <form onSubmit={handleSubmit} className="min-w-0 space-y-4 rounded-lg border border-hairline bg-surface-1 p-5" data-launch-form>
             <div className="flex items-center justify-between border-b border-hairline-soft pb-3">
               <h2 className="m-0 text-body-sm font-semibold text-ink">{T('launch.inputs')}</h2>
-              <span className="font-mono text-micro text-ink-muted">MP4 · IMG · SVG · URL</span>
+              <span className="text-micro text-ink-muted">MP4 · IMG · SVG · URL</span>
             </div>
 
             {displayError && (
@@ -311,7 +311,7 @@ export default function Launch() {
                 className="sr-only"
                 onChange={(e) => setReferenceFile(e.target.files?.[0] || null)}
               />
-              <div className="flex items-center justify-between gap-2 rounded-md border border-dashed border-hairline bg-surface-2/70 px-3 py-2.5">
+              <div className="flex flex-col items-stretch justify-between gap-2 rounded-md border border-dashed sm:flex-row sm:items-center border-hairline bg-surface-2/70 px-3 py-2.5">
                 <div className="flex min-w-0 items-center gap-2.5">
                   <Film className="size-4 shrink-0 text-brand" aria-hidden />
                   {referenceFile ? (
@@ -320,7 +320,7 @@ export default function Launch() {
                       <div className="font-mono text-micro text-ink-muted">{formatBytes(referenceFile.size)}</div>
                     </div>
                   ) : (
-                    <span className="truncate text-caption text-ink-muted">{T('launch.referenceHint')}</span>
+                    <span className="text-caption text-ink-muted">{T('launch.referenceHint')}</span>
                   )}
                 </div>
                 <div className="flex shrink-0 items-center gap-1.5">
@@ -358,7 +358,7 @@ export default function Launch() {
                 value={prompt}
                 onChange={(e) => setPrompt(e.target.value)}
                 placeholder={T('launch.promptPlaceholder')}
-                className="border-hairline bg-surface-2 text-ink placeholder:text-ink-muted/70"
+                className="border-hairline bg-surface-1 text-ink placeholder:text-ink-muted/70"
               />
             </div>
 
@@ -375,7 +375,7 @@ export default function Launch() {
                   value={url}
                   onChange={(e) => setUrl(e.target.value)}
                   placeholder="https://your-saas.com"
-                  className="border-hairline bg-surface-2 text-ink"
+                  className="border-hairline bg-surface-1 text-ink"
                 />
               </div>
               <div className="space-y-1.5">
@@ -388,7 +388,7 @@ export default function Launch() {
                   value={title}
                   onChange={(e) => setTitle(e.target.value)}
                   placeholder="CloudPulse"
-                  className="border-hairline bg-surface-2 text-ink"
+                  className="border-hairline bg-surface-1 text-ink"
                 />
               </div>
             </div>
@@ -405,7 +405,7 @@ export default function Launch() {
                     aria-label={T('launch.colorLabel')}
                     value={/^#[0-9a-fA-F]{6}$/.test(brandColor) ? brandColor : '#5b6cff'}
                     onChange={(e) => setBrandColor(e.target.value)}
-                    className="h-9 w-9 shrink-0 cursor-pointer rounded-md border border-hairline bg-surface-2 p-0.5"
+                    className="h-9 w-9 shrink-0 cursor-pointer rounded-md border border-hairline bg-surface-1 p-0.5"
                   />
                   <Input
                     id="launch-color-input"
@@ -413,7 +413,7 @@ export default function Launch() {
                     value={brandColor}
                     onChange={(e) => setBrandColor(e.target.value)}
                     placeholder="#10b981"
-                    className="border-hairline bg-surface-2 font-mono text-micro text-ink"
+                    className="border-hairline bg-surface-1 font-mono text-micro text-ink"
                   />
                 </div>
               </div>
@@ -421,7 +421,7 @@ export default function Launch() {
                 <label className="block text-caption font-medium text-ink" htmlFor="launch-size-select">
                   {T('launch.aspectLabel')}
                 </label>
-                <select
+                <Select
                   id="launch-size-select"
                   data-launch-size
                   value={size}
@@ -431,7 +431,7 @@ export default function Launch() {
                   <option value="1920x1080">16:9 · 1920×1080</option>
                   <option value="1080x1080">1:1 · 1080×1080</option>
                   <option value="1080x1920">9:16 · 1080×1920</option>
-                </select>
+                </Select>
               </div>
               <div className="space-y-1.5">
                 <label className="block text-caption font-medium text-ink" htmlFor="launch-dur-input">
@@ -447,7 +447,7 @@ export default function Launch() {
                   value={durationStr}
                   onChange={(e) => setDurationStr(e.target.value)}
                   placeholder="auto"
-                  className="border-hairline bg-surface-2 font-mono text-micro text-ink"
+                  className="border-hairline bg-surface-1 font-mono text-micro text-ink"
                 />
               </div>
             </div>
@@ -465,16 +465,16 @@ export default function Launch() {
                   onChange={(e) => setLogoFile(e.target.files?.[0] || null)}
                 />
                 <div className="flex items-center justify-between gap-2 rounded-md border border-hairline bg-surface-2 px-2.5 py-1.5">
-                  <button
+                  <Press
                     type="button"
                     onClick={() => logoInput.current?.click()}
                     className="flex min-w-0 flex-1 items-center gap-2 text-left text-micro text-ink-muted hover:text-ink"
                   >
                     <ImageIcon className="size-3.5 shrink-0" aria-hidden />
                     <span className="truncate">{logoFile ? logoFile.name : 'SVG / PNG'}</span>
-                  </button>
+                  </Press>
                   {logoFile && (
-                    <button
+                    <Press
                       type="button"
                       aria-label={T('launch.referenceClear')}
                       onClick={() => {
@@ -484,7 +484,7 @@ export default function Launch() {
                       className="text-ink-muted hover:text-ink"
                     >
                       <X className="size-3.5" aria-hidden />
-                    </button>
+                    </Press>
                   )}
                 </div>
               </div>
@@ -500,16 +500,16 @@ export default function Launch() {
                   onChange={(e) => setMusicFile(e.target.files?.[0] || null)}
                 />
                 <div className="flex items-center justify-between gap-2 rounded-md border border-hairline bg-surface-2 px-2.5 py-1.5">
-                  <button
+                  <Press
                     type="button"
                     onClick={() => musicInput.current?.click()}
                     className="flex min-w-0 flex-1 items-center gap-2 text-left text-micro text-ink-muted hover:text-ink"
                   >
                     <Music className="size-3.5 shrink-0" aria-hidden />
                     <span className="truncate">{musicFile ? musicFile.name : 'MP3 / WAV'}</span>
-                  </button>
+                  </Press>
                   {musicFile && (
-                    <button
+                    <Press
                       type="button"
                       aria-label={T('launch.referenceClear')}
                       onClick={() => {
@@ -519,7 +519,7 @@ export default function Launch() {
                       className="text-ink-muted hover:text-ink"
                     >
                       <X className="size-3.5" aria-hidden />
-                    </button>
+                    </Press>
                   )}
                 </div>
               </div>
@@ -547,13 +547,13 @@ export default function Launch() {
                 }}
               />
               {assetFiles.length === 0 ? (
-                <button
+                <Press
                   type="button"
                   onClick={() => assetsInput.current?.click()}
                   className="w-full rounded-md border border-dashed border-hairline bg-surface-2/50 px-3 py-2 text-left text-micro text-ink-muted hover:border-ink-muted hover:text-ink"
                 >
                   {T('launch.assetsHint')}
-                </button>
+                </Press>
               ) : (
                 <ul className="m-0 flex flex-wrap gap-1.5 p-0 list-none">
                   {assetFiles.map((f, idx) => (
@@ -563,14 +563,14 @@ export default function Launch() {
                     >
                       <span className="font-mono text-brand">{f.type.startsWith('video/') ? 'CLIP' : 'IMG'}</span>
                       <span className="max-w-[160px] truncate text-ink">{f.name}</span>
-                      <button
+                      <Press
                         type="button"
                         onClick={() => setAssetFiles((prev) => prev.filter((_, i) => i !== idx))}
                         className="text-ink-muted hover:text-ink"
                         aria-label={T('launch.referenceClear')}
                       >
                         <X className="size-3" aria-hidden />
-                      </button>
+                      </Press>
                     </li>
                   ))}
                 </ul>
@@ -583,7 +583,7 @@ export default function Launch() {
               <span>{T('launch.soundLabel')}</span>
             </label>
 
-            <div className="flex items-center gap-2 pt-1">
+            <div className="flex flex-wrap items-center gap-2 pt-1">
               <Button type="submit" tone="primary" className="flex-1" disabled={!canSubmit} data-launch-submit>
                 {submitting ? (
                   <>
@@ -615,7 +615,7 @@ export default function Launch() {
                   <span className="font-mono text-micro text-brand tabular-nums">{liveJob.detail}</span>
                 )}
               </div>
-              <ol className="m-0 grid grid-cols-2 gap-2 p-0 list-none sm:grid-cols-4 xl:grid-cols-7">
+              <ol className="m-0 flex list-none flex-col p-0 xl:flex-row">
                 {LAUNCH_STAGES.map((st, idx) => {
                   const state = projectId ? launchStepState(idx, activeStage, displayStatus) : 'upcoming'
                   return (
@@ -623,24 +623,11 @@ export default function Launch() {
                       key={st}
                       data-stage={st}
                       data-state={state}
-                      className={cn(
-                        'flex items-center gap-2 rounded-md border px-2.5 py-2 text-micro transition-colors',
-                        state === 'complete' && 'border-success/40 bg-success/10 text-ink',
-                        state === 'current' && 'border-brand/70 bg-brand/10 text-brand-soft',
-                        state === 'upcoming' && 'border-hairline bg-surface-2/60 text-ink-muted',
-                      )}
+                      aria-current={state === 'current' ? 'step' : undefined}
+                      className="relative flex min-h-9 flex-1 items-center gap-3 last:after:hidden after:absolute after:top-1/2 after:left-[4.5px] after:h-full after:w-px after:bg-hairline xl:flex-col xl:gap-2 xl:pt-1 xl:after:top-[8.5px] xl:after:left-1/2 xl:after:h-px xl:after:w-full"
                     >
-                      <span
-                        className={cn(
-                          'grid size-5 shrink-0 place-items-center rounded-full font-mono text-[11px] font-semibold',
-                          state === 'complete' && 'bg-success text-black',
-                          state === 'current' && 'bg-brand text-black',
-                          state === 'upcoming' && 'bg-surface-3 text-ink-muted',
-                        )}
-                      >
-                        {state === 'complete' ? <Check className="size-3" strokeWidth={3} aria-hidden /> : idx + 1}
-                      </span>
-                      <span className="truncate font-medium">{T(`launch.stage.${st}`)}</span>
+                      <span className="relative z-10"><Keyframe state={state} /></span>
+                      <span className={cn('text-micro font-medium transition-colors duration-200 xl:text-center', state === 'current' ? 'text-brand' : state === 'complete' ? 'text-ink' : 'text-ink-muted')}>{T(`launch.stage.${st}`)}</span>
                     </li>
                   )
                 })}
@@ -843,7 +830,7 @@ export default function Launch() {
                   {draftBoard.shots.map((shot) => {
                     const selected = selectedShot?.id === shot.id
                     return (
-                      <button
+                      <Press
                         key={shot.id}
                         type="button"
                         onClick={() => setSelectedShotId(shot.id)}
@@ -852,7 +839,7 @@ export default function Launch() {
                           'rounded-md border px-2.5 py-1.5 text-left transition-colors',
                           selected
                             ? 'border-brand bg-brand/10 text-ink'
-                            : 'border-hairline bg-surface-2 text-ink-muted hover:text-ink',
+                            : 'border-hairline bg-surface-1 text-ink-muted hover:text-ink',
                         )}
                       >
                         <div className="flex items-center gap-1.5 font-mono text-[11px]">
@@ -861,7 +848,7 @@ export default function Launch() {
                           <span>· {shot.dur.toFixed(1)}s</span>
                         </div>
                         <div className="max-w-[160px] truncate text-micro text-ink">{shotSummaryLabel(shot)}</div>
-                      </button>
+                      </Press>
                     )
                   })}
                 </div>
@@ -933,7 +920,7 @@ export default function Launch() {
             )}
           </div>
         </div>
-      </main>
+      </Workspace>
     </div>
   )
 }

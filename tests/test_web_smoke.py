@@ -153,8 +153,8 @@ def test_workflow_stepper_tracks_page_and_review_failure_state(tmp_path):
 
             page.goto(f"{base}/new")
             steps = page.locator("[data-workflow-step]")
-            assert steps.count() == 3
-            assert [steps.nth(i).get_attribute("data-workflow-step") for i in range(3)] == ["ingest", "analyze", "review"]
+            assert steps.count() == 4
+            assert [steps.nth(i).get_attribute("data-workflow-step") for i in range(4)] == ["ingest", "analyze", "review", "edit"]
             assert page.locator('[data-workflow-step="ingest"][aria-current="step"]').count() == 1
             assert page.locator("[data-workflow-step][aria-current=step]").count() == 1
             assert page.locator('[data-workflow-step][data-complete="true"]').count() == 0

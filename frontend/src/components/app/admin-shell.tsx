@@ -1,3 +1,4 @@
+import { Workspace } from '@/components/app/instrument'
 import { ArrowLeft, Bot, Building2, ListOrdered, ScrollText, ShieldAlert } from 'lucide-react'
 import { useEffect } from 'react'
 import { useI18n } from '@/i18n'
@@ -34,7 +35,7 @@ export function AdminShell({ page, title, actions, children }: {
               href={`/admin/${p}`}
               aria-current={p === page ? 'page' : undefined}
               className={cn(
-                'admin-sidebar__link inline-flex min-h-11 min-w-11 items-center justify-center gap-2.5 rounded-md px-3 text-body-sm font-medium transition-colors md:justify-start md:rounded-lg',
+                'admin-sidebar__link inline-flex min-h-11 min-w-11 items-center justify-center gap-2.5 rounded-md px-3 text-body-sm font-medium transition-colors md:justify-start md:rounded-md',
                 p === page ? 'admin-sidebar__link--active bg-surface-2 text-ink' : 'text-ink-muted hover:bg-white/5 hover:text-ink',
               )}
             >
@@ -42,19 +43,19 @@ export function AdminShell({ page, title, actions, children }: {
               <span>{T(`admin.${p}`)}</span>
             </a>
           ))}
-          <a href="/" className="inline-flex min-h-11 min-w-11 items-center justify-center gap-2.5 rounded-md px-3 text-body-sm text-ink-muted transition-colors hover:text-ink md:mt-auto md:justify-start md:rounded-lg">
+          <a href="/" className="inline-flex min-h-11 min-w-11 items-center justify-center gap-2.5 rounded-md px-3 text-body-sm text-ink-muted transition-colors hover:text-ink md:mt-auto md:justify-start md:rounded-md">
             <ArrowLeft className="size-4 shrink-0" aria-hidden />
             <span className="max-md:sr-only">{T('admin.backToApp')}</span>
           </a>
         </nav>
       </aside>
       <div className="admin-main min-w-0">
-        <header className="header sticky top-0 z-30 flex min-h-14 flex-wrap items-center gap-3 border-b border-hairline-soft bg-canvas/85 px-4 py-2 backdrop-blur-md md:px-8">
+        <header className="header sticky top-0 z-30 flex min-h-14 flex-wrap items-center gap-3 border-b border-hairline-soft bg-canvas px-4 py-2 md:px-8">
           <h1 className="m-0 min-w-0 flex-1 truncate text-headline font-semibold tracking-[-0.02em]">{title}</h1>
           {actions}
           <LangToggle />
         </header>
-        <main className="admin-content px-4 py-6 md:px-8 md:py-8">{children}</main>
+        <Workspace className="admin-content px-4 py-6 md:px-8 md:py-8">{children}</Workspace>
       </div>
     </div>
   )

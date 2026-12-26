@@ -37,7 +37,7 @@ export default function Empty({
       {icon ? (
         <div
           aria-hidden
-          className="mb-1 flex size-12 items-center justify-center rounded-full bg-foreground/5 text-muted-foreground [&_svg]:size-5"
+          className="mb-1 flex size-12 items-center justify-center rounded-lg bg-foreground/5 text-muted-foreground [&_svg]:size-5"
           data-slot="empty-icon"
         >
           {icon}

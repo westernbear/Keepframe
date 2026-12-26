@@ -60,6 +60,8 @@ from keepframe.session import (
     session_page,
     validate_ui_context,
 )
+from keepframe.session.guidance import advise, review_snapshot
+from keepframe.session.llm import NullClient
 from keepframe.session.store import MAX_HISTORY_BYTES
 from keepframe.session.provider import load_llm_settings
 from keepframe.web.workspace import (
@@ -662,6 +664,16 @@ def make_server(
                 headers=headers,
             )
 
+        def _advise(self, root: Path, scene_id: str, message: str, snapshot: dict):
+            try:
+                client = agent_llm()
+                if isinstance(client, NullClient):
+                    return self.json(503, {"error": "agent_not_configured"})
+                turn = advise(client, root, scene_id, message, snapshot)
+            except Exception as exc:
+                return self._fail(502, exc, _llm_failure_code(exc))
+            return self.json(200, turn.to_json())
+
         def _fail(self, status: int, e: BaseException, code: str = "internal_error") -> None:
             log.warning("request failed (%s): %s", code, describe(e, trace=True))
             self.json(status, {"error": code})
@@ -908,6 +920,8 @@ def make_server(
                     return self.json(400, {"error": "scene is required"})
                 try:
                     root = _safe_render_project(workspace, pid)
+                    if q.get("phase") == ["analyze"] and sid == "s1":
+                        return self.json(200, session_page(root, sid))
                     project = load_project(root)
                     if ver:
                         version = next(item for item in project.versions if item.id == ver and item.scene_file.startswith(f"scenes/{sid}/"))
@@ -1745,6 +1759,18 @@ def make_server(
                     return self.json(404, {"error": "not found"})
                 if meta.get("id") is not None and meta.get("id") != project_id:
                     return self.json(404, {"error": "not found"})
+                phase = data.get("phase")
+                if phase is not None and phase not in ("analyze", "review"):
+                    return self.json(400, {"error": "invalid phase"})
+                if phase == "analyze":
+                    # The first scene does not exist yet. Use its eventual transcript only.
+                    if requested_scene_id != "s1":
+                        return self.json(400, {"error": "invalid analysis scene"})
+                    job = existing_analyze_job(project_id, meta, jobs)
+                    snapshot = {"phase": phase, "status": meta.get("status")}
+                    if job and job.project_id == project_id and job.kind == "analyze":
+                        snapshot.update(status=job.status, stage=job.stage, eta_s=job.eta_s)
+                    return self._advise(root, requested_scene_id, message, snapshot)
                 try:
                     project = load_project(root)
                     scene_id = requested_scene_id
@@ -1759,6 +1785,14 @@ def make_server(
                         raise ValueError("version is not authoritative for this scene")
                 except Exception as e:  # noqa: BLE001 - malformed workspace input
                     return self._fail(400, e, "invalid_request")
+                if phase == "review":
+                    try:
+                        item = next(v for v in versions if v.id == version)
+                        scene = load_scene(root / item.scene_file)
+                        snapshot = review_snapshot(scene, version, data.get("frame"), data.get("element"))
+                    except (ValueError, OSError, KeyError) as exc:
+                        return self._fail(400, exc, "invalid_request")
+                    return self._advise(root, scene_id, message, snapshot)
                 resolved_project_id = project_id
                 resolved_scene_id = scene_id
                 resolved_version = version

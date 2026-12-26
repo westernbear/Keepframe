@@ -1,3 +1,4 @@
+import Input from '@/components/smoothui/input'
 import { ChevronDown } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
@@ -13,7 +14,7 @@ import { createAeCore } from './ae-core'
 import { AGENT_STORAGE_KEYS, Disclosure, card, lock } from './ui'
 
 const INSTALL_COMMAND = '& "C:\\Program Files\\Common Files\\Adobe\\Adobe Desktop Common\\RemoteComponents\\UPI\\UnifiedPluginInstallerAgent\\UnifiedPluginInstallerAgent.exe" /install "$env:USERPROFILE\\Downloads\\keepframe.zxp"'
-const field = 'h-10 min-w-0 flex-1 rounded-lg border border-hairline bg-canvas px-3 font-mono text-caption text-ink outline-none focus-visible:border-brand'
+const field = 'h-10 min-w-0 flex-1 rounded-md border border-hairline bg-surface-1 px-3 text-caption text-ink outline-none focus-visible:border-brand'
 const reason = 'ae-card__reason text-caption text-ink-muted'
 
 /** The After Effects card. `onReady` hands the parent a refresh it awaits after each edit. */
@@ -79,7 +80,7 @@ export function AeCard({ projectId, sceneId, versionId, onReady, onSendState }: 
               <Button instant tone="secondary" size="sm" className="btn--inline self-start" asChild><a href="/ae/keepframe.zxp" download>{T('ae.download')}</a></Button>
               <label htmlFor="ae-install-command" className="text-caption text-ink-muted">{T('ae.installCommand')}</label>
               <div className="ae-card__row flex gap-2">
-                <input id="ae-install-command" className={field} readOnly aria-describedby="ae-install-path-hint" value={INSTALL_COMMAND} />
+                <Input id="ae-install-command" className={field} readOnly aria-describedby="ae-install-path-hint" value={INSTALL_COMMAND} />
                 <Button instant tone="secondary" size="sm" id="ae-install-copy" className="btn--inline h-10" onClick={core.copyInstall}>{T('ae.copy')}</Button>
               </div>
               <p id="ae-install-path-hint" className={lock}>{T('ae.installPathHint')}</p>
@@ -99,7 +100,7 @@ export function AeCard({ projectId, sceneId, versionId, onReady, onSendState }: 
 
         <div id="ae-pairing" className="ae-card__pairing flex flex-col gap-2" data-ai-private>
           <div id="ae-code-field" className="ae-card__row flex items-center gap-2" hidden={!c.pairing || c.codeHidden}>
-            <input id="ae-code" className={cn(field, 'ae-card__code text-body-sm tracking-wider')} readOnly aria-label={T('ae.pairingCode')} value={c.pairing && !c.codeHidden ? c.pairing.code : ''} />
+            <Input id="ae-code" className={cn(field, 'ae-card__code text-body-sm tracking-wider')} readOnly aria-label={T('ae.pairingCode')} value={c.pairing && !c.codeHidden ? c.pairing.code : ''} />
             <Button instant tone="secondary" size="sm" id="ae-code-copy" className="btn--inline h-10" onClick={core.copyCode}>{T('ae.copy')}</Button>
             <span id="ae-countdown" className="font-mono text-caption text-ink-muted tabular-nums" aria-label={T('ae.expiresIn')}>{c.countdown}</span>
           </div>
@@ -171,7 +172,7 @@ export function AeCard({ projectId, sceneId, versionId, onReady, onSendState }: 
       </Disclosure>
 
       <p id="ae-error" className="ae-card__error m-0 text-body-sm" role="status" aria-live="polite" hidden={!c.errorMsg}>{c.errorMsg}</p>
-      <div id="ae-hand-edits" className="ae-card__hand-edits flex flex-col gap-2 rounded-xl bg-warning/10 p-3" hidden={!handJob}>
+      <div id="ae-hand-edits" className="ae-card__hand-edits flex flex-col gap-2 rounded-lg bg-warning/10 p-3" hidden={!handJob}>
         <p id="ae-hand-message" className="m-0 whitespace-pre-line text-body-sm">{handJob ? editMessage(handJob.result) : ''}</p>
         <Button instant tone="secondary" size="sm" id="ae-overwrite" className="btn--inline ae-card__destructive self-start" aria-describedby="ae-overwrite-reason"
           hidden={c.overwriteConfirmed} disabled={c.busy || !connected} onClick={() => { core.overwrite(true); focusLater('ae-overwrite-yes') }}>{T('ae.overwrite')}</Button>

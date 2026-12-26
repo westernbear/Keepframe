@@ -1,10 +1,11 @@
+import Textarea from '@/components/smoothui/textarea'
+import { Press } from '@/components/app/instrument'
 import { BarChart3, ChevronDown, Download, FileText, Lock, Paperclip, PencilLine, Play, ShieldCheck, Wrench, Workflow, X } from 'lucide-react'
 import { motion, useReducedMotion } from 'motion/react'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Reasoning } from '@/components/ai-elements/reasoning'
 import { Markdown } from '@/components/app/markdown'
 import AILoader from '@/components/smoothui/ai-loader'
-import { ShimmeringText } from '@/components/unlumen-ui/shimmering-text'
 import { Button } from '@/components/app/button'
 import { useI18n } from '@/i18n'
 import { toolCallAddsInformation, toolCallLogArgs, toolStatus, verifyChipText, type VerifyChip } from '@/lib/agent-chat'
@@ -30,14 +31,14 @@ function Thinking({ label, steps }: { label: string; steps: string[] }) {
   useLayoutEffect(() => { if (box.current) box.current.scrollTop = box.current.scrollHeight }, [trace])
   return (
     <motion.div className="msg msg--thinking flex flex-col items-start gap-1" data-thinking
-      initial={reduced ? { opacity: 0 } : { opacity: 0, y: 4, filter: 'blur(4px)' }} animate={{ opacity: 1, y: 0, filter: 'blur(0px)' }}
+      initial={reduced ? { opacity: 0 } : { opacity: 0, y: 4 }} animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.24, ease: EASE_OUT }}>
       <div className="msg__label text-micro text-ink-muted">{T('agent.assistant')}</div>
       <div className="flex min-h-8 items-center text-body-sm">
         <AILoader variant="dots" showElapsed srLabel={label} className="gap-2.5 text-caption text-ink-muted"
           label={reduced ? <span className="text-ink">{label}</span>
-            : <motion.span key={label} initial={{ opacity: 0, filter: 'blur(3px)' }} animate={{ opacity: 1, filter: 'blur(0px)' }} transition={{ duration: 0.2 }}>
-                <ShimmeringText text={label} duration={1.6} repeatDelay={0.2} startOnView={false} className="text-body-sm" />
+            : <motion.span key={label} initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.2, ease: EASE_OUT }}>
+                <span className="text-body-sm text-ink">{label}</span>
               </motion.span>} />
       </div>
       {trace && (
@@ -71,9 +72,9 @@ function Choices({ plan, choices, onChoose }: { plan: any; choices: Record<strin
     <div className="agent-choice flex flex-col gap-2 rounded-lg border border-hairline bg-surface-1 p-3">
       {(plan?.conflicts || []).map((c: any) => (
         <fieldset key={c.id} className="m-0 flex flex-col gap-1 border-0 p-0">
-          <legend className="agent-choice__reason mb-1 font-mono text-caption text-ink-muted">{c.reason || c.element}</legend>
+          <legend className="agent-choice__reason mb-1 text-caption text-ink-muted">{c.reason || c.element}</legend>
           {(c.choices || []).map((ch: string) => (
-            <label key={ch} className="inline-flex min-h-9 cursor-pointer items-center gap-2 text-body-sm">
+            <label key={ch} className="inline-flex min-h-11 sm:min-h-9 cursor-pointer items-center gap-2 text-body-sm">
               <input type="radio" name={`agent-${c.id}`} value={ch} checked={choices[c.id] === ch} className="accent-[var(--brand)]"
                 onChange={() => { choices[c.id] = ch; setTick((n) => n + 1) }} />
               <span>{T(`review.editChoice.${ch}`)}</span>
@@ -100,8 +101,8 @@ function ToolCall({ e }: { e: Extract<Entry, { kind: 'tool' }> }) {
         <ChevronDown aria-hidden className="size-3 transition-transform duration-150 group-open/tc:rotate-180" />
       </summary>
       <div className="mt-1 ml-[3px] flex flex-col gap-1 border-l border-hairline pl-3.5 pb-1">
-        <span className="toolcall__name block font-mono text-micro text-ink-muted">{e.name}</span>
-        <div className="toolcall__args font-mono text-micro break-all text-ink-muted">{JSON.stringify(toolCallLogArgs(e.name, e.args) || {}, null, 0)}</div>
+        <span className="toolcall__name block text-micro text-ink-muted">{e.name}</span>
+        <div className="toolcall__args text-micro break-all text-ink-muted">{JSON.stringify(toolCallLogArgs(e.name, e.args) || {}, null, 0)}</div>
         {toolCallAddsInformation(e.result.message, e.reply) && <div className="toolcall__msg whitespace-pre-line text-caption text-ink">{e.result.message}</div>}
       </div>
     </details>
@@ -117,11 +118,11 @@ export function ChatLog({ entries, empty, choices, onChoose, thinking, liveSteps
   // Only entries painted by a live turn arrive; replayed history is simply there.
   const arrive = (e: Entry, node: React.ReactNode) => !e.fresh ? node : (
     <motion.div key={e.id} className="flex flex-col"
-      initial={reduced ? { opacity: 0 } : { opacity: 0, y: e.kind === 'user' ? 8 : 4, filter: 'blur(4px)' }}
-      animate={{ opacity: 1, y: 0, filter: 'blur(0px)' }} transition={{ duration: 0.22, ease: EASE_OUT }}>{node}</motion.div>
+      initial={reduced ? { opacity: 0 } : { opacity: 0, y: e.kind === 'user' ? 8 : 4 }}
+      animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.22, ease: EASE_OUT }}>{node}</motion.div>
   )
   return (
-    <div className="agent-chat__log flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto px-4 pb-4 pt-2" id="agent-log" ref={log}>
+    <div role="log" aria-label={T('agent.title')} className="agent-chat__log flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto px-4 pb-4 pt-2" id="agent-log" ref={log}>
       <p className="agent-empty m-0 text-body-sm text-ink-muted" id="agent-empty" hidden={!empty}>{empty}</p>
       {entries.map((e) => arrive(e, ((): React.ReactNode => {
         if (e.kind === 'user' || e.kind === 'agent') return (
@@ -155,9 +156,26 @@ export function ChatLog({ entries, empty, choices, onChoose, thinking, liveSteps
   )
 }
 
-/** Message box, tools menu (fills a prompt) and the attachment picker. */
-export function Composer({ onSend, sending, attachments, onAttach, onRemoveAttachment }: { onSend: (text: string) => void; sending: boolean;
-  attachments: string[]; onAttach: (files: File[]) => void; onRemoveAttachment: (index: number) => void }) {
+export function AgentPanel({ label, className, children }: { label: string; className: string; children: React.ReactNode }) {
+  const { T } = useI18n()
+  return (
+    <aside aria-label={T('agent.title')} className={cn('agent-chat flex min-w-0 flex-col rounded-lg border border-hairline bg-surface-1', className)}>
+      <div className="agent-chat__head flex min-h-12 shrink-0 items-center justify-between gap-3 border-b border-hairline px-4">
+        <h2 className="m-0 shrink-0 text-body-sm font-semibold">{T('agent.title')}</h2>
+        <span className="agent-chat__meta min-w-0 truncate text-caption text-ink-muted" id="agent-model">{label}</span>
+      </div>
+      {children}
+    </aside>
+  )
+}
+
+type ComposerProps = { onSend: (text: string) => void; sending: boolean; onDraft?: (draft: boolean) => void } & (
+  | { phase: 'analyze' | 'review' }
+  | { phase: 'edit'; attachments: string[]; onAttach: (files: File[]) => void; onRemoveAttachment: (index: number) => void }
+)
+
+export function Composer(props: ComposerProps) {
+  const { onSend, sending, phase, onDraft } = props
   const { T, Tf } = useI18n()
   const input = useRef<HTMLTextAreaElement>(null)
   const toggle = useRef<HTMLButtonElement>(null)
@@ -188,61 +206,67 @@ export function Composer({ onSend, sending, attachments, onAttach, onRemoveAttac
   }
   function send() {
     const text = input.current!.value.trim()
-    if (!text) return
+    if (!text || sending) return
     input.current!.value = ''
+    onDraft?.(false)
     onSend(text)
   }
 
   return (
-    <div className="agent-compose flex flex-col gap-2 border-t border-hairline p-3">
+    <div className="agent-compose flex shrink-0 flex-col gap-2 border-t border-hairline p-3">
       <label className="sr-only" htmlFor="agent-input">{T('agent.inputLabel')}</label>
-      <textarea id="agent-input" ref={input} rows={2} placeholder={T('agent.placeholder')}
+      <Textarea id="agent-input" ref={input} rows={2} placeholder={T(phase === 'edit' ? 'agent.placeholder' : 'guide.input')}
+        onInput={(e) => onDraft?.(!!e.currentTarget.value.trim())}
         className="min-h-16 w-full resize-none rounded-md border border-hairline bg-surface-1 px-3 py-2.5 text-body-sm outline-none placeholder:text-ink-muted focus-visible:border-brand"
-        onKeyDown={(e) => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) send() }} />
-      <p className="agent-compose__context m-0 text-micro text-ink-muted">{T('agent.composeContext')}</p>
+        onKeyDown={(e) => { if (!e.nativeEvent.isComposing && e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); send() } }} />
+      <p className="agent-compose__context m-0 text-micro text-ink-muted">{T(phase === 'edit' ? 'agent.composeContext' : `guide.${phase}`)}</p>
       <div className="agent-compose__row flex items-center gap-2">
-        <div className="agent-tools-menu">
-          <Button tone="secondary" size="sm" ref={toggle} id="agent-tools-toggle" className="btn--inline" aria-haspopup="menu" aria-expanded={Boolean(open)} aria-controls="agent-tools"
-            onClick={() => (open ? closeTools() : openTools())}
-            onKeyDown={(e) => { if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); openTools(e.key === 'ArrowUp' ? TOOLS.length - 1 : 0) } }}>
-            <Workflow className="size-4" aria-hidden />{T('agent.tools')}
-          </Button>
-          <div ref={menu} id="agent-tools" role="menu" aria-labelledby="agent-tools-toggle" popover="manual" hidden={!open}
-            className="agent-tools fixed inset-auto m-0 flex max-h-[calc(100vh-16px)] min-w-44 flex-col gap-0.5 overflow-y-auto rounded-lg border border-hairline bg-surface-2 p-1 shadow-[0_12px_32px_-12px_rgb(0_0_0/0.7)]"
-            style={open ? { left: open.left, bottom: open.bottom } : undefined}
-            onKeyDown={(e) => {
-              const list = items()
-              const index = list.indexOf(document.activeElement as HTMLButtonElement)
-              if (e.key === 'Escape') { e.preventDefault(); closeTools(true) }
-              else if (['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(e.key)) {
-                e.preventDefault()
-                const next = e.key === 'Home' ? 0 : e.key === 'End' ? list.length - 1 : (index + (e.key === 'ArrowDown' ? 1 : -1) + list.length) % list.length
-                list[next].focus()
-              } else if (e.key === 'Tab') closeTools(true)
-            }}>
-            {TOOLS.map(([tool, key, Icon]) => (
-              <button key={tool} type="button" role="menuitem" tabIndex={-1} data-tool={tool}
-                className="tool flex min-h-10 items-center gap-2.5 rounded-sm px-2.5 text-left text-body-sm text-ink hover:bg-surface-3 focus:bg-surface-3 focus:outline-none"
-                onClick={() => { closeTools(); input.current!.value = T(`agent.toolPrompt.${tool}`); input.current!.focus() }}>
-                <Icon className="size-4 text-ink-muted" aria-hidden /><span>{T(key)}</span>
-              </button>
-            ))}
-          </div>
-        </div>
-        <input type="file" id="agent-attach" ref={attach} accept="image/png,image/jpeg,image/svg+xml,.svg,model/gltf-binary,.glb" multiple hidden
-          onChange={(e) => { onAttach([...(e.target.files || [])]); e.target.value = '' }} />
-        <Button tone="secondary" size="sm" id="agent-attach-btn" className="btn--inline" aria-label={T('agent.attachmentFormats')} onClick={() => attach.current?.click()}>
-          <Paperclip className="size-4" aria-hidden />{T('agent.attach')}
-        </Button>
-        <ul id="agent-attach-name" className="m-0 flex min-w-0 list-none flex-wrap gap-1 p-0" aria-label={T('agent.attachmentList')}>
-          {attachments.map((name, i) => (
-            <li key={`${i}-${name}`} className="flex min-w-0 max-w-40 items-center gap-0.5 rounded-sm border border-hairline bg-surface-2 py-0.5 pl-2 pr-0.5 text-micro text-ink-muted">
-              <span className="truncate" title={name}>{i + 1}. {name}</span>
-              <button type="button" className="grid size-6 shrink-0 place-items-center rounded-sm hover:bg-surface-3 focus-visible:outline focus-visible:outline-brand"
-                aria-label={Tf('agent.removeAttachment', { name })} onClick={() => onRemoveAttachment(i)}><X className="size-3.5" aria-hidden /></button>
-            </li>
-          ))}
-        </ul>
+        {props.phase === 'edit' && (
+          <>
+            <div className="agent-tools-menu">
+              <Button tone="secondary" size="sm" ref={toggle} id="agent-tools-toggle" className="btn--inline" aria-haspopup="menu" aria-expanded={Boolean(open)} aria-controls="agent-tools"
+                onClick={() => (open ? closeTools() : openTools())}
+                onKeyDown={(e) => { if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); openTools(e.key === 'ArrowUp' ? TOOLS.length - 1 : 0) } }}>
+                <Workflow className="size-4" aria-hidden />{T('agent.tools')}
+              </Button>
+              <div ref={menu} id="agent-tools" role="menu" aria-labelledby="agent-tools-toggle" popover="manual" hidden={!open}
+                className="agent-tools fixed inset-auto m-0 flex max-h-[calc(100vh-16px)] min-w-44 flex-col gap-0.5 overflow-y-auto rounded-lg border border-hairline bg-surface-1 p-1"
+                style={open ? { left: open.left, bottom: open.bottom } : undefined}
+                onKeyDown={(e) => {
+                  const list = items()
+                  const index = list.indexOf(document.activeElement as HTMLButtonElement)
+                  if (e.key === 'Escape') { e.preventDefault(); closeTools(true) }
+                  else if (['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(e.key)) {
+                    e.preventDefault()
+                    const next = e.key === 'Home' ? 0 : e.key === 'End' ? list.length - 1 : (index + (e.key === 'ArrowDown' ? 1 : -1) + list.length) % list.length
+                    list[next].focus()
+                  } else if (e.key === 'Tab') closeTools(true)
+                }}>
+                {TOOLS.map(([tool, key, Icon]) => (
+                  <Press key={tool} type="button" role="menuitem" tabIndex={-1} data-tool={tool}
+                    className="tool flex min-h-10 items-center gap-2.5 rounded-md px-2.5 text-left text-body-sm text-ink hover:bg-surface-3 focus:bg-surface-3 focus:outline-none"
+                    onClick={() => { closeTools(); input.current!.value = T(`agent.toolPrompt.${tool}`); input.current!.focus() }}>
+                    <Icon className="size-4 text-ink-muted" aria-hidden /><span>{T(key)}</span>
+                  </Press>
+                ))}
+              </div>
+            </div>
+            <input type="file" id="agent-attach" ref={attach} accept="image/png,image/jpeg,image/svg+xml,.svg,model/gltf-binary,.glb" multiple hidden
+              onChange={(e) => { props.onAttach([...(e.target.files || [])]); e.target.value = '' }} />
+            <Button tone="secondary" size="sm" id="agent-attach-btn" className="btn--inline" aria-label={T('agent.attachmentFormats')} onClick={() => attach.current?.click()}>
+              <Paperclip className="size-4" aria-hidden />{T('agent.attach')}
+            </Button>
+            <ul id="agent-attach-name" className="m-0 flex min-w-0 list-none flex-wrap gap-1 p-0" aria-label={T('agent.attachmentList')}>
+              {props.attachments.map((name, i) => (
+                <li key={`${i}-${name}`} className="flex min-w-0 max-w-40 items-center gap-0.5 rounded-sm border border-hairline bg-surface-2 py-0.5 pl-2 pr-0.5 text-micro text-ink-muted">
+                  <span className="truncate" title={name}>{i + 1}. {name}</span>
+                  <Press type="button" className="grid size-6 shrink-0 place-items-center rounded-sm hover:bg-surface-3 focus-visible:outline focus-visible:outline-brand"
+                    aria-label={Tf('agent.removeAttachment', { name })} onClick={() => props.onRemoveAttachment(i)}><X className="size-3.5" aria-hidden /></Press>
+                </li>
+              ))}
+            </ul>
+          </>
+        )}
         <Button tone="primary" size="sm" id="agent-send" className="ml-auto" title="Ctrl+Enter" aria-keyshortcuts="Control+Enter" disabled={sending} onClick={send}>{T('agent.send')}</Button>
       </div>
     </div>

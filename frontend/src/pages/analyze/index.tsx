@@ -1,6 +1,6 @@
-import { Check } from 'lucide-react'
-import { motion } from 'motion/react'
+import { Workspace, Keyframe } from '@/components/app/instrument'
 import { useEffect, useRef, useState } from 'react'
+import { Guidance } from '../agent/guidance'
 import { AppHeader } from '@/components/app/app-header'
 import { Button } from '@/components/app/button'
 import { confirmAction } from '@/components/app/confirm'
@@ -15,7 +15,7 @@ import {
 import { cn } from '@/lib/utils'
 
 const projectIdOf = (params: URLSearchParams) => params.get('job') || params.get('project')
-const card = 'rounded-2xl bg-surface-1 ring-1 ring-inset ring-hairline'
+const card = 'rounded-lg bg-surface-1 ring-1 ring-inset ring-hairline'
 type Job = { id: string; project_id: string; status: string; stage?: string; detail?: string; eta_s?: number; error?: string; cancel_requested?: boolean }
 
 function goToReview(projectId: string) {
@@ -30,6 +30,8 @@ export default function Analyze() {
   const [frames, setFrames] = useState<string[]>([])
   const [job, setJob] = useState<Job | null>(null)
   const [error, setError] = useState(() => projectIdOf(new URLSearchParams(location.search)) ? '' : T('analyze.noProject'))
+  const [asking, setAsking] = useState(false)
+  const [draft, setDraft] = useState(false)
   const booted = useRef(false)
 
   useEffect(() => { document.title = `${T('nav.analyze')} · Keepframe` }, [T])
@@ -75,9 +77,9 @@ export default function Analyze() {
   }, [jobId, finished, T])
 
   useEffect(() => {
-    if (job?.status === 'done') goToReview(job.project_id)
+    if (job?.status === 'done' && !asking && !draft) goToReview(job.project_id)
     if (job?.status === 'error' && job.error === 'cancelled') location.assign('/library') // the project is back to "uploaded"
-  }, [job?.status, job?.error, job?.project_id])
+  }, [job?.status, job?.error, job?.project_id, asking, draft])
 
   async function cancel() {
     if (!job) return
@@ -99,7 +101,7 @@ export default function Analyze() {
       <AppHeader>
         <WorkflowStepper stage={job?.status === 'done' ? 'review' : 'analyze'} projectName={title || undefined} projectStatus={job?.status ?? projectStatus} />
       </AppHeader>
-      <main className="mx-auto grid w-full max-w-[1200px] gap-6 px-4 pt-8 pb-16 md:px-8 md:pt-12 lg:grid-cols-[minmax(0,1fr)_380px] lg:gap-10">
+      <Workspace className="mx-auto grid w-full max-w-[1200px] gap-6 px-4 pt-8 pb-16 md:px-8 md:pt-12 lg:grid-cols-[minmax(0,1fr)_380px] lg:gap-10">
         <section className="flex min-w-0 flex-col gap-4">
           <h1 className="m-0 font-display text-display-md font-medium tracking-[-0.02em]">{T('analyze.running')}</h1>
           <div className={cn(card, 'p-3')} hidden={idle}>
@@ -117,30 +119,20 @@ export default function Analyze() {
             <span>{T('analyze.selectedRange')}</span>
             <span className="font-mono tabular-nums text-ink" data-range-label>{range || '—'}</span>
           </div>
+          {job && <Guidance phase="analyze" progress={stageLabel(job)} project={job.project_id} scene="s1" onBusy={setAsking} onDraft={setDraft} />}
+          {job?.status === 'done' && <Button tone="primary" disabled={asking} onClick={() => goToReview(job.project_id)}>{T('guide.next')}</Button>}
         </section>
 
         <aside className="lg:sticky lg:top-24 lg:self-start">
           <div className={cn(card, 'flex flex-col gap-5 p-5')} aria-busy={!finished && !message}>
             <div className="flex flex-col gap-5" hidden={idle}>
               <Progress value={failed ? null : percent} size="sm" aria-label={T('analyze.running')} className={cn(failed && 'opacity-40')} />
-              <ul className="progress-steps m-0 flex list-none flex-col p-0" data-steps>
+              <ul className="progress-steps relative m-0 flex list-none flex-col p-0 before:absolute before:inset-y-5 before:left-[4.5px] before:w-px before:bg-hairline" data-steps>
                 {Object.keys(STEP_STAGES).map((key) => {
                   const state = failed && stepState(key, stage) === 'active' ? 'error' : stepState(key, stage)
                   return (
                     <li key={key} data-step={key} data-state={state} className={cn('flex min-h-10 items-center gap-3 text-body-sm', `is-${state}`)}>
-                      <span className={cn(
-                        'step-dot relative grid size-5 shrink-0 place-items-center rounded-full transition-colors duration-200',
-                        state === 'done' && 'bg-ink text-black',
-                        state === 'active' && 'bg-brand/20',
-                        state === 'waiting' && 'ring-1 ring-inset ring-hairline',
-                        state === 'error' && 'bg-danger/20',
-                      )}>
-                        {state === 'done' && <Check className="size-3" strokeWidth={3} aria-hidden />}
-                        {state === 'active' && (
-                          <motion.span aria-hidden className="size-2 rounded-full bg-brand" animate={{ opacity: [1, 0.35, 1] }} transition={{ duration: 1.4, repeat: Infinity, ease: 'easeInOut' }} />
-                        )}
-                        {state === 'error' && <span aria-hidden className="size-2 rounded-full bg-danger" />}
-                      </span>
+                      <Keyframe state={state === 'active' ? 'current' : state === 'done' ? 'complete' : state === 'error' ? 'error' : 'upcoming'} />
                       <span className="flex min-w-0 flex-col">
                         <span className={state === 'waiting' ? 'text-ink-muted' : 'text-ink'}>{T(`analyze.step.${key}`)}</span>
                         {key === 'text' && <span className="step-hint text-micro text-ink-muted">{T('analyze.step.textHint')}</span>}
@@ -154,7 +146,7 @@ export default function Analyze() {
                 <span className="max-w-[60%] truncate rounded-md bg-surface-2 px-2 py-0.5 text-micro text-ink" data-stage>{job ? stageLabel(job) : '—'}</span>
               </div>
             </div>
-            <div className="flex flex-col gap-1.5 rounded-xl bg-danger/10 px-4 py-3 text-body-sm text-danger" data-status role="status" hidden={!message}>
+            <div className="flex flex-col gap-1.5 rounded-lg bg-danger/10 px-4 py-3 text-body-sm text-danger" data-status role="status" hidden={!message}>
               <p className="m-0">{message}</p>
               {failed && job?.error && <p className="m-0 text-micro text-ink-muted">{T('analyze.errorCode')} <code className="font-mono">{job.error}</code></p>}
             </div>
@@ -167,7 +159,7 @@ export default function Analyze() {
             <Button tone={idle ? 'primary' : 'secondary'} className="w-full" asChild><a href="/library">{T(idle || finished || cancelling ? 'nav.library' : 'analyze.leave')}</a></Button>
           </div>
         </aside>
-      </main>
+      </Workspace>
     </div>
   )
 }

@@ -1,10 +1,8 @@
-import { Search } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router'
 import {
   CommandDialog, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList,
 } from '@/components/smoothui/command'
-import Kbd from '@/components/smoothui/kbd'
 import { api } from '@/lib/api'
 import { hrefForProject } from '@/lib/library'
 import { useI18n } from '@/i18n'
@@ -14,14 +12,9 @@ const PAGES = [
   { href: '/library', key: 'nav.library' },
   { href: '/new', key: 'nav.new' },
   { href: '/launch', key: 'nav.launch' },
-  { href: '/agent', key: 'nav.agent' },
   { href: '/admin', key: 'admin.manage' },
 ]
 const RECENT = 8
-
-let openMenuFn: (() => void) | null = null
-export const openCommandMenu = () => openMenuFn?.()
-const isMac = () => /Mac|iPhone|iPad/.test(navigator.platform)
 
 /** ⌘K / Ctrl+K: jump to a page or one of the recent projects. Mounted once in the shell. */
 export function CommandMenu() {
@@ -34,9 +27,8 @@ export function CommandMenu() {
     const onKey = (e: KeyboardEvent) => {
       if (e.key.toLowerCase() === 'k' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); setOpen((o) => !o) }
     }
-    openMenuFn = () => setOpen(true)
     window.addEventListener('keydown', onKey)
-    return () => { window.removeEventListener('keydown', onKey); openMenuFn = null }
+    return () => { window.removeEventListener('keydown', onKey) }
   }, [])
 
   useEffect(() => {
@@ -71,22 +63,5 @@ export function CommandMenu() {
         </CommandGroup>
       </CommandList>
     </CommandDialog>
-  )
-}
-
-/** Header trigger, so the palette is findable without knowing the shortcut. */
-export function CommandTrigger() {
-  const { T } = useI18n()
-  return (
-    <button
-      type="button"
-      onClick={openCommandMenu}
-      aria-label={T('shell.command.title')}
-      aria-keyshortcuts="Meta+K Control+K"
-      className="inline-flex h-9 min-w-11 items-center justify-center gap-2 rounded-md px-3 text-body-sm text-ink-muted ring-1 ring-inset ring-hairline transition-colors hover:text-ink hover:ring-white/20"
-    >
-      <Search className="size-4" aria-hidden />
-      <Kbd className="hidden md:inline-flex">{isMac() ? '⌘K' : 'Ctrl K'}</Kbd>
-    </button>
   )
 }

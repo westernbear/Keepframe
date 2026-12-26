@@ -53,8 +53,8 @@ const listStyles = (variant: TabsVariant) =>
   cn(
     "relative flex min-w-0",
     variant === "underline" && "w-full gap-1 border-border border-b",
-    variant === "pill" && "w-fit gap-1 rounded-md bg-foreground/10 p-0.5",
-    variant === "segment" && "w-full gap-0 rounded-lg bg-foreground/10 p-1"
+    variant === "pill" && "w-fit gap-1 rounded-md bg-surface-2 p-0.5",
+    variant === "segment" && "w-full gap-0 rounded-lg bg-surface-2 p-1"
   );
 
 const tabStyles = (variant: TabsVariant) =>
@@ -76,9 +76,9 @@ const indicatorStyles = (variant: TabsVariant, reduceMotion: boolean) =>
       : "transition-[transform,width,height] duration-200 ease-[cubic-bezier(0.23,1,0.32,1)]",
     variant === "underline" && "bg-brand",
     variant === "pill" &&
-      "rounded-sm border border-foreground/15 bg-background shadow-sm dark:bg-foreground/15",
+      "rounded-sm border border-hairline bg-surface-3",
     variant === "segment" &&
-      "rounded-md border border-foreground/15 bg-background shadow-sm dark:bg-foreground/15"
+      "rounded-md border border-hairline bg-surface-3"
   );
 
 /**

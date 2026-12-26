@@ -1,4 +1,6 @@
+import { Workspace, Select } from '@/components/app/instrument'
 import { useEffect, useState } from 'react'
+import { Guidance } from '../agent/guidance'
 import { AppHeader } from '@/components/app/app-header'
 import { Button } from '@/components/app/button'
 import { WorkflowStepper } from '@/components/app/workflow-stepper'
@@ -15,6 +17,7 @@ const select = 'h-9 min-w-0 rounded-md border border-hairline bg-surface-1 px-3 
 
 export default function Review() {
   const { T } = useI18n()
+  const [asking, setAsking] = useState(false)
   const [view, setView] = useState<ReviewView>(() => initialView(location.search))
   const [core] = useState(() => createReviewCore(view, (p) => setView((v) => ({ ...v, ...(typeof p === 'function' ? p(v) : p) }))))
   const st = view.st
@@ -29,20 +32,20 @@ export default function Review() {
   }, [core])
 
   const approve = IS_STATIC_DEMO ? undefined : (
-    <Button tone="primary" size="sm" id="review-approve" hidden={!st} disabled={view.approveBusy} loading={view.approveBusy} onClick={core.approve}>
+    <Button tone="primary" size="sm" id="review-approve" hidden={!st} disabled={view.approveBusy || asking} loading={view.approveBusy} onClick={core.approve}>
       {T(approveLabelKey(st?.status))}
     </Button>
   )
   const context = (
     <div className="flex min-w-0 flex-wrap items-center gap-2" hidden={!view.projectId}>
-      <span id="scene-badge" className="rounded-md bg-surface-1 px-3 py-1.5 font-mono text-caption text-ink-muted">{st ? sceneBadge(view.sceneId, st.scene.frames) : '—'}</span>
-      <select id="scene-select" className={select} aria-label={T('ingest.scenes')} hidden={scenes.length < 2} value={view.sceneId} onChange={(e) => core.switchScene(e.target.value)}>
+      <span id="scene-badge" className="rounded-sm bg-surface-2 px-3 py-1.5 font-mono text-caption text-ink-muted">{st ? sceneBadge(view.sceneId, st.scene.frames) : '—'}</span>
+      <Select disabled={asking} id="scene-select" className={select} aria-label={T('ingest.scenes')} hidden={scenes.length < 2} value={view.sceneId} onChange={(e) => core.switchScene(e.target.value)}>
         {scenes.map((s: any) => <option key={s.id} value={s.id}>{sceneOptionLabel(s)}</option>)}
-      </select>
+      </Select>
       <span id="scene-meta" className="hidden text-caption text-ink-muted xl:inline" aria-live="polite">{st ? sceneMeta(scenes, st.project.links, view.sceneId) : ''}</span>
-      <select id="version-select" className={cn(select, 'max-w-[220px]')} aria-label={T('review.version')} value={view.versionId || ''} onChange={(e) => core.refreshState(e.target.value)}>
+      <Select disabled={asking} id="version-select" className={cn(select, 'max-w-[220px]')} aria-label={T('review.version')} value={view.versionId || ''} onChange={(e) => core.refreshState(e.target.value)}>
         {(st?.project.versions || []).map((v: any) => <option key={v.id} value={v.id}>{versionLabel(v)}</option>)}
-      </select>
+      </Select>
     </div>
   )
 
@@ -64,7 +67,7 @@ export default function Review() {
         )}
       </AppHeader>
 
-      <main
+      <Workspace
         id="review-root"
         aria-busy={view.loading ? 'true' : 'false'}
         className={cn('review-layout mx-auto w-full max-w-[1600px] px-4 pt-5 pb-12 md:px-6', view.loading && 'is-loading', !view.projectId && 'is-empty')}
@@ -77,22 +80,27 @@ export default function Review() {
         <div className={cn('flex flex-col gap-4', !view.projectId && 'hidden')}>
           <div id="review-loading" className="review-loading flex items-center gap-3 text-caption text-ink-muted" aria-live="polite" hidden={!view.loading}>
             <span id="review-loading-msg">{view.loading?.msg}</span>
-            <div id="review-progress" className="review-loading__bar h-1 max-w-xs flex-1 overflow-hidden rounded-full bg-surface-2" role="progressbar"
+            <div id="review-progress" className="review-loading__bar h-1 max-w-xs flex-1 overflow-hidden rounded-xs bg-surface-2" role="progressbar"
               aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct} aria-labelledby="review-loading-msg">
               <div id="review-progress-fill" className="review-loading__fill h-full origin-left bg-brand transition-transform duration-300" style={{ transform: `scaleX(${pct / 100})` }} />
             </div>
             <span id="review-progress-pct" className="tabular-nums">{pct}%</span>
           </div>
 
-          <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_360px]">
+          <div className={cn('grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_360px]',
+            !IS_STATIC_DEMO && st && 'xl:grid-cols-[320px_minmax(0,1fr)_340px] 2xl:grid-cols-[360px_minmax(0,1fr)_360px]')}>
             <div className="review-workspace flex min-w-0 flex-col gap-4">
               <Viewer view={view} core={core} />
               <Timeline st={st} frame={view.frame} selectedId={view.selectedId} filter={view.filter} core={core} />
             </div>
             <Inspector view={view} core={core} />
+            {!IS_STATIC_DEMO && st && view.projectId && (
+              <Guidance key={view.sceneId} phase="review" project={view.projectId} scene={view.sceneId}
+                version={view.versionId} frame={view.frame} element={view.selectedId} onBusy={setAsking} />
+            )}
           </div>
         </div>
-      </main>
+      </Workspace>
     </div>
   )
 }
