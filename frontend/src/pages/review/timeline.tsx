@@ -17,7 +17,7 @@ const Tracks = memo(function Tracks({ st, selectedId, filter, core }: { st: any;
       {(st.scene.elements || []).map((item: any) => {
         return (
           <div key={item.id} data-id={item.id} hidden={!matchesElementFilter(filter, item.id, elementLabel(item))}
-            className={cn('track flex h-8 cursor-pointer items-center border-b border-hairline-soft last:border-0', item.id === selectedId ? 'track--selected bg-white/5' : 'hover:bg-white/[0.03]')}
+            className={cn('track state-transition flex h-11 sm:h-8 cursor-pointer items-center border-b border-hairline-soft last:border-0', item.id === selectedId ? 'track--selected bg-surface-3' : 'hover:bg-white/[0.03]')}
             onClick={() => core.selectElement(item.id)}>
             <div className="track__label w-(--gutter) shrink-0 truncate px-3 text-micro text-ink-muted"><span className="font-mono text-ink">{item.id}</span> · {T(`review.kind.${item.kind}`)}</div>
             <div className="track__lane relative h-full flex-1"
@@ -39,10 +39,10 @@ export function Timeline({ st, frame, selectedId, filter, core }: { st: any; fra
   const frames = st?.scene.frames || 1
   const pct = playheadPct(frame, frames)
   return (
-    <div className={cn('timeline overflow-hidden rounded-xl bg-surface-1 ring-1 ring-inset ring-hairline', GUTTER)}>
+    <div className={cn('timeline overflow-hidden rounded-lg bg-surface-1 ring-1 ring-inset ring-hairline', GUTTER)}>
       <div className="timeline__ruler flex h-[72px] items-stretch overflow-hidden border-b border-hairline-soft">
         <div className="timeline__labels flex w-(--gutter) shrink-0 items-center px-3 text-caption font-medium text-ink-muted">{T('review.tracks')}</div>
-        <svg id="timeline-svg" className="h-full flex-1 cursor-pointer" role="slider" tabIndex={0} aria-label="timeline"
+        <svg id="timeline-svg" className="h-full flex-1 cursor-pointer" role="slider" tabIndex={0} aria-label={T('review.tracks')}
           aria-valuemin={0} aria-valuemax={st ? frames - 1 : 0} aria-valuenow={frame}
           onClick={(e) => st && core.setFrame(frameAtX(e.clientX, e.currentTarget.getBoundingClientRect(), frames), true)}>
           {st && rulerLabels(frames).map((l) => (

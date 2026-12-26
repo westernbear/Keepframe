@@ -61,7 +61,7 @@ export default function AdminTenants() {
           </div>
           <div className="overflow-x-auto">
             <div className="min-w-[620px]">
-              <div className={cn(cols, 'admin-table-head border-b border-hairline-soft px-4 py-2.5 text-micro font-semibold tracking-wide text-ink-muted uppercase')}>
+              <div className={cn(cols, 'admin-table-head border-b border-hairline-soft px-4 py-2.5 text-micro font-semibold text-ink-muted')}>
                 <div>{T('admin.table.organization')}</div><div>{T('admin.table.members')}</div><div>{T('admin.table.usage')}</div><div className="text-right">{T('admin.table.status')}</div>
               </div>
               <div className="admin-table-scroll flex flex-col p-1.5" id="tenant-rows">
@@ -69,7 +69,7 @@ export default function AdminTenants() {
                   const over = isOverQuota(t)
                   return (
                     <div key={t.id} role="button" aria-label={t.name} {...rowKeys(() => select(t))}
-                      className={cn(cols, 'admin-table-row state-transition cursor-pointer rounded-xl px-2.5 py-3 text-body-sm outline-none focus-visible:ring-2 focus-visible:ring-brand', selected?.id === t.id ? 'admin-table-row--selected bg-white/[0.06]' : 'hover:bg-white/[0.03]')}>
+                      className={cn(cols, 'admin-table-row state-transition cursor-pointer rounded-lg px-2.5 py-3 text-body-sm outline-none focus-visible:ring-2 focus-visible:ring-brand', selected?.id === t.id ? 'admin-table-row--selected bg-white/[0.06]' : 'hover:bg-white/[0.03]')}>
                       <div className="min-w-0"><div className="tenant-name truncate font-medium">{t.name}</div><div className="tenant-id truncate font-mono text-micro text-ink-muted">{t.id}</div></div>
                       <div className="tabular-nums">{t.members}</div>
                       <div className="flex flex-col gap-1.5">
@@ -77,7 +77,7 @@ export default function AdminTenants() {
                           {Tf('admin.usage.minutes', { n: t.analyze_min })} <span className="text-ink-muted">/ {Tf('admin.usage.minutes', { n: t.analyze_quota_min })}</span>
                           {t.render_min ? <span className="text-ink-muted"> · {Tf('admin.usage.render', { n: t.render_min })}</span> : null}
                         </div>
-                        <div className="h-1.5 overflow-hidden rounded-full bg-surface-3"><div className={cn('h-full rounded-full', over ? 'bg-danger' : 'bg-brand')} style={{ width: `${quotaPct(t)}%` }} /></div>
+                        <div className="h-1.5 overflow-hidden rounded-xs bg-surface-3"><div className={cn('h-full rounded-xs', over ? 'bg-danger' : 'bg-brand')} style={{ width: `${quotaPct(t)}%` }} /></div>
                       </div>
                       <div className="text-right">
                         <span className={cn('inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-micro font-medium', isTenantWarn(t) ? 'bg-warning/10 text-warning' : 'bg-success/10 text-success')}>
@@ -92,15 +92,15 @@ export default function AdminTenants() {
           </div>
         </section>
 
-        <aside className={cn(panel, 'inspector-panel flex flex-col gap-6 p-5')}>
+        <aside key={selected?.id} className={cn(panel, 'inspector-panel flex flex-col gap-6 p-5')}>
           <div>
-            <span className="mb-3 grid size-11 place-items-center rounded-xl bg-surface-2 text-ink-muted"><Building2 className="size-5" aria-hidden /></span>
+            <span className="mb-3 grid size-11 place-items-center rounded-lg bg-surface-2 text-ink-muted"><Building2 className="size-5" aria-hidden /></span>
             <h2 id="inspector-name" className="m-0 text-headline font-semibold">{selected?.name || '—'}</h2>
             <div id="inspector-meta" className="mt-1.5 font-mono text-micro text-ink-muted">{selected ? `${selected.id} · ${selected.created}` : '—'}</div>
           </div>
           <div className="flex flex-col gap-2">
             <div className={sectionLabel}>{T('admin.roles.title')}</div>
-            <div className="role-box flex flex-col rounded-xl bg-surface-2/60 px-3.5 py-1" id="role-box">
+            <div className="role-box flex flex-col rounded-lg bg-surface-2/60 px-3.5 py-1" id="role-box">
               {(counts.length ? counts : [[T('admin.members.zero'), 0]] as [string, number][]).map(([role, n]) => (
                 <div key={role} className="role-row flex justify-between border-b border-hairline-soft py-2 text-body-sm last:border-0">
                   <span className="text-ink-muted">{counts.length ? roleLabel(role) : role}</span><span className="tabular-nums">{n}</span>

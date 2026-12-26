@@ -53,7 +53,7 @@ export default function AdminQueue() {
                   const exhausted = retriesExhausted(j, retryCap)
                   return (
                     <tr key={j.id} aria-label={`${j.id} ${j.target}`} {...rowKeys(() => setSelected(j))}
-                      className={cn('state-transition cursor-pointer border-b border-hairline-soft outline-none last:border-0 focus-visible:bg-white/[0.06]', selected?.id === j.id ? 'row-selected bg-white/[0.06]' : 'hover:bg-white/[0.03]', quarantined && 'row-dimmed opacity-60')}>
+                      className={cn('state-transition cursor-pointer border-b border-hairline-soft outline-none last:border-0 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand', selected?.id === j.id ? 'row-selected bg-white/[0.06]' : 'hover:bg-white/[0.03]', quarantined && 'row-dimmed opacity-60')}>
                       <td className={cn(td, 'font-mono text-caption text-ink-muted')}>{j.id}</td>
                       <td className={td}>{j.tenant}</td>
                       <td className={cn(td, 'font-mono text-caption text-ink-muted')}>{j.kind}</td>
@@ -74,19 +74,19 @@ export default function AdminQueue() {
           </div>
         </section>
 
-        <aside className={cn(panel, 'job-drawer flex flex-col gap-5 p-5')}>
+        <aside key={selected?.id} className={cn(panel, 'job-drawer flex flex-col gap-5 p-5')}>
           <div>
             <div id="drawer-id" className="mb-1 font-mono text-micro text-ink-muted">{selected?.id || '—'}</div>
             <h3 id="drawer-target" className="m-0 text-headline font-semibold">{selected?.target || '—'}</h3>
           </div>
           <div className="flex flex-col gap-2">
             <div className={sectionLabel}>{T('admin.queue.failureReason')}</div>
-            <div id="drawer-error" className={cn('error-box rounded-xl p-3 text-body-sm', fail ? 'bg-danger/10 text-danger' : 'bg-surface-2 text-ink-muted')}>{fail ? (selected!.error || T('admin.queue.failedDefault')) : '—'}</div>
+            <div id="drawer-error" className={cn('error-box rounded-lg p-3 text-body-sm', fail ? 'bg-danger/10 text-danger' : 'bg-surface-2 text-ink-muted')}>{fail ? (selected!.error || T('admin.queue.failedDefault')) : '—'}</div>
           </div>
           <div className="grid grid-cols-2 gap-3">
-            <div className="rounded-xl bg-surface-2/60 p-3"><div className="text-micro text-ink-muted">{T('admin.queue.retries')}</div>
+            <div className="rounded-lg bg-surface-2/60 p-3"><div className="text-micro text-ink-muted">{T('admin.queue.retries')}</div>
               <div id="drawer-retries" className={cn('text-headline font-semibold tabular-nums', fail && retriesExhausted(selected!, retryCap) && 'retry--exhausted text-danger')}>{fail ? retryLabel(selected!, retryCap) : '—'}</div></div>
-            <div className="rounded-xl bg-surface-2/60 p-3"><div className="text-micro text-ink-muted">{T('admin.queue.priority')}</div><div className="text-headline font-semibold">{T('admin.queue.priorityDefault')}</div></div>
+            <div className="rounded-lg bg-surface-2/60 p-3"><div className="text-micro text-ink-muted">{T('admin.queue.priority')}</div><div className="text-headline font-semibold">{T('admin.queue.priorityDefault')}</div></div>
           </div>
           <p id="drawer-policy" className="m-0 text-body-sm text-ink-muted italic">{fail ? `"${T('admin.policy')}"` : ''}</p>
         </aside>

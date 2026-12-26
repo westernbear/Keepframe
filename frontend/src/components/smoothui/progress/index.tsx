@@ -106,7 +106,7 @@ export const ProgressTrack = ({
 }: ProgressTrackProps) => (
   <ProgressPrimitive.Track
     className={cn(
-      "relative w-full min-w-0 overflow-hidden rounded-full bg-foreground/40",
+      "relative w-full min-w-0 overflow-hidden rounded-xs bg-foreground/40",
       TRACK_SIZE[size],
       className
     )}
@@ -168,7 +168,7 @@ export const ProgressIndicator = ({
   return (
     <ProgressPrimitive.Indicator
       className={cn(
-        "block h-full rounded-full bg-brand",
+        "block h-full rounded-xs bg-brand",
         isLooping && LOOP_CLASS,
         className
       )}

@@ -1,3 +1,4 @@
+import { Select } from '@/components/app/instrument'
 import { useEffect, useRef, useState } from 'react'
 import { Button } from '@/components/app/button'
 import { useI18n } from '@/i18n'
@@ -9,7 +10,7 @@ import {
 import { cn } from '@/lib/utils'
 import { AGENT_STORAGE_KEYS, Disclosure, card } from './ui'
 
-const select = 'h-10 rounded-lg border border-hairline bg-canvas px-3 text-body-sm text-ink outline-none focus-visible:border-brand disabled:opacity-60'
+const select = 'h-10 rounded-md border border-hairline bg-surface-1 px-3 text-body-sm text-ink outline-none focus-visible:border-brand disabled:opacity-60'
 
 /** Render-plan state of the agent page: the selected payload, every plan seen, polling while one runs. */
 export function useRenderCard({ projectId, sceneId, getVersion, setBanner }: { projectId: string | null; sceneId: string; getVersion: () => string | null; setBanner: (m: string, e?: boolean) => void }) {
@@ -103,29 +104,29 @@ export function RenderCard({ r, projectId, reviewStatus, ae }: { r: RenderCardSt
       <Disclosure id="render-card" storageKey={AGENT_STORAGE_KEYS.renderCardOpen} defaultOpen titleKey="agent.renderTitle"
         status={
           <span id="render-status" role="status" aria-live="polite" hidden={!v.hasPlan} title={v.statusTitle}
-            className={cn('render-card__status rounded-md px-2.5 py-1 font-mono text-micro',
+            className={cn('render-card__status rounded-sm px-2.5 py-1 text-micro',
               v.tone === 'failed' ? 'render-card__status--failed bg-danger/10 text-danger' : v.tone === 'active' ? 'render-card__status--active bg-brand/10 text-brand-soft' : 'bg-surface-2 text-ink-muted')}>
             {v.statusText}
           </span>
         }>
         <div className="render-card__setup flex flex-wrap items-end gap-2">
           <label className="flex flex-col gap-1 text-caption text-ink-muted" hidden={toAe}>{T('agent.renderMode')}
-            <select id="render-mode" className={select} value={r.mode} onChange={(e) => r.setMode(e.target.value)}>
+            <Select id="render-mode" className={select} value={r.mode} onChange={(e) => r.setMode(e.target.value)}>
               <option value="preview">{T('agent.renderPreview')}</option>
               <option value="final">{T('agent.renderFinal')}</option>
-            </select>
+            </Select>
           </label>
           <label className="flex flex-col gap-1 text-caption text-ink-muted">{T('agent.renderBackend')}
-            <select id="render-backend" className={select} value={r.backend} onChange={(e) => r.setBackend(e.target.value)}>
+            <Select id="render-backend" className={select} value={r.backend} onChange={(e) => r.setBackend(e.target.value)}>
               <option value="native">{T('agent.renderNative')}</option>
               <option value="lottie">Lottie</option>
               <option value="ae">After Effects</option>
-            </select>
+            </Select>
           </label>
           <label id="render-plan-field" className="flex min-w-0 flex-col gap-1 text-caption text-ink-muted" hidden={toAe || r.plans.length <= 1}>{T('agent.renderPlan')}
-            <select id="render-plan-selector" className={cn(select, 'max-w-[260px]')} disabled={controls.selectorDisabled} value={r.payload?.plan?.id || ''} onChange={(e) => r.choose(e.target.value)}>
+            <Select id="render-plan-selector" className={cn(select, 'max-w-[260px]')} disabled={controls.selectorDisabled} value={r.payload?.plan?.id || ''} onChange={(e) => r.choose(e.target.value)}>
               {r.plans.map((p) => <option key={p.plan.id} value={p.plan.id}>{planOptionLabel(p)}</option>)}
-            </select>
+            </Select>
           </label>
           {toAe
             ? <Button tone="primary" size="sm" className="h-10" id="render-ae-send" disabled={!ae || ae.disabled} onClick={() => ae?.send()}>{T('ae.send')}</Button>
@@ -137,7 +138,7 @@ export function RenderCard({ r, projectId, reviewStatus, ae }: { r: RenderCardSt
           </p>
         )}
         <div className="render-card__facts text-caption" id="render-output-field" hidden={!v.showOutputs}>
-          <div className="flex gap-2"><span className="text-ink-muted">{T('agent.renderOutputs')}</span><strong id="render-outputs" className="font-mono font-medium">{v.outputs.join(', ')}</strong></div>
+          <div className="flex gap-2"><span className="text-ink-muted">{T('agent.renderOutputs')}</span><strong id="render-outputs" className="font-medium">{v.outputs.join(', ')}</strong></div>
         </div>
         <div id="render-live-status" className="render-card__live-status flex flex-col gap-2" role="status" aria-live="polite" aria-atomic="true">
           <div className="render-card__facts text-caption" id="render-reason-field" hidden={!v.showReason}>
@@ -147,7 +148,7 @@ export function RenderCard({ r, projectId, reviewStatus, ae }: { r: RenderCardSt
             {warnings.map((w, i) => <li key={i}>{w}</li>)}
           </ul>
           <div id="render-artifacts" className="render-artifacts flex flex-wrap gap-2" aria-label={T('agent.renderArtifacts')} hidden={!links.length}>
-            {links.map((l) => <a key={l.href} href={l.href} rel="noopener" className="rounded-md bg-surface-2 px-3 py-1.5 text-caption text-brand-soft hover:bg-surface-3">{l.label}</a>)}
+            {links.map((l) => <a key={l.href} href={l.href} rel="noopener" className="state-transition inline-flex min-h-11 sm:min-h-9 items-center rounded-md border border-hairline bg-surface-2 px-3 text-caption text-ink hover:bg-surface-3">{l.label}</a>)}
           </div>
         </div>
         <div className="render-card__actions" id="render-approval" hidden={!v.awaitsApproval}>

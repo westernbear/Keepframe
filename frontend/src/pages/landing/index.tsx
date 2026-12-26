@@ -1,3 +1,4 @@
+import { Workspace } from '@/components/app/instrument'
 import { ArrowRight } from 'lucide-react'
 import { Link } from 'react-router'
 import { AppHeader, Brand } from '@/components/app/app-header'
@@ -10,6 +11,7 @@ const STEPS = [
   { title: 'uploadTitle', body: 'uploadBody' },
   { title: 'analyzeTitle', body: 'analyzeBody' },
   { title: 'reviewTitle', body: 'reviewBody' },
+  { title: 'editTitle', body: 'editBody' },
 ]
 
 export default function Landing() {
@@ -18,7 +20,7 @@ export default function Landing() {
   return (
     <div className="land min-h-dvh">
       <AppHeader />
-      <main>
+      <Workspace>
         <section className="land-hero pt-12 pb-20 md:pt-20 md:pb-28">
           <div className={`${wrap} grid items-center gap-12 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]`}>
             <div className="flex flex-col gap-6">
@@ -31,9 +33,9 @@ export default function Landing() {
                   <Link to="/new" className="land-cta">{T('nav.new')}<ArrowRight className="size-4" aria-hidden /></Link>
                 </Button>
                 <Button tone="secondary" size="lg" asChild>
-                  <Link to="/launch" className="land-cta">{T('nav.launch')}</Link>
+                  <Link to="/library" className="land-cta">{T('nav.library')}</Link>
                 </Button>
-                <Button tone="secondary" size="lg" asChild>
+                <Button tone="ghost" size="lg" asChild>
                   <a href="/demo" className="land-cta">{T('nav.demo')}</a>
                 </Button>
               </div>
@@ -46,7 +48,7 @@ export default function Landing() {
           <div className={wrap}>
             <h2 className="land-section__title m-0 mb-10 font-display text-display-md font-medium tracking-[-0.02em]">{T('landing.howTitle')}</h2>
             {/* one flow, drawn as a track: each stage starts at a keyframe on the same line */}
-            <ol className="land-track m-0 grid list-none gap-y-8 p-0 md:grid-cols-3">
+            <ol className="land-track m-0 grid list-none gap-y-8 p-0 md:grid-cols-4">
               {STEPS.map((s, i) => (
                 <li key={s.title} className="relative border-t border-hairline pt-6 md:pr-8">
                   <span aria-hidden className={cn('absolute -top-[5px] left-0 size-2.5 rotate-45 border', i === 0 ? 'border-brand bg-brand' : 'border-ink-muted bg-canvas')} />
@@ -68,15 +70,16 @@ export default function Landing() {
             </ul>
           </div>
         </section>
-      </main>
+      </Workspace>
 
       <footer className="land-footer border-t border-hairline-soft py-10">
         <div className={`${wrap} flex flex-wrap items-center justify-between gap-4`}>
           <Brand />
-          <nav className="land-footer__links flex flex-wrap gap-5 text-body-sm text-ink-muted">
+          <nav className="land-footer__links flex [&_a]:inline-flex [&_a]:min-h-11 [&_a]:items-center flex-wrap gap-5 text-body-sm text-ink-muted">
             <Link to="/library" className="hover:text-ink">{T('nav.library')}</Link>
             <a href="/demo" className="hover:text-ink">{T('nav.demo')}</a>
-            <Link to="/new" className="hover:text-ink">{T('nav.new')}</Link>
+            <Link to="/launch" className="hover:text-ink">{T('nav.launch')}</Link>
+            <a href="/admin" className="hover:text-ink">{T('admin.manage')}</a>
           </nav>
         </div>
       </footer>

@@ -1,10 +1,11 @@
-export const STEPS = ['ingest', 'analyze', 'review'] as const
+export const STEPS = ['ingest', 'analyze', 'review', 'edit'] as const
 export type Stage = (typeof STEPS)[number]
 
 /** How many leading steps are complete, given the page's stage and the project's status. */
 export function completedCount(current: Stage | null, projectStatus: string) {
+  if (current === 'edit') return projectStatus === 'approved' ? 3 : 0
   if (current === 'review') return ['review', 'approved'].includes(projectStatus) ? 2 : 0
-  if (current === 'analyze') return ['uploaded', 'analyzing', 'review', 'approved'].includes(projectStatus) ? 1 : 0
+  if (current === 'analyze') return ['uploaded', 'queued', 'running', 'analyzing', 'review', 'approved'].includes(projectStatus) ? 1 : 0
   return 0
 }
 

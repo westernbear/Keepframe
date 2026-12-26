@@ -1,3 +1,5 @@
+import Input from '@/components/smoothui/input'
+import { Workspace, Press } from '@/components/app/instrument'
 import { Film, Play, Upload, X } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router'
@@ -16,8 +18,8 @@ import {
 import { cn } from '@/lib/utils'
 
 const ESTIMATE_DEBOUNCE_MS = 200 // typing a frame number sends one estimate, not one per digit
-const card = 'rounded-2xl bg-surface-1 ring-1 ring-inset ring-hairline'
-const numInput = 'h-11 w-20 rounded-lg border border-hairline bg-canvas px-2 text-center font-mono text-body-sm tabular-nums outline-none focus-visible:border-brand'
+const card = 'rounded-lg bg-surface-1 ring-1 ring-inset ring-hairline'
+const numInput = 'h-11 w-20 rounded-md border border-hairline bg-surface-1 px-2 text-center font-mono text-body-sm tabular-nums outline-none focus-visible:border-brand'
 
 type Project = { id: string; title?: string; status?: string; video?: any; range?: [number, number]; mode?: string; reference?: string }
 
@@ -158,7 +160,7 @@ export default function Ingest() {
       <AppHeader>
         <WorkflowStepper stage="ingest" projectName={project ? project.title || project.id : undefined} projectStatus={project?.status || ''} />
       </AppHeader>
-      <main className="mx-auto grid w-full max-w-[1200px] gap-6 px-4 pt-8 pb-16 md:px-8 md:pt-12 lg:grid-cols-[minmax(0,1fr)_340px] lg:gap-10">
+      <Workspace className="mx-auto grid w-full max-w-[1200px] gap-6 px-4 pt-8 pb-16 md:px-8 md:pt-12 lg:grid-cols-[minmax(0,1fr)_340px] lg:gap-10">
         <section className="flex min-w-0 flex-col gap-6">
           <div>
             <h1 className="m-0 font-display text-display-md font-medium tracking-[-0.02em]">{T('ingest.title')}</h1>
@@ -168,7 +170,7 @@ export default function Ingest() {
           <input ref={fileInput} type="file" accept="video/*" hidden data-file-input onChange={(e) => handleFile(e.target.files?.[0])} />
 
           {!project && !pending && (
-            <button
+            <Press
               type="button"
               data-dropzone
               onClick={() => fileInput.current?.click()}
@@ -176,14 +178,14 @@ export default function Ingest() {
               onDragLeave={() => setDrag(false)}
               onDrop={(e) => { e.preventDefault(); setDrag(false); handleFile(e.dataTransfer?.files[0]) }}
               className={cn(
-                'state-transition flex min-h-56 flex-col items-center justify-center gap-3 rounded-2xl border-2 border-dashed px-6 text-center',
+                'state-transition flex min-h-56 flex-col items-center justify-center gap-3 rounded-lg border-2 border-dashed px-6 text-center',
                 drag ? 'border-brand bg-brand/5' : 'border-hairline bg-surface-1/40 hover:border-ink-muted/40 hover:bg-surface-1',
               )}
             >
               <span className="grid size-12 place-items-center rounded-md bg-surface-2 text-ink"><Upload className="size-5" aria-hidden /></span>
               <span className="text-body-lg font-medium">{T('ingest.pickFile')}</span>
               <span className="text-caption text-ink-muted">{T('ingest.dropHint')}</span>
-            </button>
+            </Press>
           )}
 
           {/* stays mounted (hidden) like the legacy markup: scripts and tests read [data-video-name] before a project exists */}
@@ -196,13 +198,13 @@ export default function Ingest() {
               <div className="truncate font-medium" data-video-name>{project ? project.title || project.id : pending}</div>
               <div className="mt-0.5 truncate font-mono text-micro text-ink-muted" data-video-meta>{project ? videoMeta(project.video || {}, fps) : T('ingest.uploading')}</div>
             </div>
-            <button type="button" aria-label={T('ingest.removeVideo')} data-remove-video onClick={() => { reset(); setError('') }}
+            <Press type="button" aria-label={T('ingest.removeVideo')} data-remove-video onClick={() => { reset(); setError('') }}
               className="state-transition grid size-11 shrink-0 place-items-center rounded-md text-ink-muted hover:bg-white/5 hover:text-ink">
               <X className="size-4" aria-hidden />
-            </button>
+            </Press>
           </div>
 
-          {error && <p className="m-0 rounded-xl bg-danger/10 px-4 py-3 text-body-sm text-danger" data-error role="status">{error}</p>}
+          {error && <p className="m-0 rounded-lg bg-danger/10 px-4 py-3 text-body-sm text-danger" data-error role="status">{error}</p>}
 
           {project && (
             <div className={cn(card, 'flex flex-col gap-5 p-4 md:p-5')} data-editor>
@@ -254,11 +256,11 @@ export default function Ingest() {
                 <span className="mr-1 text-body-sm font-medium">{T('ingest.rangeLabel')}</span>
                 <label className="inline-flex items-center gap-2 text-caption text-ink-muted">
                   {T('ingest.startFrame')}
-                  <input className={numInput} type="number" min={0} max={last} value={start} data-start onChange={(e) => changeWindow({ start: e.target.value })} />
+                  <Input className={numInput} type="number" min={0} max={last} value={start} data-start onChange={(e) => changeWindow({ start: e.target.value })} />
                 </label>
                 <label className="inline-flex items-center gap-2 text-caption text-ink-muted">
                   {T('ingest.endFrame')}
-                  <input className={numInput} type="number" min={0} max={last} value={end} data-end onChange={(e) => changeWindow({ end: e.target.value })} />
+                  <Input className={numInput} type="number" min={0} max={last} value={end} data-end onChange={(e) => changeWindow({ end: e.target.value })} />
                 </label>
               </div>
 
@@ -275,7 +277,7 @@ export default function Ingest() {
                         {row.value !== undefined && (
                           <label className="inline-flex items-center gap-2 text-ink-muted">
                             {row.transition} · {T('ingest.boundaryFrame')}
-                            <input className={numInput} type="number" min={row.min} max={row.max} defaultValue={row.value} data-boundary-index={i}
+                            <Input className={numInput} type="number" min={row.min} max={row.max} defaultValue={row.value} data-boundary-index={i}
                               aria-label={row.ariaLabel} onBlur={(e) => commitBoundary(i, e.target.value)}
                               onKeyDown={(e) => e.key === 'Enter' && commitBoundary(i, e.currentTarget.value)} />
                           </label>
@@ -287,7 +289,7 @@ export default function Ingest() {
               )}
 
               {hasWarnings && (
-                <label className="short-scene-confirm inline-flex min-h-11 cursor-pointer items-center gap-2.5 rounded-xl bg-warning/10 px-3 text-body-sm text-warning" data-short-confirm>
+                <label className="short-scene-confirm inline-flex min-h-11 cursor-pointer items-center gap-2.5 rounded-lg bg-warning/10 px-3 text-body-sm text-warning" data-short-confirm>
                   <Checkbox checked={shortAck} onCheckedChange={setShortAck} />
                   {T('ingest.shortConfirm')}
                 </label>
@@ -313,7 +315,7 @@ export default function Ingest() {
             </dl>
             {text && <p className="m-0 text-micro leading-relaxed text-ink-muted" data-est-note>{text.note}</p>}
 
-            <div className="flex flex-col gap-3 rounded-xl bg-surface-2 p-3.5 text-body-sm" data-full-confirm hidden={stale || !gate?.needsConfirm}>
+            <div className="flex flex-col gap-3 rounded-lg bg-surface-2 p-3.5 text-body-sm" data-full-confirm hidden={stale || !gate?.needsConfirm}>
               <p className="m-0" data-confirm-copy>{gate?.confirmCopy}</p>
               <Button tone="secondary" size="sm" className="self-start" data-confirm-btn onClick={() => setFullConfirmed(true)}>{T('ingest.confirmGo')}</Button>
             </div>
@@ -326,7 +328,7 @@ export default function Ingest() {
             </div>
           </div>
         </aside>
-      </main>
+      </Workspace>
     </div>
   )
 }

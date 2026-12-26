@@ -1,3 +1,6 @@
+import Textarea from '@/components/smoothui/textarea'
+import Input from '@/components/smoothui/input'
+import { Select } from '@/components/app/instrument'
 import { useEffect, useRef, useState } from 'react'
 import { AdminShell } from '@/components/app/admin-shell'
 import { Button } from '@/components/app/button'
@@ -10,7 +13,7 @@ import { fetchAdminOrRedirect } from '@/lib/api'
 import { cn } from '@/lib/utils'
 import { panel } from './common'
 
-const input = 'h-10 w-full min-w-0 rounded-lg border border-hairline bg-canvas px-3 text-body-sm text-ink outline-none focus-visible:border-brand'
+const input = 'h-10 w-full min-w-0 rounded-md border border-hairline bg-surface-1 px-3 text-body-sm text-ink outline-none focus-visible:border-brand'
 const row = 'field field--row grid gap-1.5 sm:grid-cols-[140px_minmax(0,1fr)] sm:items-center sm:gap-4'
 const label = 'text-body-sm text-ink-muted'
 const EMPTY: LlmForm = { provider: '', model: '', auth: 'api_key', apiKey: '', clientId: '', clientSecret: '', tenantId: '', tokenUrl: '', scope: '', baseUrl: '', extra: '' }
@@ -96,41 +99,41 @@ export default function AdminLlm() {
           <p className="m-0 text-body-sm text-ink-muted">{T('admin.llm.desc')}</p>
         </div>
         <div className="flex flex-col gap-4 p-5">
-          <div id="status" role="status" hidden={!status} className={cn('status-note rounded-xl px-3.5 py-2.5 text-body-sm', status?.isErr ? 'status-note--err bg-danger/10 text-danger' : 'bg-success/10 text-success')}>{status?.msg}</div>
+          <div id="status" role="status" hidden={!status} className={cn('status-note rounded-lg px-3.5 py-2.5 text-body-sm', status?.isErr ? 'status-note--err bg-danger/10 text-danger' : 'bg-success/10 text-success')}>{status?.msg}</div>
           <div className={row}>
             <label htmlFor="provider" className={label}>{T('admin.llm.provider')}</label>
-            <select id="provider" className={input} value={form.provider} onChange={(e) => {
+            <Select id="provider" className={input} value={form.provider} onChange={(e) => {
               const next = applyProviderDefaults({ ...form, provider: e.target.value }, specOf(catalog, e.target.value))
               setForm(next)
               loadModels(next, false)
             }}>
               {catalog.map((p) => <option key={p.id} value={p.id}>{p.label}</option>)}
-            </select>
+            </Select>
           </div>
           <div className={row}>
             <label htmlFor="model" className={label}>{T('admin.llm.model')}</label>
             <div className="model-pick flex gap-2">
-              <input id="model" className={input} type="text" list="modelOptions" placeholder="gpt-4o-mini" autoComplete="off" value={form.model} onChange={(e) => set({ model: e.target.value })} />
+              <Input id="model" className={input} type="text" list="modelOptions" placeholder="gpt-4o-mini" autoComplete="off" value={form.model} onChange={(e) => set({ model: e.target.value })} />
               <datalist id="modelOptions">{models.map((id) => <option key={id} value={id} />)}</datalist>
               <Button tone="secondary" size="sm" className="h-10 shrink-0" id="reloadModels" onClick={() => loadModels(form, true)}>{T('admin.llm.reloadModels')}</Button>
             </div>
           </div>
           <div className={row} id="authField" hidden={vis.hideAuth}>
             <label htmlFor="auth" className={label}>{T('admin.llm.auth')}</label>
-            <select id="auth" className={input} value={validAuth(form.auth, spec)} onChange={(e) => {
+            <Select id="auth" className={input} value={validAuth(form.auth, spec)} onChange={(e) => {
               const next = { ...form, auth: e.target.value }
               setForm(shouldFillAzureScope(next) ? { ...next, scope: AZURE_SCOPE } : next)
             }}>
               {vis.modes.includes('api_key') && <option value="api_key">{T('admin.llm.auth.apiKey')}</option>}
               {vis.modes.includes('oauth') && <option value="oauth">{T('admin.llm.auth.oauth')}</option>}
-            </select>
+            </Select>
           </div>
           <div className={cn(row, 'api-key-field')} id="apiKeyField" hidden={vis.hideApiKey}>
             <label htmlFor="apiKey" className={label}>{T('admin.llm.apiKey')}</label>
-            <input id="apiKey" className={input} type="password" placeholder="sk-…" autoComplete="off" value={form.apiKey} onChange={(e) => set({ apiKey: e.target.value })} onBlur={scheduleModels} />
+            <Input id="apiKey" className={input} type="password" placeholder="sk-…" autoComplete="off" value={form.apiKey} onChange={(e) => set({ apiKey: e.target.value })} onBlur={scheduleModels} />
           </div>
           <div className="oauth-fields flex flex-col gap-4" id="oauthFields" hidden={vis.hideOauth}>
-            <div className="oauth-chatgpt flex flex-col gap-3 rounded-xl bg-surface-2/60 p-4" id="chatgptOAuth" hidden={vis.hideChatgptOAuth}>
+            <div className="oauth-chatgpt flex flex-col gap-3 rounded-lg bg-surface-2/60 p-4" id="chatgptOAuth" hidden={vis.hideChatgptOAuth}>
               <p className="m-0 text-body-sm text-ink-muted">{T('admin.llm.chatgptHint')}</p>
               <div className="oauth-chatgpt__row flex flex-wrap items-center gap-2">
                 <Button tone="primary" size="sm" id="chatgptConnect" disabled={connected} onClick={connectChatgpt}>{T('admin.llm.chatgptConnect')}</Button>
@@ -145,7 +148,7 @@ export default function AdminLlm() {
                   ['tokenUrl', 'admin.llm.tokenUrl', 'text', 'https://…/oauth2/token'], ['scope', 'admin.llm.scope', 'text', AZURE_SCOPE]] as const).map(([id, key, type, ph]) => (
                   <div key={id} className={row}>
                     <label htmlFor={id} className={label}>{T(key)}</label>
-                    <input id={id} className={input} type={type} placeholder={ph} autoComplete="off" value={form[id]} onChange={(e) => set({ [id]: e.target.value })} />
+                    <Input id={id} className={input} type={type} placeholder={ph} autoComplete="off" value={form[id]} onChange={(e) => set({ [id]: e.target.value })} />
                   </div>
                 ))}
                 <span className="font-mono text-micro text-ink-muted">{T('admin.llm.oauthHint')}</span>
@@ -154,12 +157,12 @@ export default function AdminLlm() {
           </div>
           <div className={row} id="baseUrlField" hidden={vis.hideBaseUrl}>
             <label htmlFor="baseUrl" className={label}>{T('admin.llm.baseUrl')}</label>
-            <input id="baseUrl" className={input} type="text" placeholder="https://…" value={form.baseUrl} onChange={(e) => set({ baseUrl: e.target.value })} onBlur={scheduleModels} />
+            <Input id="baseUrl" className={input} type="text" placeholder="https://…" value={form.baseUrl} onChange={(e) => set({ baseUrl: e.target.value })} onBlur={scheduleModels} />
           </div>
           <div className="field flex flex-col gap-1.5">
             <label htmlFor="extra" className={label}>{T('admin.llm.extra')}</label>
-            <textarea id="extra" spellCheck={false} placeholder='{"api_version":"2024-02-15-preview"}' value={form.extra} onChange={(e) => set({ extra: e.target.value })}
-              className="min-h-28 w-full rounded-lg border border-hairline bg-canvas px-3 py-2.5 font-mono text-caption text-ink outline-none focus-visible:border-brand" />
+            <Textarea id="extra" spellCheck={false} placeholder='{"api_version":"2024-02-15-preview"}' value={form.extra} onChange={(e) => set({ extra: e.target.value })}
+              className="min-h-28 w-full rounded-md border border-hairline bg-surface-1 px-3 py-2.5 font-mono text-caption text-ink outline-none focus-visible:border-brand" />
             <span className="font-mono text-micro text-ink-muted">{T('admin.llm.extraHint')}</span>
           </div>
         </div>

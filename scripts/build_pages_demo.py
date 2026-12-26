@@ -123,26 +123,31 @@ def _demos_html(available: list[dict[str, str]]) -> str:
       padding: 14px 24px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px;
     }}
     .brand {{ display: flex; align-items: center; gap: 10px; font-weight: 600; font-size: 16px; color: var(--ink); text-decoration: none; }}
-    .nav {{ display: flex; gap: 14px; font-size: 13px; }}
+    .nav {{ display: flex; flex-wrap: wrap; gap: 12px; margin-top: 24px; font-size: 13px; }}
     .nav a {{ color: var(--muted); text-decoration: none; padding: 6px 10px; border: 1px solid var(--hairline); border-radius: 4px; }}
     .nav a:hover {{ color: var(--ink); border-color: var(--ink); }}
+    a {{ min-height: 44px; display: inline-flex; align-items: center; }}
+    :focus-visible {{ outline: 2px solid var(--brand); outline-offset: 2px; }}
+    @media (prefers-reduced-motion: no-preference) {{
+      a {{ transition: color 150ms ease-out, border-color 150ms ease-out; }}
+    }}
     main {{ max-width: 1120px; margin: 0 auto; padding: 28px 20px 64px; }}
-    h1 {{ margin: 0 0 8px; font-size: 26px; letter-spacing: -0.02em; }}
+    h1 {{ margin: 0 0 8px; font-size: 32px; font-weight: 500; line-height: 1.13; letter-spacing: -0.02em; }}
     .lead {{ margin: 0 0 28px; color: var(--muted); font-size: 14px; max-width: 72ch; }}
     .grid {{ display: grid; gap: 24px; }}
     .card {{
-      background: var(--surface); border: 1px solid var(--hairline); border-radius: 6px; padding: 18px;
+      background: var(--surface); border: 1px solid var(--hairline); border-radius: 6px; padding: 16px; min-width: 0; overflow-wrap: anywhere;
     }}
     .card:target {{ border-color: var(--brand); }}
     .card-head {{ display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 12px; margin-bottom: 12px; }}
-    .card h2 {{ margin: 0 0 4px; font-size: 17px; }}
+    .card h2 {{ margin: 0 0 4px; font-size: 18px; }}
     .meta {{ margin: 0; font-size: 13px; color: var(--muted); }}
     .dl {{
       color: var(--ink); background: var(--surface2); border: 1px solid var(--hairline); border-radius: 4px;
       padding: 6px 12px; font-size: 12px; text-decoration: none; white-space: nowrap;
     }}
-    .dl:hover {{ border-color: var(--brand); color: var(--brand); }}
-    .player-wrap {{ background: #000; border: 1px solid var(--hairline); border-radius: 4px; overflow: hidden; }}
+    .dl:hover {{ border-color: var(--muted); }}
+    .player-wrap {{ background: #000; border: 1px solid var(--hairline); border-radius: 6px; overflow: hidden; }}
     video {{ display: block; width: 100%; max-height: 620px; }}
     .metrics {{
       margin: 10px 0 0; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; color: var(--brand);
@@ -151,11 +156,7 @@ def _demos_html(available: list[dict[str, str]]) -> str:
 </head>
 <body>
   <header>
-    <a class="brand" href="../">Keepframe · Launch Video Demos</a>
-    <nav class="nav">
-      <a href="../">Interactive Review Demo</a>
-      <a href="https://github.com/westernbear/Keepframe">GitHub</a>
-    </nav>
+    <a class="brand" href="../">Keepframe</a>
   </header>
   <main>
     <h1>Generated SaaS Launch Video Demos</h1>
@@ -166,6 +167,10 @@ def _demos_html(available: list[dict[str, str]]) -> str:
     <div class="grid">
 {cards_html}
     </div>
+    <nav class="nav">
+      <a href="../">Interactive Review Demo</a>
+      <a href="https://github.com/westernbear/Keepframe">GitHub</a>
+    </nav>
   </main>
 </body>
 </html>

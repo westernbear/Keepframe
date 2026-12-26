@@ -88,7 +88,7 @@ export default function Badge({
   return (
     <span
       className={cn(
-        "ease inline-flex w-fit shrink-0 items-center justify-center whitespace-nowrap rounded-full border font-medium transition-colors duration-200 [&_svg]:pointer-events-none [&_svg]:size-3",
+        "ease inline-flex w-fit shrink-0 items-center justify-center whitespace-nowrap rounded-sm border font-medium transition-colors duration-200 [&_svg]:pointer-events-none [&_svg]:size-3",
         BADGE_SIZE[size],
         BADGE_VARIANT[variant],
         className

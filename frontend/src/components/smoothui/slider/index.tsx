@@ -75,7 +75,7 @@ const SliderTrack = ({ className, ...props }: SliderTrackProps) => (
     className={cn(
       // Track must read on transparent dark stages — `input` (15% fg) vanishes;
       // Prefer a stronger fg tint so empty track stays visible on frame-box.
-      "relative h-1.5 w-full grow rounded-full bg-foreground/40 group-data-disabled/slider:bg-muted-foreground/55",
+      "relative h-1.5 w-full grow rounded-xs bg-foreground/40 group-data-disabled/slider:bg-muted-foreground/55",
       className
     )}
     data-slot="slider-track"
@@ -86,7 +86,7 @@ const SliderTrack = ({ className, ...props }: SliderTrackProps) => (
 const SliderIndicator = ({ className, ...props }: SliderIndicatorProps) => (
   <SliderPrimitive.Indicator
     className={cn(
-      "h-full rounded-full bg-brand group-data-disabled/slider:bg-muted-foreground",
+      "h-full rounded-xs bg-brand group-data-disabled/slider:bg-muted-foreground",
       className
     )}
     data-slot="slider-indicator"
@@ -104,7 +104,7 @@ const SliderThumb = ({ className, ...props }: SliderThumbProps) => {
         <MotionThumb
           className={cn(
             // Solid fill so the thumb stays visible on dark preview surfaces
-            "block size-4 rounded-full border-2 border-brand bg-thumb shadow-sm",
+            "block size-4 rounded-xs border-2 border-brand bg-thumb shadow-sm",
             // Focus lands on the hidden <input> child, not the thumb itself
             "focus-ring-within",
             "data-disabled:pointer-events-none",

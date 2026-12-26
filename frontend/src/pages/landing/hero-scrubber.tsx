@@ -1,3 +1,4 @@
+import { Press } from '@/components/app/instrument'
 import { Check, Pause, Play } from 'lucide-react'
 import { useReducedMotion } from 'motion/react'
 import { useEffect, useRef, useState } from 'react'
@@ -87,11 +88,11 @@ export function HeroScrubber() {
             {measure && (
               <>
                 <div aria-hidden className="pointer-events-none absolute -inset-1.5 rounded-lg border border-dashed border-brand" />
-                <div aria-hidden className="pointer-events-none absolute -top-8 left-0 flex items-center gap-2 whitespace-nowrap rounded-sm bg-black px-2 py-1 font-mono text-[11px] text-ink">
+                <div aria-hidden className="pointer-events-none absolute -top-8 left-0 flex items-center gap-2 whitespace-nowrap rounded-sm bg-black px-2 py-1 font-mono text-micro text-ink">
                   <span className="text-brand-soft">{Tf('landing.demo.travel', { px: MEASURED.travelPx })}</span>
                   <span className="text-ink-muted">{Tf('landing.demo.ease', { f: MEASURED.easeFrames, s: MEASURED.easeSeconds })}</span>
                 </div>
-                <div aria-hidden className="pointer-events-none absolute -bottom-7 left-0 whitespace-nowrap rounded-sm bg-black px-2 py-1 font-mono text-[11px] text-ink-muted">
+                <div aria-hidden className="pointer-events-none absolute -bottom-7 left-0 whitespace-nowrap rounded-sm bg-black px-2 py-1 font-mono text-micro text-ink-muted">
                   {Tf('landing.demo.letters', { f: TITLE.stagger })}
                 </div>
               </>
@@ -108,14 +109,14 @@ export function HeroScrubber() {
 
       {/* transport */}
       <div className="flex items-center gap-3">
-        <button
+        <Press
           type="button"
           onClick={() => setPlaying((p) => !p)}
           aria-label={T(playing ? 'landing.demo.pause' : 'landing.demo.play')}
-          className="grid size-11 shrink-0 place-items-center rounded-md bg-ink text-black transition-transform active:scale-95"
+          className="grid size-11 shrink-0 place-items-center rounded-md bg-ink text-black transition-transform motion-safe:active:scale-95"
         >
           {playing ? <Pause className="size-4" fill="currentColor" /> : <Play className="size-4 translate-x-px" fill="currentColor" />}
-        </button>
+        </Press>
         <div className="relative min-w-0 flex-1">
           <Slider aria-label={T('landing.demo.scrub')} min={0} max={FRAMES - 1} value={frame} onValueChange={(v) => { setPlaying(false); setFrame(v) }} />
           <div aria-hidden className="pointer-events-none absolute inset-x-0 -bottom-1 h-1.5">
@@ -132,7 +133,7 @@ export function HeroScrubber() {
       {/* keep / change */}
       <div className="grid gap-4 rounded-lg border border-hairline bg-surface-1 p-4 sm:grid-cols-[auto_1fr]">
         <div className="flex flex-col gap-2">
-          <span className="text-micro font-semibold tracking-wide text-ink-muted uppercase">{T('landing.demo.keep')}</span>
+          <span className="text-micro font-semibold text-ink-muted">{T('landing.demo.keep')}</span>
           <ul className="m-0 flex list-none flex-wrap gap-1.5 p-0">
             {['keepMotion', 'keepDirection', 'keepTiming'].map((k) => (
               <li key={k} className="inline-flex items-center gap-1.5 rounded-sm bg-surface-2 px-2.5 py-1.5 text-caption text-ink">
@@ -142,7 +143,7 @@ export function HeroScrubber() {
           </ul>
         </div>
         <div className="flex flex-col gap-2">
-          <span className="text-micro font-semibold tracking-wide text-ink-muted uppercase">{T('landing.demo.change')}</span>
+          <span className="text-micro font-semibold text-ink-muted">{T('landing.demo.change')}</span>
           <div className="flex flex-wrap items-center gap-x-4 gap-y-3">
             <TabsRoot value={word} onValueChange={(v) => setWord(String(v))} className="w-auto">
               <TabsList variant="pill" aria-label={T('landing.demo.text')}>
@@ -152,14 +153,14 @@ export function HeroScrubber() {
             </TabsRoot>
             <div role="radiogroup" aria-label={T('landing.demo.colour')} className="flex items-center gap-2">
               {COLOURS.map((c) => (
-                <button
+                <Press
                   key={c.key}
                   type="button"
                   role="radio"
                   aria-checked={colour === c.key}
                   aria-label={T(`landing.demo.${c.key}`)}
                   onClick={() => setColour(c.key)}
-                  className={cn('size-8 rounded-sm ring-2 ring-offset-2 ring-offset-surface-1 transition-[box-shadow]', colour === c.key ? 'ring-ink' : 'ring-transparent hover:ring-white/30')}
+                  className={cn('size-11 sm:size-8 rounded-sm ring-2 ring-offset-2 ring-offset-surface-1 transition-[box-shadow]', colour === c.key ? 'ring-brand' : 'ring-transparent hover:ring-ink-muted')}
                   style={{ background: c.value }}
                 />
               ))}
