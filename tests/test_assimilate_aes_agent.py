@@ -368,3 +368,62 @@ def test_blueprint_rhythm_and_depth_profile_and_flatness_critique(tmp_path):
     assert c_dyn["subscores"]["depth_craft"] > c_flat["subscores"]["depth_craft"]
     assert c_dyn["subscores"]["motion_dynamics"] > c_flat["subscores"]["motion_dynamics"]
     assert c_dyn["score"] > c_flat["score"] + 0.15
+
+
+def test_critique_flags_unused_visual_assets_and_sparse_craft(tmp_path: Path):
+    """Critique must detect unused staged visual assets and reward multi-layer sprite/SVG craft."""
+    import cv2
+    import numpy as np
+    import pytest
+
+    from keepframe.launch.aes_agent import critique_render
+
+    prog_dir = tmp_path / "sparse_prog"
+    (prog_dir / "assets").mkdir(parents=True, exist_ok=True)
+    cv2.imwrite(str(prog_dir / "assets" / "hero.png"), np.full((64, 64, 3), 180, dtype=np.uint8))
+    sparse_py = prog_dir / "main.py"
+    sparse_py.write_text(
+        "import aesthetic as ae\n"
+        "from aesthetic.comp import bg_color, key, track, tracks\n"
+        "from aesthetic.layer import text, font\n"
+        "f = font('Inter', size_px=42, weight=700, source='bundled')\n"
+        "def mk(sid):\n"
+        "  return ae.shot(sid, frames=20, background=bg_color('#0b0c10'), elements=[\n"
+        "    text(sid + '_t', 'Plain', 220, 60, font_spec=f, color='#ffffff', visible=(0, 19),\n"
+        "         tracks=tracks(x=track([key(0, 320.0)]), y=track([key(0, 180.0)])))\n"
+        "  ])\n"
+        "scene = ae.comp('sparse', size=(640, 360), fps=30.0, shots=[mk('s0'), mk('s1'), mk('s2')])\n",
+        encoding="utf-8",
+    )
+    c_sparse = critique_render(sparse_py, None, tmp_path / "crit_sparse")
+    if not c_sparse.get("ok"):
+        pytest.skip(f"installed aes binary does not yet support ae.comp: {c_sparse.get('findings')}")
+    assert "asset_richness" in c_sparse["subscores"]
+    assert any("Unused staged visual assets" in f for f in c_sparse["findings"])
+
+    rich_py = prog_dir / "rich.py"
+    rich_py.write_text(
+        "import aesthetic as ae\n"
+        "from aesthetic.comp import bg_color, key, track, tracks\n"
+        "from aesthetic.layer import sprite, svg, svg_path, shader, particles, text, font\n"
+        "f = font('Inter', size_px=42, weight=700, source='bundled')\n"
+        "def mk(sid):\n"
+        "  return ae.shot(sid, frames=20, background=bg_color('#0b0c10'), elements=[\n"
+        "    shader(sid + '_sh', 'dot_grid', 640, 360, colors=('#00000000', '#38bdf844'), visible=(0, 19),\n"
+        "           tracks=tracks(x=track([key(0, 320.0)]), y=track([key(0, 180.0)]))),\n"
+        "    particles(sid + '_pt', width=640.0, height=360.0, shape_kind='sparkle', count=20, visible=(0, 19),\n"
+        "              tracks=tracks(x=track([key(0, 320.0)]), y=track([key(0, 180.0)]))),\n"
+        "    sprite(sid + '_sp', 'assets/hero.png', 160, 160, visible=(0, 19),\n"
+        "           tracks=tracks(x=track([key(0, 200.0)]), y=track([key(0, 180.0)]))),\n"
+        "    svg(sid + '_sv', (0, 0, 100, 100), [svg_path('M 10 50 L 90 50', stroke='#38bdf8', stroke_width=6.0)], 80, 80, visible=(0, 19),\n"
+        "        tracks=tracks(x=track([key(0, 440.0)]), y=track([key(0, 120.0)]))),\n"
+        "    text(sid + '_t', 'Rich', 220, 60, font_spec=f, color='#ffffff', visible=(0, 19),\n"
+        "         tracks=tracks(x=track([key(0, 440.0)]), y=track([key(0, 210.0)])))\n"
+        "  ])\n"
+        "scene = ae.comp('rich', size=(640, 360), fps=30.0, shots=[mk('s0'), mk('s1'), mk('s2')])\n",
+        encoding="utf-8",
+    )
+    c_rich = critique_render(rich_py, None, tmp_path / "crit_rich")
+    assert c_rich["ok"] is True
+    assert c_rich["subscores"]["asset_richness"] > c_sparse["subscores"]["asset_richness"] + 0.40
+    assert not any("Unused staged visual assets" in f for f in c_rich["findings"])

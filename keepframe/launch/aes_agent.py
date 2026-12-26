@@ -107,19 +107,68 @@ def _track_is_animated(tr: Any) -> bool:
 
 
 def _ir_dynamism_and_depth(ir: dict[str, Any]) -> dict[str, Any]:
-    """Inspect compiled `CompScene` IR for real camera/transform motion and 2.5D/3D dimensionality."""
+    """Inspect compiled `CompScene` IR for real camera/transform motion, 2.5D/3D depth, and asset richness."""
     shots = ir.get("shots") or []
     if not shots:
-        shots = [{"elements": ir.get("elements") or [], "camera": ir.get("camera"), "transition_in": None}]
+        shots = [{"elements": ir.get("elements") or [], "camera": ir.get("camera"), "background": ir.get("background"), "transition_in": None}]
+
+    layer_kinds: set[str] = set()
+    used_assets: set[str] = set()
 
     def _walk_elements(els: list[dict[str, Any]]) -> dict[str, int]:
-        stats = {"animated_els": 0, "tilt_2_5d": 0, "scene_3d": 0, "live_tex": 0, "elevated_fx": 0}
+        stats = {
+            "total_els": 0,
+            "animated_els": 0,
+            "tilt_2_5d": 0,
+            "scene_3d": 0,
+            "live_tex": 0,
+            "elevated_fx": 0,
+            "sprites": 0,
+            "svgs": 0,
+            "shaders": 0,
+            "particles": 0,
+            "ui": 0,
+            "vfx": 0,
+        }
         for el in els:
             if not isinstance(el, dict):
                 continue
+            stats["total_els"] += 1
             trs = el.get("tracks") or {}
             anim = any(_track_is_animated(trs.get(k)) for k in ("x", "y", "sx", "sy", "rot", "skx", "rx", "ry", "opacity", "reveal"))
             canon = el.get("canonical") or {}
+            kind = str(el.get("kind") or "")
+            if kind:
+                layer_kinds.add(kind)
+            if canon.get("texture") or canon.get("sprite") or kind == "sprite":
+                stats["sprites"] += 1
+                layer_kinds.add("sprite")
+                sp = canon.get("texture") or canon.get("sprite")
+                if isinstance(sp, str) and sp:
+                    used_assets.add(sp.replace("\\", "/"))
+            if canon.get("video") or kind == "video":
+                stats["sprites"] += 1
+                layer_kinds.add("video")
+                vp = canon.get("video")
+                if isinstance(vp, str) and vp:
+                    used_assets.add(vp.replace("\\", "/"))
+            if el.get("svg"):
+                stats["svgs"] += 1
+                layer_kinds.add("svg")
+            if el.get("shader"):
+                stats["shaders"] += 1
+                layer_kinds.add("shader")
+            if el.get("particles"):
+                stats["particles"] += 1
+                layer_kinds.add("particles")
+            if kind == "ui":
+                stats["ui"] += 1
+            if el.get("cursor"):
+                layer_kinds.add("cursor")
+            if canon.get("rich_text"):
+                layer_kinds.add("rich_text")
+            if el.get("vfx") or el.get("backdrop_blur") or ((el.get("shape") or {}).get("beam") if isinstance(el.get("shape"), dict) else None):
+                stats["vfx"] += 1
             if canon.get("kinetic") or canon.get("text_mode") or el.get("shader") or el.get("particles") or el.get("cursor") or el.get("path_follow"):
                 anim = True
             if el.get("svg") and any((p.get("morph_keys") or (p.get("dash") or {}).get("offset")) for p in (el["svg"].get("paths") or [])):
@@ -138,6 +187,7 @@ def _ir_dynamism_and_depth(ir: dict[str, Any]) -> dict[str, Any]:
                         break
             if el.get("scene_3d") is not None or canon.get("model"):
                 stats["scene_3d"] += 1
+                layer_kinds.add("scene3d")
             if el.get("live_textures"):
                 stats["live_tex"] += len(el["live_textures"])
             if el.get("shadow") or el.get("backdrop_blur") or el.get("vfx"):
@@ -150,19 +200,23 @@ def _ir_dynamism_and_depth(ir: dict[str, Any]) -> dict[str, Any]:
 
     cam_moves = 0
     cam_3d_moves = 0
-    total_anim = 0
-    total_tilt = 0
-    total_3d = 0
-    total_live = 0
-    total_fx = 0
+    totals = {
+        "total_els": 0, "animated_els": 0, "tilt_2_5d": 0, "scene_3d": 0,
+        "live_tex": 0, "elevated_fx": 0, "sprites": 0, "svgs": 0,
+        "shaders": 0, "particles": 0, "ui": 0, "vfx": 0,
+    }
     transitions: set[str] = set()
     for sh in shots:
+        bg = sh.get("background")
+        if isinstance(bg, dict):
+            for bk in ("image", "video", "path"):
+                if isinstance(bg.get(bk), str) and bg.get(bk):
+                    used_assets.add(str(bg[bk]).replace("\\", "/"))
+                    totals["sprites"] += 1
+                    layer_kinds.add("sprite")
         st = _walk_elements(sh.get("elements") or [])
-        total_anim += st["animated_els"]
-        total_tilt += st["tilt_2_5d"]
-        total_3d += st["scene_3d"]
-        total_live += st["live_tex"]
-        total_fx += st["elevated_fx"]
+        for k in totals:
+            totals[k] += st[k]
         cam = sh.get("camera") or {}
         if any(_track_is_animated(cam.get(k)) for k in ("x", "y", "zoom", "roll", "rx", "ry")) or cam.get("shake"):
             cam_moves += 1
@@ -180,24 +234,43 @@ def _ir_dynamism_and_depth(ir: dict[str, Any]) -> dict[str, Any]:
             transitions.add(str(tr["kind"]))
 
     n = max(1, len(shots))
+    avg_layers = totals["total_els"] / n
     ir_depth = min(
         1.0,
-        (0.45 if total_3d > 0 else 0.0)
-        + (0.15 if total_live > 0 else 0.0)
-        + 0.35 * min(1.0, (total_tilt + cam_3d_moves) / max(1.0, 0.5 * n))
-        + 0.20 * min(1.0, total_fx / max(1.0, float(n))),
+        (0.45 if totals["scene_3d"] > 0 else 0.0)
+        + (0.15 if totals["live_tex"] > 0 else 0.0)
+        + 0.35 * min(1.0, (totals["tilt_2_5d"] + cam_3d_moves) / max(1.0, 0.5 * n))
+        + 0.20 * min(1.0, totals["elevated_fx"] / max(1.0, float(n))),
+    )
+    rich_families = layer_kinds & {"sprite", "video", "svg", "shader", "particles", "ui", "scene3d", "cursor"}
+    ir_asset_richness = min(
+        1.0,
+        0.40 * min(1.0, len(rich_families) / 4.0)
+        + 0.25 * min(1.0, (totals["sprites"] + totals["svgs"] + totals["scene_3d"]) / max(1.0, 0.6 * n))
+        + 0.20 * min(1.0, avg_layers / 4.5)
+        + 0.15 * min(1.0, (totals["vfx"] + totals["particles"] + totals["shaders"]) / max(1.0, float(n))),
     )
     return {
         "n_shots": len(shots),
         "cam_move_shots": cam_moves,
         "cam_3d_shots": cam_3d_moves,
-        "animated_elements": total_anim,
-        "tilt_2_5d_elements": total_tilt,
-        "scene_3d_elements": total_3d,
-        "live_textures": total_live,
-        "elevated_fx_elements": total_fx,
+        "animated_elements": totals["animated_els"],
+        "tilt_2_5d_elements": totals["tilt_2_5d"],
+        "scene_3d_elements": totals["scene_3d"],
+        "live_textures": totals["live_tex"],
+        "elevated_fx_elements": totals["elevated_fx"],
+        "sprite_elements": totals["sprites"],
+        "svg_elements": totals["svgs"],
+        "shader_elements": totals["shaders"],
+        "particle_elements": totals["particles"],
+        "ui_elements": totals["ui"],
+        "vfx_elements": totals["vfx"],
+        "avg_layers_per_shot": round(avg_layers, 2),
+        "distinct_layer_kinds": sorted(layer_kinds),
+        "used_visual_assets": sorted(used_assets),
         "distinct_transitions": sorted(transitions),
         "ir_depth_score": round(ir_depth, 3),
+        "ir_asset_richness": round(ir_asset_richness, 3),
     }
 
 
@@ -554,6 +627,33 @@ def critique_render(
     else:
         depth_craft = 1.0
 
+    # 5. Asset Diversity & Visual Craft Richness (catches sparse "1 box + 1 text" slides & unused staged assets!)
+    asset_richness = float(ir_dyn.get("ir_asset_richness") or 0.0)
+    staged_visuals: list[str] = []
+    assets_dir = program_path.parent / "assets"
+    if assets_dir.is_dir():
+        for ap in sorted(assets_dir.iterdir()):
+            if ap.is_file() and ap.suffix.lower() in {".png", ".jpg", ".jpeg", ".webp", ".mp4", ".webm", ".mov"}:
+                staged_visuals.append(f"assets/{ap.name}")
+    used_set = set(ir_dyn.get("used_visual_assets") or [])
+    if staged_visuals:
+        used_staged = [s for s in staged_visuals if s in used_set or Path(s).name in {Path(u).name for u in used_set}]
+        staged_util = len(used_staged) / len(staged_visuals)
+        asset_richness = float(np.clip(0.65 * asset_richness + 0.35 * staged_util, 0.0, 1.0))
+        unused = [s for s in staged_visuals if s not in used_staged]
+        if unused and len(windows) >= 2:
+            findings.append(
+                f"Unused staged visual assets ({', '.join(unused[:4])}): incorporate them via `ae.layer.sprite(...)`, "
+                "`bg_image(...)`, or `live_textures` so the composition leverages real visual craft instead of plain boxes."
+            )
+    elif len(windows) >= 3 and asset_richness < 0.45:
+        findings.append(
+            f"Sparse visual craft / low asset diversity (asset_richness={asset_richness:.2f}, "
+            f"avg_layers={ir_dyn['avg_layers_per_shot']}, kinds={ir_dyn['distinct_layer_kinds']}): "
+            "layer staged raster sprites (`ae.layer.sprite`), custom vector icons/marks (`ae.layer.svg`), "
+            "atmospheric shaders/particles, detailed UI chrome, and optical VFX (`bloom`/`sheen`/`chromatic`/`backdrop_blur`)."
+        )
+
     transition_fidelity = alignment.get("transitions", 1.0)
     if alignment:
         cadence_score = min(cadence_score, alignment["timing"])
@@ -568,32 +668,34 @@ def critique_render(
 
     if expect_audio:
         total_score = round(
-            0.15 * layout_score
-            + 0.09 * dead_air_score
-            + 0.11 * pol_score
-            + 0.08 * bg_score
+            0.14 * layout_score
+            + 0.08 * dead_air_score
+            + 0.10 * pol_score
+            + 0.07 * bg_score
             + 0.05 * acc_score
             + 0.05 * fill_score
-            + 0.14 * motion_dynamics
-            + 0.10 * cadence_score
+            + 0.13 * motion_dynamics
+            + 0.09 * cadence_score
             + 0.05 * staging_variety
             + 0.07 * depth_craft
+            + 0.06 * asset_richness
             + 0.06 * transition_fidelity
             + 0.05 * audio_score,
             4,
         )
     else:
         total_score = round(
-            0.16 * layout_score
-            + 0.10 * dead_air_score
-            + 0.12 * pol_score
-            + 0.08 * bg_score
-            + 0.06 * acc_score
+            0.15 * layout_score
+            + 0.09 * dead_air_score
+            + 0.11 * pol_score
+            + 0.07 * bg_score
+            + 0.05 * acc_score
             + 0.05 * fill_score
-            + 0.15 * motion_dynamics
-            + 0.11 * cadence_score
+            + 0.14 * motion_dynamics
+            + 0.10 * cadence_score
             + 0.05 * staging_variety
-            + 0.06 * depth_craft
+            + 0.07 * depth_craft
+            + 0.06 * asset_richness
             + 0.06 * transition_fidelity,
             4,
         )
@@ -626,6 +728,7 @@ def critique_render(
             "cadence": round(cadence_score, 3),
             "staging_variety": round(staging_variety, 3),
             "depth_craft": round(depth_craft, 3),
+            "asset_richness": round(asset_richness, 3),
             "transition_fidelity": round(transition_fidelity, 3),
             **({"audio": round(audio_score, 3)} if expect_audio else {}),
         },
@@ -804,6 +907,7 @@ def run_aes_agent(
         "- Preserve every state, order, hold, screen direction and overlap. Do not invent extra cuts or effects.\n"
         "- Separate whole-frame camera movement from local object travel. Preserve stationary shots.\n"
         "- When the reference's `depth_profile` is `layered_2_5d` or `dimensional_3d`, use animated 2.5D perspective tilts (`rx`/`ry`), multi-plane parallax, shadows/sheen, and/or embedded 3D `ae.layer.scene3d(id, scene=ae.scene(...), live_textures=[...])`.\n"
+        "- Never deliver sparse 1-box + 1-text slides. Build rich multi-plane art direction: combine staged raster/video assets (`ae.layer.sprite` / `bg_image` / `live_textures`), custom vector icons/brand marks/orbital rings/connectors (`ae.layer.svg`), atmospheric depth (`shader` glows/grids/aurora + `particles`), refined UI chrome (window headers, badges, live charts/code, cursors), and optical polish (`backdrop_blur`, `border_beam`, `bloom`, `sheen`, `chromatic`).\n"
         "Output fenced blocks labeled ```python path=main.py``` (and optional sibling modules like `theme.py`).\n"
         "When Audio BGM is provided, bind it in `ae.comp(..., audio=[ae.audio.track('bgm', bgm_path, ...)])`.\n\n"
         + aes_language_card()
